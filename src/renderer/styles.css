@@ -434,7 +434,7 @@ body.design-liquid .titlebar .search-pill { transition-property: background, box
 .eq i:nth-child(3) { animation-delay: -0.6s; }
 .eq i, .tr .eqs i { height: 70%; transform-origin: center bottom; }
 @keyframes eq { 0%, 100% { transform:scaleY(.357); } 50% { transform:scaleY(1); } }
-.pl-cover:hover .eq { display: none !important; }
+.pl-cover:hover .eq { opacity:0; }
 
 /* Слайдеры */
 .slider { position: relative; height: 18px; flex: 1; cursor: pointer; display: flex; align-items: center; touch-action: none; }

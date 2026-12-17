@@ -10,6 +10,9 @@
 mod auth_webview;
 mod clips;
 mod games;
+mod flow;
+#[cfg(windows)]
+mod flow_audio;
 #[cfg(windows)]
 mod separator;
 #[cfg(windows)]
@@ -66,6 +69,7 @@ mod mobile;
 mod net;
 mod originals;
 mod recap;
+mod annual;
 mod store;
 #[cfg_attr(windows, path = "sync_windows.rs")]
 #[cfg_attr(not(windows), path = "sync_other.rs")]
@@ -160,7 +164,7 @@ struct App {
     sync: sync::Sync,
     lyrics: lyrics::Lyrics,
     streams: media::Streams,
-    recap: recap::RecapStore,
+    recap: recap::Library,
     updates: Arc<updates::Updates>,
     shot_taken: AtomicBool,
 }
@@ -182,6 +186,16 @@ fn main_only(label: &str) -> bool {
 
 fn forbidden() -> ApiError {
     err("FORBIDDEN", "Команда доступна только главному окну приложения")
+}
+
+#[tauri::command]
+async fn flow_action(app: S<'_>, webview: tauri::Webview, owner: String, op: String, data: Value) -> Result<Value, String> {
+    let allowed = || app.profile.lock().unwrap().as_ref().is_some_and(|p|
+        !p.is_anonymous && !p.offline && !p.id.is_empty() && p.id == owner);
+    if !main_only(webview.label()) || !allowed() { return Err("Сменился профиль".into()) }
+    let value = flow::dispatch(&app.store.dir, &app.client, &owner, op, data).await?;
+    if !allowed() { return Err("Сменился профиль".into()) }
+    Ok(value)
 }
 
 // ---------- Игры ----------
@@ -236,7 +250,15 @@ async fn init_auth(app: &App) {
         Ok(p) if p.is_anonymous => {
             app.client.set_token(None);
         }
-        Ok(p) => *app.profile.lock().unwrap() = Some(p),
+        Ok(p) => {
+            if !p.id.is_empty() {
+                let key=recap::owner_key(&p.id);
+                // Only an already authenticated upgrade may adopt the untagged database.
+                let _ = app.recap.journal(&app.store.dir, &key, true);
+                app.store.set("recapLastOwner",json!(key));
+            }
+            *app.profile.lock().unwrap() = Some(p)
+        },
         // Нет сети или временная блокировка — работаем с сохранённым токеном, профиль подтянем позже
         Err(_) => {
             *app.profile.lock().unwrap() = Some(Profile {
@@ -286,8 +308,14 @@ async fn authenticate_token(app: &App, token: String) -> Result<Value, ApiError>
             "Сессия пока гостевая — завершите вход в аккаунт на открытой странице",
         ));
     }
-    app.client.set_token(Some(token.clone()));
-    *app.profile.lock().unwrap() = Some(p);
+    {
+        let mut current = app.profile.lock().unwrap();
+        app.client.set_token(Some(token.clone()));
+        if !p.id.is_empty() && !app.args.demo() {
+            app.store.set("recapLastOwner",json!(recap::owner_key(&p.id)));
+        }
+        *current = Some(p);
+    }
     if !app.args.demo() {
         app.store
             .write_secret("token", Some(&token))
@@ -314,6 +342,8 @@ fn auth_logout(app: S<'_>, handle: AppHandle, webview: tauri::Webview) -> Value 
         return Value::Null;
     }
     auth_webview::logout(&handle, &app);
+    app.store.set("recapLastOwner",Value::Null);
+    app.store.set("recapWebOwner",Value::Null);
     app.client.set_token(None);
     *app.profile.lock().unwrap() = None;
     let _ = app.store.write_secret("token", None);
@@ -401,18 +431,35 @@ const RECAP_PAGE: i64 = 5000;
 /// Страховка от бесконечной пагинации: 40 страниц — это 200 тысяч записей.
 const RECAP_MAX_PAGES: usize = 40;
 
-async fn recap_sync_remote(app: &App, force: bool) -> Result<Value, ApiError> {
+fn recap_key(app:&App) -> Result<String,ApiError> {
+    if app.args.demo() { return Ok(recap::owner_key("demo")); }
+    let guard=app.profile.lock().unwrap();
+    if let Some(p)=guard.as_ref().filter(|p| !p.is_anonymous) {
+        if !p.id.is_empty() { return Ok(recap::owner_key(&p.id)); }
+        if p.offline {
+            if let Some(key)=app.store.get("recapLastOwner").as_str() { return Ok(key.to_owned()); }
+        }
+    }
+    Err(err("RECAP_ACCOUNT","Профиль для итогов пока недоступен"))
+}
+
+fn recap_journal(app:&App) -> Result<Arc<recap::RecapStore>,ApiError> {
+    app.recap.journal(&app.store.dir, &recap_key(app)?, false)
+        .map_err(|e|err("RECAP_DB",e.to_string()))
+}
+
+async fn recap_sync_remote(app: &App, journal: &recap::RecapStore, session: u64, force: bool) -> Result<Value, ApiError> {
     if app.client.token().is_none() {
         return Ok(json!({ "skipped": true, "reason": "unauthorized" }));
     }
-    let mut last = app.recap.remote_sync.lock().await;
-    let session = app.client.session_epoch();
+    let mut last = journal.remote_sync.lock().await;
+    if app.client.session_epoch()!=session { return Err(err("STALE","Сменился профиль")); }
     // Проверяем под блокировкой: первый переход и фоновый импорт могут совпасть.
     // Данные из SQLite при этом всегда читаются заново, включая текущий трек.
     if !force && last.is_some_and(|(epoch, at)| {
         epoch == session && at.elapsed() < Duration::from_secs(60)
     }) {
-        return Ok(json!({ "skipped": true, "reason": "recent", "lastSyncMs": app.recap.last_sync() }));
+        return Ok(json!({ "skipped": true, "reason": "recent", "lastSyncMs": journal.last_sync() }));
     }
     let mut offset = 0i64;
     let mut imported = 0usize;
@@ -433,8 +480,7 @@ async fn recap_sync_remote(app: &App, force: bool) -> Result<Value, ApiError> {
             .get("items")
             .and_then(Value::as_array)
             .unwrap_or(&empty);
-        imported += app
-            .recap
+        imported += journal
             .import_remote(items)
             .map_err(|e| err("RECAP_DB", e.to_string()))?;
         fetched += raw_count as usize;
@@ -445,21 +491,25 @@ async fn recap_sync_remote(app: &App, force: bool) -> Result<Value, ApiError> {
         }
     }
     let now = chrono::Utc::now().timestamp_millis();
-    app.recap.set_last_sync(now);
+    journal.set_last_sync(now);
     *last = Some((session, std::time::Instant::now()));
-    let (_, remote_total) = app.recap.counts();
+    let (_, remote_total) = journal.counts();
     Ok(
         json!({ "imported": imported, "fetched": fetched, "pages": pages, "remoteTotal": remote_total, "lastSyncMs": now }),
     )
 }
 
 #[tauri::command]
-async fn recap_sync(app: S<'_>) -> Result<Value, ApiError> {
-    recap_sync_remote(&app, false).await
+async fn recap_sync(webview: tauri::Webview, app: S<'_>) -> Result<Value, ApiError> {
+    if !main_only(webview.label()) { return Err(forbidden()); }
+    let epoch=app.client.session_epoch();
+    let journal=recap_journal(&app)?;
+    recap_sync_remote(&app, &journal, epoch, false).await
 }
 
 #[tauri::command]
-fn recap_local_upsert(app: S<'_>, event: Value) -> Result<bool, ApiError> {
+fn recap_local_upsert(webview: tauri::Webview, app: S<'_>, event: Value) -> Result<bool, ApiError> {
+    if !main_only(webview.label()) { return Err(forbidden()); }
     if !app.store.get("recapEnabled").as_bool().unwrap_or(true) {
         return Ok(false);
     }
@@ -469,7 +519,7 @@ fn recap_local_upsert(app: S<'_>, event: Value) -> Result<bool, ApiError> {
     if event.get("startedMs").and_then(Value::as_i64).unwrap_or(0) < collection_start {
         return Ok(false);
     }
-    app.recap
+    recap_journal(&app)?
         .upsert_local(&event)
         .map_err(|e| err("RECAP_DB", e.to_string()))?;
     Ok(true)
@@ -518,12 +568,14 @@ async fn recap_sleeve(
 }
 
 #[tauri::command]
-fn recap_state(app: S<'_>) -> Result<Value, ApiError> {
+fn recap_state(webview: tauri::Webview, app: S<'_>) -> Result<Value, ApiError> {
+    if !main_only(webview.label()) { return Err(forbidden()); }
+    let journal=recap_journal(&app)?;
     let now = chrono::Utc::now().timestamp_millis();
     let current_year = current_recap_year(now);
     let (_, release_ms) = recap_period(current_year)
         .ok_or_else(|| err("RECAP_PERIOD", "Некорректный период итогов"))?;
-    let (local_total, remote_total) = app.recap.counts();
+    let (local_total, remote_total) = journal.counts();
     Ok(json!({
         "enabled": app.store.get("recapEnabled").as_bool().unwrap_or(true),
         "availableYear": current_year - 1,
@@ -531,33 +583,38 @@ fn recap_state(app: S<'_>) -> Result<Value, ApiError> {
         "nextReleaseMs": release_ms,
         "localTotal": local_total,
         "remoteTotal": remote_total,
-        "lastSyncMs": app.recap.last_sync(),
+        "lastSyncMs": journal.last_sync(),
     }))
 }
 
 #[tauri::command]
 async fn recap_build(
+    webview: tauri::Webview,
     app: S<'_>,
     year: u32,
     force: Option<bool>,
 ) -> Result<Value, ApiError> {
+    if !main_only(webview.label()) { return Err(forbidden()); }
+    let epoch=app.client.session_epoch();
+    let journal=recap_journal(&app)?;
     let (start_ms, end_ms) = recap_period(year)
         .ok_or_else(|| err("RECAP_PERIOD", "Итоги доступны начиная с 2026 года"))?;
     let mut remote = Value::Null;
     let mut warning = None;
     if app.client.token().is_some() {
-        match recap_sync_remote(&app, force.unwrap_or(false)).await {
+        match recap_sync_remote(&app, &journal, epoch, force.unwrap_or(false)).await {
             Ok(value) => remote = value,
             Err(error) => warning = Some(error.message),
         }
     } else {
         warning = Some("Войдите в аккаунт Zvuk, чтобы добавить серверную историю.".into());
     }
-    let missing_tracks = app.recap.remote_ids_missing_metadata();
+    if app.client.session_epoch()!=epoch { return Err(err("STALE","Сменился профиль")); }
+    let missing_tracks = journal.remote_ids_missing_metadata();
     if app.client.token().is_some() && !missing_tracks.is_empty() {
         match app.client.get_tracks(&missing_tracks).await {
             Ok(tracks) => {
-                app.recap
+                journal
                     .update_remote_tracks(&tracks)
                     .map_err(|e| err("RECAP_DB", e.to_string()))?;
             }
@@ -570,7 +627,7 @@ async fn recap_build(
             }
         }
     }
-    let (events, matched) = app.recap.canonical_events(start_ms, end_ms);
+    let (events, matched) = journal.canonical_events(start_ms, end_ms);
     let mut release_ids = events
         .iter()
         .filter_map(|event| {
@@ -582,7 +639,7 @@ async fn recap_build(
         .collect::<Vec<_>>();
     release_ids.sort();
     release_ids.dedup();
-    let mut genres = app.recap.genre_map(&release_ids);
+    let mut genres = journal.genre_map(&release_ids);
     let missing = release_ids
         .iter()
         .filter(|id| !genres.contains_key(*id))
@@ -608,7 +665,7 @@ async fn recap_build(
                                     .collect::<Vec<_>>()
                             })
                             .unwrap_or_default();
-                        let _ = app.recap.save_genres(
+                        let _ = journal.save_genres(
                             id,
                             &names,
                             chrono::Utc::now().timestamp_millis(),
@@ -629,7 +686,7 @@ async fn recap_build(
         .filter_map(|event| event.get("playedMs").and_then(Value::as_i64))
         .max();
     let now = chrono::Utc::now().timestamp_millis();
-    let (local_total, remote_total) = app.recap.counts();
+    let (local_total, remote_total) = journal.counts();
     let mut result = json!({
         "year": year,
         "period": {
@@ -644,6 +701,7 @@ async fn recap_build(
         "sync": remote,
         "warning": warning,
     });
+    if app.client.session_epoch()!=epoch { return Err(err("STALE","Сменился профиль")); }
     result["events"] = Value::Array(events);
     Ok(result)
 }
@@ -1762,33 +1820,26 @@ fn diag(dir: &std::path::Path) {
     }
 }
 
-/// Запущена не установленная копия (старый ярлык, перенесённый или оставшийся файл), а установлена
-/// более новая версия — открываем установленную и выходим. Иначе такая копия при каждом запуске
-/// заново скачивает обновление, а после выхода всё «откатывается».
+/// Старый ярлык после обновления ведёт в актуальную установку. При выборе
+/// отдельной сборки запускаем именно её с обычным профилем пользователя.
 #[cfg(windows)]
 fn run_installed_if_newer() -> bool {
     if cfg!(debug_assertions) {
         return false;
     }
-    let Some((dir, ver)) = winx::installed_copy() else {
-        return false;
-    };
-    let target = dir.join("zvuk-glass.exe");
     let Ok(me) = std::env::current_exe() else {
         return false;
     };
-    let same = match (me.canonicalize(), target.canonicalize()) {
-        (Ok(a), Ok(b)) => a == b,
-        _ => return false, // установленного файла нет
-    };
-    let num = |v: &str| -> Vec<u64> {
-        v.split(['.', '-', '+'])
-            .take(3)
-            .map(|p| p.parse().unwrap_or(0))
-            .collect()
-    };
-    if same || num(&ver) <= num(env!("CARGO_PKG_VERSION")) {
+    let Some((dir, ver)) = winx::installed_copy() else {
         return false;
+    };
+    if !winx::should_redirect_exe(&me, env!("CARGO_PKG_VERSION"), &ver) {
+        return false;
+    }
+    let target = dir.join("zvuk-glass.exe");
+    match (me.canonicalize(), target.canonicalize()) {
+        (Ok(a), Ok(b)) if a != b => {}
+        _ => return false,
     }
     std::process::Command::new(&target)
         .args(std::env::args_os().skip(1))
@@ -1946,6 +1997,10 @@ pub fn run() {
             zvuk_call,
             originals_catalog,
             recap_sync,
+            annual::annual_web,
+            annual::annual_read,
+            annual::annual_save,
+            annual::annual_import,
             recap_local_upsert,
             recap_state,
             recap_sleeve,
@@ -1990,6 +2045,7 @@ pub fn run() {
             ui_probe,
             lyrics_external,
             lyrics_translate,
+            flow_action,
             games_config,
             games_download,
             games_remove,
@@ -2006,8 +2062,7 @@ pub fn run() {
                 sync: sync::Sync::new(),
                 lyrics: lyrics::Lyrics::new(),
                 streams: media::Streams::new(),
-                recap: recap::RecapStore::open(&dir)
-                    .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?,
+                recap: recap::Library::default(),
                 client: ZvukClient::new(),
                 profile: Mutex::new(None),
                 auth_ready: ready_rx,
@@ -2106,7 +2161,7 @@ mod tests {
     #[test]
     fn existing_external_destinations_remain_allowed() {
         assert!(external_ok("https://zvuk.com/"));
-        assert!(external_ok("https://github.com/GhostOFFantasy/zvuk-glass"));
+        assert!(external_ok("https://github.com/GhostOFFantasy/sberzvuk-desktop"));
         assert!(external_ok("https://www.youtube.com/watch?v=test"));
     }
 
@@ -2206,7 +2261,12 @@ mod tests {
             "clipboard_write",
             "yt_set_key",
             "yt_clear_key",
+            "flow_action",
             "zvuk_call",
+            "recap_build",
+            "recap_sync",
+            "recap_state",
+            "recap_local_upsert",
             "ui_probe",
             "update_install",
             "update_download",

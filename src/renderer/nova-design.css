@@ -164,10 +164,25 @@ body.design-liquid #view .eq-head .page-title { margin-bottom:0; }
 /* Нижний плеер и сцена */
 body.design-liquid #app #player {
   border-radius:23px; border:1px solid #c5d6ff35;
-  background:linear-gradient(116deg,#27324deb,#191f31f2 56%,#252540ef);
+  --pl-material:linear-gradient(116deg,#27324deb,#191f31f2 56%,#252540ef);
+  /* Keep the whole dock in one paint surface even when WebView2 is occluded. */
+  background:var(--pl-material)!important;
+  -webkit-backdrop-filter:none!important;
+  backdrop-filter:none!important;
   box-shadow:inset 0 1px #ffffff0d,0 12px 32px #03071370;
 }
-body.design-liquid #player .pl-cover { border:1px solid #ffffff23; border-radius:12px; }
+body.design-liquid #player .pl-cover { border:1px solid #ffffff23; border-radius:12px; transform:none; }
+body.design-liquid #player .pl-cover img { pointer-events:none; transition:transform .28s var(--ease); }
+body.design-liquid #player .pl-cover .eq { pointer-events:none; transition:opacity .16s ease; }
+@media(prefers-reduced-motion:no-preference) {
+  body.design-liquid:not(.reduce-motion,.perf-eco) #player .pl-cover:hover img { transform:scale(1.075) rotate(-1deg); }
+}
+/* Hit boxes stay stationary at their edges. Icons and artwork still animate. */
+body.design-liquid #sidebar .nav-item:hover,
+body.design-liquid #tgNav .telegram-launch:hover,
+body.design-liquid #app :is(.card,.mood,.opt-pill,.chip,.btn,.nh-primary,.nc-btn,.nc-switch button,.yr-btn,.yr-round,.seek-tile,.accent-preset,.design-tile,.wv-scene-btn,.wv-focus-btn):hover:not(:active) {
+  transform:none;
+}
 body.design-liquid #player .pl-meta::before { display:none; }
 body.design-liquid #player .pl-title { font:630 14px/1.3 var(--font); }
 body.design-liquid #player .pl-artist { font:470 12.5px/1.35 var(--font); color:#c3cce0; }

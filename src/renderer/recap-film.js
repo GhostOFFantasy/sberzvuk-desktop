@@ -76,7 +76,7 @@
       for(const row of s.topTracks.slice(0,3))song(10,'Моя кассета',row.track,plays(row.plays));
       sides();theme='finale';finishCassette();return master()
     }
-    song(14,`Первый трек  ·  ${dateLong.format(s.firstMs)}`, t.first.track,'Так началась ваша музыкальная история.');
+    song(14,`Начало истории  ·  ${dateLong.format(s.firstMs)}`, t.first.track,'Первая запись в доступной истории.');
     if (s.plays > 1) add(12,'number','Ваша история',fmt(s.plays),
       `${plural(s.plays,'прослушивание','прослушивания','прослушиваний')} за ${days(s.activeDays)}. В эфире — ${songs(s.uniqueTracks)}.`, {value:s.plays});
     if (s.exactMs >= 60000) {
@@ -134,7 +134,7 @@
           {people:s.topArtists.slice(0,5).reverse().map(person=>({person,record:by(s,person)})),song:by(s,s.topArtists[2])});
         question('Кто чаще всех звучал в вашем плеере?',s.topArtists.map(a=>({name:a.title,n:a.plays})));
       }
-      add(15,'person',s.topArtists[1]?.plays === artist.plays ? 'Один из лидеров года' : 'Артист года',
+      add(15,'person',s.topArtists[1]?.plays === artist.plays ? 'Один из лидеров истории' : 'Артист по истории',
         artist.title || 'Неизвестный исполнитель',`${plays(artist.plays)}. В вашей истории — ${songs(artist.tracks.size)} этого исполнителя.`,
         {person:artist,song:by(s,artist)});
     }
@@ -177,7 +177,7 @@
       for (let i=top3.length-1;i>=0;i--) {
         const x=top3[i];
         theme = ['finale','evening','night'][i];
-        song(i ? 11 : 17,i ? 'Тройка лидеров' : 'Трек года',x.track,
+        song(i ? 11 : 17,i ? 'Тройка лидеров' : 'Лидер по истории',x.track,
           `${plays(x.plays)}  ·  Впервые в этом сезоне — ${dayLabel.format(x.firstMs)}.`,i+1);
       }
     }

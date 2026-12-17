@@ -122,7 +122,7 @@ body.design-liquid #nowPlaying .lg-track-card {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-body.design-liquid #nowPlaying .lg-track-card:hover:not(:disabled) { background: linear-gradient(135deg, rgba(255,255,255,.28), rgba(255,255,255,.1)); transform: translateY(-3px) scale(1.015); }
+body.design-liquid #nowPlaying .lg-track-card:hover:not(:disabled) { background: linear-gradient(135deg, rgba(255,255,255,.28), rgba(255,255,255,.1)); transform: scale(1.015); }
 body.design-liquid #nowPlaying .lg-track-card:active { transform: scale(.96); }
 body.design-liquid #nowPlaying .lg-track-card > img { border-radius: 15px; }
 /* Если соседнего трека нет, вместо битой картинки — аккуратная заглушка. */

@@ -52,7 +52,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEQ3NDA2RjY3MDZERTRFRDAKUldUUVR0NEdaMjlBMThOS25XSVJDbFh1QjVOdXBycFlqbStiTkgrUCtkMWlmRTBzNmZFRS9OZXEK",
       "endpoints": [
-        "https://github.com/GhostOFFantasy/zvuk-glass/releases/latest/download/update.json"
+        "https://github.com/GhostOFFantasy/sberzvuk-desktop/releases/latest/download/update.json"
       ],
       "requireSignedVersion": true,
       "windows": {

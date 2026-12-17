@@ -133,17 +133,26 @@ impl Games {
             }
         } else {
             let url = format!(
-                "https://github.com/GhostOFFantasy/zvuk-glass/releases/download/v{}/{}",
+                "https://github.com/GhostOFFantasy/sberzvuk-desktop/releases/download/v{}/{}",
                 p.version, p.name
             );
-            let mut response = crate::net::builder()
+            let client = crate::net::builder()
                 .timeout(Duration::from_secs(180))
                 .build()
-                .map_err(|_| "Нет соединения")?
+                .map_err(|_| "Нет соединения")?;
+            let mut response = client
                 .get(url)
                 .send()
                 .await
                 .map_err(|_| "Нет связи с GitHub. Проверьте интернет и повторите.")?;
+            // The local 5.1 build can reuse the byte-identical published game before its release.
+            if response.status().as_u16() == 404 && p.version == "5.1.0" && p.id == "resonance"
+                && p.sha256 == "185977e7737e1b9ce559191ab33ce48cfd71a54592a9f76f71d27fab18f0d0ed"
+            {
+                response = client
+                    .get("https://github.com/GhostOFFantasy/sberzvuk-desktop/releases/download/v5.0.0/game-resonance-5.0.0.zip")
+                    .send().await.map_err(|_| "Нет связи с GitHub")?;
+            }
             if !response.status().is_success() {
                 return Err(format!(
                     "Пакет недоступен на GitHub. Можно положить {} рядом с программой и повторить.",

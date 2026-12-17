@@ -1,6 +1,6 @@
 [package]
 name = "zvuk-glass"
-version = "5.0.0"
+version = "5.1.0"
 description = "Zvuk Nova — неофициальный плеер для Zvuk"
 authors = ["GhostOFFantasy"]
 edition = "2021"
@@ -45,7 +45,7 @@ bzip2 = "0.6"
 windows = { version = "0.62", features = [
   "Win32_Foundation",
   "Win32_Security_Cryptography",
-  "AI_MachineLearning", "Foundation", "Foundation_Collections", "Storage_Streams", "Win32_System_WinRT", "Win32_System_WinRT_ML",
+  "Globalization", "Graphics_Imaging", "Media_Ocr", "AI_MachineLearning", "Foundation", "Foundation_Collections", "Storage_Streams", "Win32_System_WinRT", "Win32_System_WinRT_ML",
   "Win32_System_Com",
   "Win32_System_Registry",
   "Win32_System_Memory",

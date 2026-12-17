@@ -128,7 +128,7 @@ body.design-liquid.design-agata{
  & #app #sidebar .nav-item{border-radius:11px}
  & #app #sidebar .nav-item .lbl{font-weight:520}
  & #main, & #scroller{scrollbar-color:#77675288 transparent}
- & #app #player{background:var(--ag-cabin)!important;box-shadow:0 16px 42px #0505087a,inset 0 1px 0 #fff2cf13!important;border:1px solid #edc48339!important;border-radius:clamp(16px,var(--radius),23px);color:var(--text)}
+ & #app #player{--pl-material:linear-gradient(142deg,#fff1c009,transparent 47%),rgba(var(--lg-tint),calc(.9 + .1 * var(--lg-fill-a)));box-shadow:0 16px 42px #0505087a,inset 0 1px 0 #fff2cf13!important;border:1px solid #edc48339!important;border-radius:clamp(16px,var(--radius),23px);color:var(--text)}
  & #app #player :is(.pl-title,#plTitle){color:var(--text)}
  & #app #player :is(#plArtist,.pl-artist,.time,.pl-time,.volume-value){color:var(--text-3)}
  & #app #player :is(.q-badge,#plQuality){color:var(--ag-sign);border-color:#f0bb7045;background:#efc8880d}
@@ -290,11 +290,11 @@ body.design-liquid.design-agata{
  & .recap-film :is(.rf-volume,.rf-seek,.rf-controls){accent-color:var(--ag-sign)}
 }
 @media(prefers-reduced-motion:no-preference){
- body.design-liquid.design-agata:not(.reduce-motion,.perf-eco,.win-hidden){
+ body.design-liquid.design-agata:not(.reduce-motion,.perf-eco){
   & #sidebar .flow-card{transition:background-position .78s cubic-bezier(.22,.74,.34,1),box-shadow .3s}
   & #sidebar .flow-card:hover{background-position:92% 70%,center,center!important}
   & #app :is(.nav-item,.nc-btn,.nd-chips button,.ns-jump,.nx-card,.yr-btn,.nh-primary,.play-orb,.sg-pairs button,.sg-marks button){transition:color .22s,border-color .2s,box-shadow .28s,transform .28s cubic-bezier(.2,.8,.25,1),filter .3s}
-  & :is(.nc-primary,.nh-primary,.yr-btn.primary,.btn.primary,.play-orb,.rs-primary):enabled:hover{filter:brightness(1.09);transform:translateY(-1px)}
+  & :is(.nc-primary,.nh-primary,.yr-btn.primary,.btn.primary,.play-orb,.rs-primary):enabled:hover{filter:brightness(1.09)}
   & :is(.nc-primary,.nh-primary,.yr-btn.primary,.btn.primary,.play-orb,.rs-primary):enabled:active{transform:scale(.958)}
   & #view :is(.nc-scene,.yr-poster,.ns-hero){animation:agSettle .85s cubic-bezier(.22,.75,.32,1) both}
  }

@@ -127,7 +127,13 @@ window.SettingsPage = (() => {
   function player() {
     const link = (key,img,title,sub,view) => `<button class="ns-row ns-jump" data-field="${key}" data-act="nav" data-view="${view}">
       ${ic(img)}${label(title,sub)}${ic('chevronRight')}</button>`;
-    return versions() + card('Звук',eqSelect() +
+    const flow=card('Мой поток',
+      link('flow-mode','wave','Режим и фильтры','Для меня','wave') +
+      toggle('flow-audio','pulse','Сходство по звучанию','Локальный анализ','data-flow-toggle="audio"',false) +
+      toggle('flow-private','lock','Приватный режим','Приостановить обучение потока на этом ПК','data-flow-toggle="private"',false) +
+      `<button class="ns-row ns-jump" data-field="flow-profile" data-ft="profile">
+        ${ic('user')}${label('Профиль потока','Импорт и статистика')}${ic('chevronRight')}</button>`);
+    return flow + versions() + card('Звук',eqSelect() +
       link('equalizer','wave','Настроить эквалайзер','Полосы, пресеты и профили наушников','equalizer') +
       link('visualizer','viz','Визуализатор','Фон и движение под музыку','visualizer') + resetLink('sound')) +
       card('Плеер',`<div data-field="seek" class="ns-seek"><b>Полоса времени</b><div class="ns-seekGrid">
@@ -303,7 +309,7 @@ window.SettingsPage = (() => {
       quality: ['flac',()=>Player.quality, v=>root.querySelector(`[data-q="${v}"]`).click()],
       enabled: [false,()=>AudioFX.eq.enabled, v=>AudioFX.setEnabled(v)],
       performanceMode: ['auto',()=>App.settings.performanceMode, v=>App.setPerformanceMode(v)],
-      verseMode: ['auto',Verse.mode,Verse.change],
+      verseMode: ['line',Verse.mode,Verse.change],
       external: [true,()=>App.settings.lyrics?.external !== false, ()=>root.querySelector('[data-act="lyrics-ext"]').click()],
     };
     for (const k of ['clipRestart','clipKeepPaused','inkEnabled']) {
@@ -359,6 +365,7 @@ window.SettingsPage = (() => {
     view.innerHTML = shell(look,params.fromGame && App.history.at(-1)?.view==='resonance');
     const root = view.querySelector('.ns');
     Verse.attach(root,signal);
+    FlowUI.connect(root,signal);
     const $ = s=>root.querySelector(s);
     const all = s=>[...root.querySelectorAll(s)];
     const nav = $('nav'), input = $('#settingsFilter'), results = $('#nsResults');
@@ -513,6 +520,10 @@ window.SettingsPage = (() => {
     const shortcutPath = key => key.startsWith('dock-') ? 'Нижняя панель' :
       ['np-wave','np-dim'].includes(key) ? 'Плеер → Обложка' : 'Плеер → Текст';
     const entries = [
+      ['flow-mode',1,'Мой поток · Режим и фильтры','подбор рекомендации открытия новизна ностальгия любимое настроение жанры язык'],
+      ['flow-audio',1,'Мой поток · Сходство по звучанию','анализ музыка нейросеть yamnet аудио похожие рекомендации'],
+      ['flow-private',1,'Мой поток · Приватный режим','история обучение приватность инкогнито'],
+      ['flow-profile',1,'Мой поток · Профиль потока','импорт яндекс музыка статистика скрытые песни артисты предпочтения'],
       ['reset-sound',1,'Сбросить настройки звука','вернуть исходное качество эквалайзер'],
       ['reset-player',1,'Сбросить настройки полосы','вернуть исходное перемотка'],
       ['reset-clips',3,'Сбросить настройки текста и клипов','вернуть исходное'],

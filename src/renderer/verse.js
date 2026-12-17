@@ -2,7 +2,7 @@
 window.Verse=(()=>{
   const {timeline,distribute,indexAt,clamp}=VerseCore;
   const labels={auto:'Авто',words:'По словам',line:'По строкам',off:'Без заливки'};
-  const mode=()=>Object.hasOwn(labels,App.settings?.lyrics?.mode)?App.settings.lyrics.mode:window.NpDetails?.hasFill===false?'off':'auto';
+  const mode=()=>Object.hasOwn(labels,App.settings?.lyrics?.mode)?App.settings.lyrics.mode:window.NpDetails?.hasFill===false?'off':'line';
   const duration=()=>Number.isFinite(Player.audio.duration)&&Player.audio.duration>0?Player.audio.duration:Player.current?.duration||0;
   let task=null,model=null,installing=false,message='',db,revision=0,download=0;
   const invoke=(cmd,args)=>window.__TAURI__.core.invoke(cmd,args);

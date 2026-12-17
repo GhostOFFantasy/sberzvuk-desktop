@@ -461,7 +461,8 @@
       ${period ? `<p>Период с ${dateLong.format(period.startMs)} по ${dateLong.format(period.endMs - 1)}${period.current ? ' Ещё идёт сбор данных.' : ''}</p>` : ''}
       ${s?.plays ? `<p>Записи с ${dateLong.format(s.firstMs)} по ${dateLong.format(s.lastMs)} Приложение — ${fmt(s.appEvents)}, Звук — ${fmt(s.remoteEvents)}. Совпадений объединено — ${fmt(s.matchedEvents)}.</p>
       ${s.durationSamples ? `<p>Общая длина треков с повторами — ${exactTime(s.durationMs)}. Средняя длина — ${clock(Math.round(s.avgTrackSec))}. Учитываются только треки с известной длительностью.</p>` : ''}` : ''}
-      <p>${s?.exactEvents ? `Плеер измерил ${s.exactMs < 60000 ? Math.round(s.exactMs/1000)+' с' : exactTime(s.exactMs)} музыки (${plays(s.exactEvents)}).` : 'Точного времени прослушивания пока нет.'} Измерения в Nova доступны с 1 декабря 2026 года. По истории Звука нельзя определить, сколько секунд играл трек.</p>
+      <p>${s?.exactEvents ? `Плеер измерил ${s.exactMs < 60000 ? Math.round(s.exactMs/1000)+' с' : exactTime(s.exactMs)} музыки (${plays(s.exactEvents)}).` : 'У Nova нет своих замеров времени за этот период.'} Измерения в Nova доступны с 1 декабря 2026 года. По истории Звука нельзя определить, сколько секунд играл трек.</p>
+      ${data?.year===2026?'<p>В карточках за 2026 год можно сохранить минуты и любимые песни из итогов Сбера. Они учитывают свой период. Подборка «Ваши итоги» сохраняет порядок Звука. Рейтинги Nova основаны на записях за указанные выше даты.</p>':''}
       <button class="yr-btn" data-recap-toggle>${enabled() ? 'Остановить сбор статистики' : 'Возобновить сбор статистики'}</button></details>`;
   }
 
@@ -472,14 +473,14 @@
       <div class="yr-lead">
         <div class="yr-kicker">${icon('recap')} Ваша музыка</div>
         <h2>Мой <em>${year}</em></h2>
-        <div class="mix-song"><small>Трек года · ${plays(first.plays)}</small>
+        <div class="mix-song"><small>Лидер истории · ${plays(first.plays)}</small>
           <strong title="${esc(track.title)}">${esc(track.title)}</strong><span>${esc(trackArtist(track))}</span></div>
         <div class="yr-tools">
           <button class="yr-btn primary" data-recap-main-play>${icon('play')}Слушать${s.playlist.length>1?' топ-'+s.playlist.length:''}</button>
           <button class="yr-btn" data-recap-film>${icon('film')}Фильм · ${clock(film.duration)}</button>
         </div>
       </div>
-      <button class="mix-record" data-recap-play="0" aria-label="Слушать трек года">
+      <button class="mix-record" data-recap-play="0" aria-label="Слушать лидера по истории">
         <span class="mix-vinyl" aria-hidden="true"></span>${art(track,600)}
       </button></section>`;
   }
@@ -499,7 +500,7 @@
     const songs = tab === 'tracks', artists = tab === 'artists';
     const rows = songs ? s.topTracks.slice(0, 50) : (artists ? s.topArtists : s.topReleases).slice(0, 50);
     if (!rows.length) return '<p>В истории пока нет данных для этого раздела.</p>';
-    return `<div class="yr-rowhead"><h3>${songs ? 'Треки года' : artists ? 'Артисты года' : 'Релизы года'}</h3>
+    return `<div class="yr-rowhead"><h3>${songs ? 'Треки по истории' : artists ? 'Артисты по истории' : 'Релизы по истории'}</h3>
       ${songs ? `<button class="yr-btn compact" data-recap-create ${ctx.saving || ctx.saved ? 'disabled' : ''}>${icon(ctx.saved ? 'check' : 'plus')}${ctx.saved ? 'Плейлист создан' : ctx.saving ? 'Создаём…' : 'Создать плейлист'}</button>` : '<span>По прослушиваниям</span>'}</div>
       <div class="yr-list">${rows.slice(0,limit).map((r,i) => {
         const item = r.track || r, name = label(item);
@@ -521,7 +522,7 @@
     const entry = t.days.get(day), focus = entry || group;
     return `<div class="yr-rowhead"><h3>Музыка по месяцам</h3>
       <button class="yr-btn compact" data-record title="Показать самый активный день">${icon('clock')}Рекорд · ${dateShort.format(date(s.topDay[0]))} · ${fmt(s.topDay[1])}</button></div>
-      <div class="yr-months">${s.monthRows.map(m => `<button data-month="${m.key}" aria-pressed="${key===m.key}" title="${month(m.key)} · ${plays(m.count)}">
+      <div class="yr-months">${s.monthRows.map(m => `<button data-month="${m.key}" aria-pressed="${key===m.key}" title="${month(m.key)} · ${m.covered ? plays(m.count) : 'нет данных'}">
         <i style="--v:${m.count/s.maxMonth}"></i>${m.label}</button>`).join('')}</div>
       <div class="yr-pair"><div><h3>${month(key)}</h3><div class="yr-days">${WEEKDAYS.map(w=>`<span>${w}</span>`).join('')}
         ${Array.from({length:days},(_,i)=>{
@@ -653,6 +654,7 @@
   }
 
   async function render(view, params = {}) {
+    window.RecapAnnual?.dispose();
     const requested = Number(params.year);
     const year = Number.isInteger(requested) && requested >= 2026 && requested <= 9999 ? requested : Recap.latestYear || 2026;
     const request = view._recapRequest = Symbol();
@@ -672,18 +674,23 @@
       const warn = data.warning ? `<p role="status">${esc(String(data.warning))}</p>` : '';
       const {startMs,endMs,current} = data.period;
       const status = current ? 'Текущий сезон' : startMs > Date.now() ? 'Будущий сезон' : 'Завершённый выпуск';
-      const range = `<div class="yr-range"><b>${status}</b><span>${dateLong.format(startMs)} — ${dateLong.format(endMs-1)}</span></div>`;
+      const partial = data.period.partial && stats.plays > 0;
+      const range = `<div class="yr-range"><b>${partial ? 'Доступная история' : status}</b><span>${dateLong.format(partial ? stats.firstMs : startMs)} — ${dateLong.format(partial ? stats.lastMs : endMs-1)}</span></div>`;
+      const extras = year===2026?'<section class="y26" aria-label="Музыкальные итоги Звука" hidden></section>':'';
       if (!stats.plays) {
-        root.innerHTML = header(year)+range+warn+`<div class="yr-empty">${icon('note')}<h2>Пока нет прослушиваний</h2>
+        root.innerHTML = header(year)+range+extras+warn+`<div class="yr-empty">${icon('note')}<h2>Пока нет прослушиваний</h2>
           <p>${enabled() ? 'Когда в истории за этот период появится музыка, здесь появятся любимые треки и артисты.' : 'Сбор статистики выключен. Включите его в разделе ниже.'}</p>
           <button class="yr-btn" data-recap-refresh>${icon('refresh')}Обновить</button></div>`+info(data,stats);
+        window.RecapAnnual?.mount(root,ctx);
         return;
       }
       ctx.timeline = moments(stats);
       ctx.key = stats.topDay[0].slice(0,7);
       ctx.film = RecapFilm.compose(data,stats,ctx.timeline);
-      root.innerHTML = header(year)+range+poster(ctx)+metrics(stats)+warn+
+      root.innerHTML = header(year)+range+poster(ctx)+extras+
+        `<div class="y26-caption">По истории Nova · ${dateShort.format(stats.firstMs)} — ${dateShort.format(stats.lastMs)}${stats.exactEvents ? ' · В плеере '+exactTime(stats.exactMs) : ''}</div>`+metrics(stats)+warn+
         `<nav class="yr-tabs" aria-label="Разделы итогов">${Object.entries(tabs).map(([k,v])=>`<button data-ytab="${k}">${v}</button>`).join('')}</nav><section class="yr-panel"></section>`+info(data,stats);
+      window.RecapAnnual?.mount(root,ctx);
       panel(root,ctx);
       countUp(root);
       if (data.period.ready || !data.period.current) markSeen(year);
@@ -735,6 +742,12 @@
       setInterval(syncRemote, 6 * 60 * 60 * 1000);
       updateLauncher();
     },
+    reset() {
+      active=null; lastPos=null; lastTick=0; lastSave=0; seeking=false;
+      Recap.current=null; Recap.state=null;
+      window.RecapAnnual?.dispose();
+    },
+    refreshState,
     updateLauncher,
     render,
     format: { number, plural, art, disc, clock, label, trackArtist, genreName, dateLong, dateShort, date, plays, hour, reduced },

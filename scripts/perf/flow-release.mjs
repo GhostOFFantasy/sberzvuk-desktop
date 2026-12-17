@@ -39,11 +39,11 @@ await withPlayer(process.argv[2],async({evaluate:e,send})=>{
       assert.ok(Math.abs(geometry[0])<1&&geometry[1]>0&&geometry[2]<2,JSON.stringify({name,page,geometry}));
     }
   }
-  await e('App.settings.seenVersion="4.4.6";App.settings.freshInstall=false;App.whatsNew(false,"5.0.0")');
+  await e('App.settings.seenVersion="4.4.6";App.settings.freshInstall=false;App.whatsNew(false,"5.1.0")');
   assert.equal(await e('document.querySelectorAll(".wn-item").length'),6);
   await click('[data-wn="guide"]');
   await until('!document.querySelector(".wn-back")');
-  await e('App.whatsNew(false,"5.0.0")');
+  await e('App.whatsNew(false,"5.1.0")');
   assert.equal(await e('document.querySelectorAll(".wn-back").length'),0);
   await e('const q=document.querySelector(".help-intro input");q.value="FLAC";q.dispatchEvent(new Event("input"));true');
   await click('details:not([hidden]) summary');

@@ -229,10 +229,10 @@ body.design-liquid .sb-toggle:hover { color: var(--lg-text); background: var(--s
 /* Капсула «сейчас играет»: по центру внизу, транспорт слева, обложка с названием, полоса времени, инструменты. */
 body.design-liquid .player {
   position: fixed;
-  left: calc(var(--sb-full) + (100vw - var(--sb-full)) / 2);
+  left: var(--sb-full);
   bottom: 16px;
   z-index: 9;
-  transform: translateX(-50%);
+  right: 0; margin-inline: auto;
   width: min(1060px, calc(100vw - var(--sb-full) - 56px));
   height: 76px;
   padding: 0 18px 0 14px;
@@ -246,7 +246,7 @@ body.design-liquid .player {
   -webkit-backdrop-filter: var(--lg-bf-strong);
   backdrop-filter: var(--lg-bf-strong);
 }
-body.design-liquid.compact-sidebar .player, body.design-liquid.sb-hold .player { left: calc(var(--sb-compact) + (100vw - var(--sb-compact)) / 2); width: min(1060px, calc(100vw - var(--sb-compact) - 56px)); }
+body.design-liquid.compact-sidebar .player, body.design-liquid.sb-hold .player { left: var(--sb-compact); width: min(1060px, calc(100vw - var(--sb-compact) - 56px)); }
 body.design-liquid .pl-center { display: contents; }
 body.design-liquid .pl-controls { grid-area: controls; gap: 2px; }
 body.design-liquid .pl-left { grid-area: meta; gap: 12px; min-width: 0; }
@@ -296,8 +296,7 @@ body.design-liquid .np { animation: lgNpIn 0.3s var(--ease); }
 body.design-liquid .np.closing { animation: lgNpOut 0.18s var(--ease) forwards; }
 @keyframes lgNpOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(0.985); } }
 
-/* .enter остаётся до ухода со страницы. Не отключаем у его потомков
-   переходы переключателей, индикаторов, наведения и фокуса. */
+/* Отключаем только вход страницы, сохраняя отклик элементов управления. */
 body.design-liquid.perf-eco .view.enter { animation: none; }
 /* Внешняя анимация не сдвигает границу прокрутки. Движением управляют элементы страницы. */
 @keyframes lgViewIn { from { opacity: .25; } to { opacity: 1; } }
@@ -590,11 +589,6 @@ body.design-liquid.ui-scrolling .titlebar {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
-body.design-liquid.ui-scrolling .player {
-  -webkit-backdrop-filter: blur(8px) saturate(1.5) brightness(1.08) !important;
-  backdrop-filter: blur(8px) saturate(1.5) brightness(1.08) !important;
-}
-
 /* При прокрутке останавливаем только циклический декор. Глобальный селектор
    заставлял пересчитывать стиль каждой строки и замораживал появление меню.
    Для свёрнутого окна сохраняем полную паузу. */

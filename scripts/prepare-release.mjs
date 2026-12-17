@@ -4,7 +4,7 @@ import {copyFileSync,existsSync,mkdirSync,readFileSync,statSync,writeFileSync} f
 import {join,resolve,dirname,basename} from 'node:path';
 import {fileURLToPath} from 'node:url';
 const root=resolve(import.meta.dirname,'..');
-const OWNER='GhostOFFantasy', REPO='zvuk-glass';
+const OWNER='GhostOFFantasy', REPO='sberzvuk-desktop';
 const fail=msg=>{throw new Error(msg)};
 
 // Проверяем обе подписи minisign (Tauri) до публикации метаданных.

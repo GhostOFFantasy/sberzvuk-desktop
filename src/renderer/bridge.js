@@ -36,10 +36,20 @@
       setWindowResizing(false);
     },
   };
+  let viewportWidth = innerWidth, viewportHeight = innerHeight, viewportScale = devicePixelRatio;
   window.addEventListener('resize', () => {
     if (resizeRaf) return;
     resizeRaf = requestAnimationFrame(() => {
       resizeRaf = 0;
+      // Minimized WebView2 can report a tiny non-zero rectangle even though
+      // document.hidden stays false. Never treat it as the last visible size.
+      const body = document.body;
+      if (!innerWidth || !innerHeight || document.hidden || body?.classList.contains('win-hidden')) return;
+      if (innerWidth === viewportWidth && innerHeight === viewportHeight && devicePixelRatio === viewportScale) return;
+      viewportWidth = innerWidth;
+      viewportHeight = innerHeight;
+      viewportScale = devicePixelRatio;
+      if (body?.classList.contains('win-restoring')) return;
       setWindowResizing(true);
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(() => setWindowResizing(false), 140);
@@ -132,6 +142,10 @@
     },
     recap: {
       state: () => invoke('recap_state'),
+      annual: () => invoke('annual_read'),
+      highlights: (owner, fields) => invoke('annual_save', { owner, fields }),
+      cards: owner => invoke('annual_import', { owner }),
+      fromSber: (owner, manual) => invoke('annual_web', { owner, manual }),
       build: (year, force = false) => invoke('recap_build', { year: Number(year), force }),
       sync: () => invoke('recap_sync'),
       localUpsert: (event) => invoke('recap_local_upsert', { event }),

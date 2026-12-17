@@ -191,6 +191,7 @@
   }
   function disposePage() {
     window.RecapFilm?.close();
+    window.RecapAnnual?.dispose();
     closeMenu(false);
     shelfSizes.disconnect();
     // Сначала останавливаем WebGL и возвращаем кнопку в исходный слот, затем заменяем страницу.
@@ -232,6 +233,8 @@
       App.likes = { track: new Set(), release: new Set(), artist: new Set(), playlist: new Set() };
       App.playlists = [];
       App.collection = null;
+      MyFlow.reset();
+      window.Recap?.reset();
       App.profile = null;
       Originals.disconnect();
       renderSidePlaylists();
@@ -326,6 +329,7 @@
     libraryGeneration++;
     App.profile = st.profile || null;
     App.demo = Boolean(st.demo);
+    MyFlow.init();
     Originals.init();
     if (!window.ZG_MOBILE) window.zvuk.auth.stopEmbedded();
     $('#login').classList.add('hidden');
@@ -333,6 +337,7 @@
     renderProfileChip();
     Player.store = new QueueStore(!App.demo && App.profile?.id ? String(App.profile.id) : null);
     if (started) {
+      Recap.refreshState();
       restoreQueue();
       navigate('home', {}, { replace: true });
       loadLibrary();
@@ -460,7 +465,7 @@
       const b = e.target.closest('[data-wn]');
       if (!b) return;
       if (b.dataset.wn === 'guide') { close(); navigate('guide'); return; }
-      if (b.dataset.wn === 'github') window.zvuk.openZvuk(`https://github.com/GhostOFFantasy/zvuk-glass/releases/tag/v${cur}`);
+      if (b.dataset.wn === 'github') window.zvuk.openZvuk(`https://github.com/GhostOFFantasy/sberzvuk-desktop/releases/tag/v${cur}`);
       close();
     });
     document.body.appendChild(back);
@@ -513,6 +518,7 @@
     App.likes.artist = new Set(c.artists);
     App.likes.playlist = new Set(c.playlists);
     App.collection = c;
+    if (!SCREENSHOT) MyFlow.warm();
     return c;
   };
 
@@ -615,6 +621,7 @@
           const value = job.desired;
           await api(value ? 'like' : 'unlike',type,id);
           job.confirmed = value;
+          if (job.generation === libraryGeneration && type === 'track') MyFlow.actionById(id, value ? 'like' : 'unlike');
         }
         if (job.generation !== libraryGeneration) return;
         const what = {track:'Трек',release:'Альбом',artist:'Исполнитель',playlist:'Плейлист'}[type];
@@ -685,6 +692,7 @@
     if (!name) return;
     try {
       const id = await api('createPlaylist', name, trackIds);
+      MyFlow.playlist(trackIds);
       await App.refreshCollection().catch(() => {});
       await App.loadPlaylists();
       toast(`Плейлист «${name}» создан`, { iconName: 'check' });
@@ -698,6 +706,8 @@
     if(tracks.some(t=>Originals.synthetic(t.id)))return toast('Исключите записи сообщества перед отправкой в Звук.');
     try {
       await api('addTracksToPlaylist', pl.id, tracks.map((t) => t.id));
+      MyFlow.remember(tracks);
+      MyFlow.playlist(tracks.map(t=>t.id));
       api.invalidate('getPlaylist:');
       toast(`Добавлено в «${pl.title}»`, { iconName: 'check' });
       App.loadPlaylists();
@@ -1190,6 +1200,9 @@
     }
     if (seq !== renderSeq) return;
     view.setAttribute('aria-busy', 'false');
+    // Keep the staggered child entrances (up to 775 ms) and retire the
+    // navigation trigger so a later theme/motion change cannot replay it.
+    if (view.classList.contains('enter')) setTimeout(() => view.classList.remove('enter'), 850);
     if (!view.querySelector('[role="alert"]')) {
       const title = view.querySelector('h1')?.textContent.replace(/\s+/g, ' ').trim() || ROUTE_NAMES[v] || v;
       announce(`Страница загружена: ${title}`);
@@ -1669,13 +1682,7 @@
   App.setPerformanceMode = setPerformanceMode;
 
   function startMyWave() {
-    const opts = UI.waveOptions();
-    Player.startEndless({
-      kind: 'wave',
-      title: 'Мой поток',
-      params: { opts },
-      fetchMore: () => window.zvuk.call('personalWave', 10, opts),
-    });
+    return Player.startEndless(MyFlow.buildSource(UI.waveOptions(), Player.current));
   }
   function startWaveWorld(id) {
     const world = OrbitWorlds.get(id);
@@ -1728,7 +1735,7 @@
     if (!d || store !== Player.store || seq !== Player._sourceSeq || Player.current) return;
     const s = d.source || {};
     let source = { kind: 'list', title: s.title || '', collectionKey:s.collectionKey || null, originKey:s.originKey || null, trackPageKey: s.trackPageKey || null };
-    if (s.kind === 'wave') source = { kind: 'wave', title: 'Мой поток', params: s.params, fetchMore: () => window.zvuk.call('personalWave', 10, s.params?.opts || {}) };
+    if (s.kind === 'wave') source = MyFlow.buildSource(App.settings.wave ? UI.waveOptions() : s.params?.opts || {});
     else if (s.kind === 'radio' && s.params) {
       let cursor = 0;
       source = { kind: 'radio', title: s.title, params: s.params, fetchMore: async () => { const r = await window.zvuk.call('radio', s.params.type, s.params.id, cursor); cursor = r.cursor || cursor + r.tracks.length; return r.tracks; } };
@@ -2030,6 +2037,7 @@
       if (!hidden) document.body.classList.add('win-restoring');
       else document.body.classList.remove('win-restoring');
       document.body.classList.toggle('win-hidden', hidden);
+      if (hidden) window.ZgResize.finish();
       document.dispatchEvent(new CustomEvent('zg:window-visibility', { detail: { hidden } }));
       if (!hidden) UI.resumeImages();
       Viz.setHidden(hidden);
@@ -3283,6 +3291,7 @@
     const source = list.source || { kind:'list', title:'' };
     const restore = source.fromSearch && Player.rememberSource();
     if (shuffle != null && shuffle !== Player.shuffle && !Player.endless) Player.toggleShuffle();
+    if (source.fromSearch && (App.route?.view==='search'||source.title?.startsWith('Поиск: '))) MyFlow.picked(list.tracks[index]);
     Player.playList(list.tracks, index, source);
     if (!restore) return;
     const seq = Player._sourceSeq;
@@ -3334,6 +3343,10 @@
       if(String(a.id).startsWith('nova-artist-'))items.push({label:'К исполнителю · '+a.title,icon:'mic',onClick:()=>navigate('artist',{id:a.id})});
     }
     if(!window.ZG_MOBILE)items.splice(3,0,{label:'Выбрать версию',icon:'wave',onClick:()=>Originals.versions(t)});
+    if (MyFlow.available && !Originals.synthetic(t.id)) {
+      MyFlow.remember([t]);
+      items.splice(2,0,{label:'Мой поток',icon:'wave',sub:()=>FlowUI.menu(t)});
+    }
     if (ctx.playlistId) items.push({ sep: true }, { label: 'Удалить из плейлиста', icon: 'trash', danger: true, onClick: () => removeFromPlaylist(ctx.playlistId, t) });
     if (ctx.queueIdx != null && ctx.queueIdx !== Player.index) {
       // Пока открыто меню, очередь может измениться. Удаляем именно выбранное вхождение.
@@ -3569,7 +3582,7 @@
       case 'wave-set': {
         const w = { ...(App.settings.wave || {}) };
         w[d.key] = d.val;
-        await saveWave(w, true);
+        await saveWave(w);
         break;
       }
       case 'wave-genre': {
@@ -3578,7 +3591,7 @@
         if (d.val === '__clear') g = new Set();
         else g.has(d.val) ? g.delete(d.val) : g.add(d.val);
         w.genres = [...g];
-        await saveWave(w, false);
+        await saveWave(w);
         break;
       }
       case 'radio':
@@ -3710,7 +3723,7 @@
     if (npOpen() && el.closest('#nowPlaying')) closeNowPlaying();
   }
 
-  async function saveWave(w, restart) {
+  async function saveWave(w) {
     App.settings.wave = w;
     window.zvuk.settings.set({ wave: w });
     // Обновляем отмеченные варианты без перерисовки страницы
@@ -3725,13 +3738,16 @@
     const sum = $('#waveSummary');
     if (sum && !sum.closest('.zero-gravity')) sum.textContent = UI.waveSummary(w);
     Views._waveTune?.(w);
-    if (restart || Player.source?.kind === 'wave') {
-      clearTimeout(saveWave.t);
-      const source = Player.source;
+    clearTimeout(saveWave.t);
+    window.dispatchEvent(new CustomEvent('zg:flow'));
+    const source = Player.source;
+    if (Player._waitingSource) {
+      MyFlow.filtersChanged(UI.waveOptions(w));
+    } else if (source?.kind === 'wave') {
       saveWave.t = setTimeout(() => {
-        // За время настройки жанров слушатель мог вручную выбрать другой источник.
-        if (Player.source === source && App.settings.wave === w && App.profile) startMyWave();
-      }, restart ? 0 : 700);
+        if (App.settings.wave !== w || !App.profile || Player.source !== source) return;
+        Promise.resolve(MyFlow.filtersChanged(UI.waveOptions(w))).catch(e=>toast(e.message,{error:true}));
+      }, 250);
     }
   }
 

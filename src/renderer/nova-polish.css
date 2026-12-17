@@ -88,7 +88,9 @@ body.design-liquid.win-restoring :is(.player, .search-pill, .profile-chip, .glas
 }
 body.design-liquid.ui-nav-transition .view.enter { animation: lgSafeViewIn .26s cubic-bezier(.22,1,.36,1); }
 body.design-liquid.win-restoring *, body.design-liquid.win-restoring *::before, body.design-liquid.win-restoring *::after { transition: none !important; }
-body.design-liquid.win-restoring :is(.blob, .bg-art, .view.enter) { animation: none !important; }
+/* Keep the timeline on restore. Removing animation and adding it back
+   restarted the page at 25% opacity even without navigation. */
+body.design-liquid.win-restoring :is(.blob, .bg-art) { animation-play-state:paused!important; }
 @keyframes lgSafeViewIn { from { transform: translate3d(0,9px,0); } to { transform: none; } }
 
 /* Общая оптика контекстных иконок. */

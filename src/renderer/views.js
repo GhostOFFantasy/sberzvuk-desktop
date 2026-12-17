@@ -596,9 +596,9 @@
     { id: 'instrumental', label: 'Без слов', hint: 'Только музыка', icon: 'note' },
   ];
   const POPS = [
-    { id: 'any', label: 'Любимое', hint: 'По вашему вкусу', icon: 'heart' },
+    { id: 'any', label: 'Любая', hint: 'Без ограничений', icon: 'heart' },
     { id: 'popular', label: 'Популярное', hint: 'Всем знакомые', icon: 'fire' },
-    { id: 'rare', label: 'Незнакомое', hint: 'Свежие открытия', icon: 'compass' },
+    { id: 'rare', label: 'Редкое', hint: 'Вне чартов', icon: 'compass' },
   ];
   const GENRES = [
     ['pop', 'Поп'], ['rock', 'Рок'], ['hip_hop', 'Хип-хоп'], ['electronic', 'Электроника'], ['indie', 'Инди'], ['metal', 'Метал'],
@@ -841,7 +841,6 @@
   }
 
   function homeScene() {
-    const mood = App.settings.wave?.mood || 'any';
     const welcome = homeGreeting();
     const stage = Custom.s.homeBackdrop;
     return `<header class="nh-scene" id="h-mood" data-stage="${stage}">
@@ -854,13 +853,12 @@
       <button type="button" class="nh-backdrop" aria-label="Сменить фон потока">${icon('image')}</button>
       <div class="nh-greeting">${icon('sparkle')}<span title="${esc(welcome)}">${esc(welcome)}</span></div>
       <h1>Мой поток</h1>
+      <div class="ft-home-line" data-flow-summary></div>
       <div class="nh-actions">
         <button type="button" class="nh-primary" data-act="wave-toggle">${icon('play')}Слушать</button>
         <button type="button" class="nh-tune" data-act="nav" data-view="wave" title="Настроить мой поток" aria-label="Настроить мой поток">${icon('eq')}<span>Настроить</span></button>
       </div>
-      <div class="nh-moods" role="group" aria-label="Включить поток по настроению">
-        ${MOODS.map(m => `<button type="button" data-act="wave-set" data-key="mood" data-val="${m.id}" aria-pressed="${m.id === mood}" title="Включить поток · ${m.label}">${icon(m.icon)}${m.label}</button>`).join('')}
-      </div>
+      ${FlowUI.shortcuts()}
     </header>`;
   }
 
@@ -1164,6 +1162,7 @@
       hist = (data || []).slice(0, 30).filter(t => t?.id);
       return homeUnique(hist);
     }).finally(() => { if (alive()) syncHistory(); });
+    FlowUI.connect(view.querySelector('.nh-scene'),signal);
     homeTools(view, history, historyReady, popular, signal);
     // В самом начале уже запрошены коллекция и история. Пока оба слота
     // заняты, даём первому клику шанс отменить ещё не отправленные запросы.
@@ -1445,7 +1444,7 @@
         <button type="button" class="nf-tune" aria-controls="nfPresets" aria-expanded="false">${icon('eq')}Настроить${icon('chevronDown')}</button>
       </div>
       <div class="nf-tray" id="nfPresets" role="group" aria-label="Быстрые настройки потока" inert>
-        <div><div class="nf-options">${PRESETS.map((p,i)=>`<button type="button" data-preset="${p.id}">${icon(presetIcons[i])}${p.random?'Случайно':p.label}</button>`).join('')}<span class="nf-filter-summary"></span></div></div>
+        <div><div class="nf-options">${PRESETS.map((p,i)=>`<button type="button" data-preset="${p.id}">${icon(presetIcons[i])}${p.random?'Случайно':p.label}</button>`).join('')}<button type="button" data-ft="editor">${icon('eq')}Все настройки</button><span class="nf-filter-summary"></span></div></div>
       </div>
     </section>`;
   }
@@ -1480,7 +1479,9 @@
       const heading = track?.title || 'Мой поток';
       const summary = waveSummary(w).replace(/^Настроено: /,'');
       const description = track ? artistsText(track.artists) || 'Неизвестный исполнитель' : 'Музыка по вашему вкусу';
-      const filterText = Object.keys(waveOptions(w)).length ? summary.charAt(0).toUpperCase()+summary.slice(1) : 'Без фильтров';
+      const filter = Object.keys(waveOptions(w)).length ? summary.charAt(0).toUpperCase()+summary.slice(1) : 'Без фильтров';
+      const filterText = MyFlow.available && (MyFlow.private || MyFlow.state.prefs.mode!=='auto')
+        ? MyFlow.mode + ' · ' + filter : filter;
       stage.classList.toggle('is-live',live);
       stage.classList.toggle('has-track',!!track);
       const info = find('.nf-status'), detail = find('.nf-detail');
@@ -1542,7 +1543,7 @@
       if (!btn) return;
       const preset=PRESETS.find(p=>p.id===btn.dataset.preset);
       const cur=App.settings.wave || {};
-      App.saveWave(preset.random ? randomWave(cur) : {...cur,...preset.w},true);
+      App.saveWave(preset.random ? randomWave(cur) : {...cur,...preset.w});
     },{signal});
     forms.addEventListener('click',e=>{
       const btn=e.target.closest('[data-shape]');
@@ -1561,6 +1562,7 @@
       if (Player._loadingStream) requestAnimationFrame(()=>{ if (!signal.aborted) sync(); });
     },{signal});
     stage.addEventListener('flowchange',sync,{signal});
+    window.addEventListener('zg:flow',sync,{signal});
     sync();
     animate(find('.nf-art canvas'),[{opacity:0,transform:'scale(.78)'},{opacity:1,transform:'none'}],860);
     animate(play,[{opacity:0,transform:'scale(.65)'},{opacity:1,transform:'none'}],520);
@@ -1570,18 +1572,9 @@
   Views.wave = async (view) => {
     const w = App.settings.wave || {};
     const mood = MOODS.find((m) => m.id === (w.mood || 'any')) || MOODS[0];
-    const moodNotes = {
-      any: 'Доверьтесь музыкальному потоку',
-      energetic: 'Темп, драйв и энергия',
-      fun: 'Светлые треки и хороший настрой',
-      calm: 'Мягкое звучание без спешки',
-      sad: 'Тихие эмоции и атмосфера',
-    };
     const selectedWorld = OrbitWorlds.get(w.world);
     const liquid = document.body.classList.contains('design-liquid');
     const zeroGravity = !liquid && !document.body.classList.contains('design-classic');
-    const pills = (key, list, cur) =>
-      `<div class="opt-pills">${list.map((o) => `<button class="opt-pill${(cur || 'any') === o.id ? ' on' : ''}" style="--m1:${mood.c[0]};--m2:${mood.c[1]}" data-act="wave-set" data-key="${key}" data-val="${o.id}" aria-pressed="${(cur || 'any') === o.id}"><span class="opt-icon">${icon(o.icon)}</span><span class="opt-copy"><b>${o.label}</b><small>${o.hint}</small></span><span class="opt-check" aria-hidden="true">${icon('check')}</span></button>`).join('')}</div>`;
     const heroMarkup = liquid ? flowHero() : `
       <section class="wv-hero orbit-observatory glass panel${zeroGravity ? ' lunar-terminal' : ''}" style="--mood-a:${mood.c[0]};--mood-b:${mood.c[1]}">
         <button class="wv-focus-btn" id="waveFocusBtn" data-act="wave-focus" title="Режим погружения (Esc — выход)">${icon('fullscreen')}<span>Погрузиться</span></button>
@@ -1616,26 +1609,12 @@
         <div class="wv-focus-footer"><div class="wv-portal-label"><span></span>Пространство потока<span></span></div><div class="wv-portal-sub">Музыка формирует пространство вокруг вас</div><div class="wv-orbit-time" aria-hidden="true"><span data-ring-current>0:00</span><i></i><span data-ring-duration>0:00</span></div></div>
       </section>`;
     view.innerHTML = `${heroMarkup}
-      <section class="wv-console glass">
-        <div class="wv-console-head">
-          <div><span class="wv-section-kicker">Пульт потока</span><h2>Соберите свой поток</h2></div>
-          <p>Поток подстроится автоматически</p>
-        </div>
-        <div class="mood-tiles">${MOODS.map((m) => `<button class="mood${(w.mood || 'any') === m.id ? ' on' : ''}" style="--m1:${m.c[0]};--m2:${m.c[1]}" data-act="wave-set" data-key="mood" data-val="${m.id}" aria-pressed="${(w.mood || 'any') === m.id}" title="${moodNotes[m.id]}">
-          <span class="mood-icon">${icon(m.icon)}</span><span class="mood-copy"><b>${m.label}</b><small>${moodNotes[m.id]}</small></span><span class="mood-check">${icon('check')}</span>
-        </button>`).join('')}</div>
-        <div class="wv-tune-grid">
-          <section class="wv-tune-block"><h3>${icon('globe')}Язык звучания</h3>${pills('lang', LANGS, w.lang)}</section>
-          <section class="wv-tune-block"><h3>${icon('compass')}Характер открытий</h3>${pills('pop', POPS, w.pop)}</section>
-        </div>
-        <section class="wv-genres">
-          <div class="wv-genre-head"><h3>${icon('note')}Жанровый спектр</h3><div class="wv-genre-tools"><span id="genreCount">${(w.genres || []).length ? `Выбрано: ${(w.genres || []).length}` : 'Все жанры'}</span>
-            <button class="more${(w.genres || []).length ? '' : ' hidden'}" data-act="wave-genre" data-val="__clear" id="genreClear">Сбросить</button></div></div>
-          <div class="chips">${GENRES.map(([id, label]) => `<button class="chip${(w.genres || []).includes(id) ? ' on' : ''}" data-act="wave-genre" data-val="${id}" aria-pressed="${(w.genres || []).includes(id)}">${label}</button>`).join('')}</div>
-        </section>
-      </section>
+      <div id="flow-taste">${FlowUI.editor()}</div>
       <div id="waveNow"></div>
       <div id="waveEditorial">${skeletonShelf('Волны по жанрам и настроениям')}</div>`;
+    const signal=pageEvents.signal;
+    FlowUI.connect(view,signal);
+    window.addEventListener('zg:flow',()=>Views._waveNow(view),{signal});
     if (liquid) {
       mountFlow(view.querySelector('.nf-stage'), pageEvents.signal);
     } else {
@@ -1731,14 +1710,14 @@
     }
     const upcoming = Player.queue.slice(Math.max(0, Player.index), Player.index + 8);
     const previous = Lists.get(el.dataset.queueList);
-    const title = Player.source.title || '';
+    const title = Player.source.kind==='wave'?'Мой поток · '+MyFlow.mode:Player.source.title || '';
     if (previous && previous.index === Player.index && previous.title === title &&
         previous.tracks.length === upcoming.length && upcoming.every((track, i) => previous.tracks[i] === track)) return;
     if (previous) Lists.delete(el.dataset.queueList);
     const listId = registerList(upcoming, null);
     el.dataset.queueList = listId;
     Object.assign(Lists.get(listId), { index: Player.index, title });
-    el.innerHTML = `<section class="section"><div class="section-head"><h2>В очереди · ${esc(Player.source.title || '')}</h2></div>
+    el.innerHTML = `<section class="section"><div class="section-head"><h2>В очереди · ${esc(title)}</h2></div>
       <div class="tracks">${upcoming.map((t, i) => trackRow(t, i, listId, { num: () => (i === 0 ? '▶' : i) })).join('')}</div></section>`;
     el.querySelectorAll('.tr').forEach((row, i) => (row.dataset.queueIdx = Player.index + i));
   };

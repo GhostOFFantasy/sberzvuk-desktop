@@ -1,14 +1,75 @@
 //! Локальный журнал годовых итогов: SQLite, идемпотентный импорт Zvuk и объединение источников.
 //! Токены здесь не используются и не сохраняются — только музыкальные события и их метаданные.
 
+use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use chrono::DateTime;
 use rusqlite::{params, Connection};
 use serde_json::{json, Value};
+
+pub fn owner_key(id: &str) -> String {
+    format!("{:x}", Sha256::digest(id.as_bytes()))
+}
+
+/// Only one active connection is cached. In-flight requests keep their old Arc,
+/// so a session change can never retarget an import to a different account.
+#[derive(Default)]
+pub struct Library(Mutex<Option<(String, Arc<RecapStore>)>>);
+
+impl Library {
+    pub fn journal(
+        &self,
+        dir: &Path,
+        key: &str,
+        restored: bool,
+    ) -> rusqlite::Result<Arc<RecapStore>> {
+        if key.len() != 64 || !key.bytes().all(|c| c.is_ascii_hexdigit()) {
+            return Err(rusqlite::Error::InvalidQuery);
+        }
+        let mut active = self.0.lock().unwrap();
+        if let Some((owner, db)) = &*active {
+            if owner == key {
+                return Ok(db.clone());
+            }
+        }
+        let scoped = dir.join(format!("year-recap-{key}.db"));
+        let legacy = dir.join("year-recap.db");
+        let mut found = None;
+        if !scoped.exists() && legacy.is_file() {
+            let old = RecapStore::open(dir)?;
+            // For an upgrade, bind the original journal once. A fresh sign-in
+            // must never claim a journal just because it is the first login.
+            let flows = std::fs::read_dir(dir)
+                .map(|files| {
+                    files
+                        .flatten()
+                        .filter_map(|e| e.file_name().into_string().ok())
+                        .filter(|s| s.starts_with("flow-") && s.ends_with(".db"))
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default();
+            if flows == [format!("flow-{key}.db")] || (flows.is_empty() && restored) {
+                old.conn.lock().unwrap().execute(
+                    "INSERT OR IGNORE INTO recap_meta(key,value) VALUES ('owner',?1)",
+                    [key],
+                )?;
+            }
+            if old.meta("owner").as_deref() == Some(key) {
+                found = Some(old);
+            }
+        }
+        let db = Arc::new(match found {
+            Some(db) => db,
+            None => RecapStore::open_path(&scoped)?,
+        });
+        *active = Some((key.to_owned(), db.clone()));
+        Ok(db)
+    }
+}
 
 pub struct RecapStore {
     conn: Mutex<Connection>,
@@ -30,9 +91,52 @@ struct LocalRow {
 #[derive(Debug)]
 struct RemoteRow {
     key: String,
+    aliases: Vec<String>,
     track_id: String,
     played_ms: i64,
     track: Value,
+}
+
+// A reissued track can be returned with a new ID at the exact same instant.
+// Keep the most recently imported copy, but match local listens against either ID.
+// No fuzzy time window here: genuine repeats and unmapped tracks must survive.
+fn collapse_aliases(rows: Vec<RemoteRow>) -> Vec<RemoteRow> {
+    fn same(a: &Value, b: &Value) -> bool {
+        let title = a["title"].as_str().unwrap_or("").trim();
+        if title.is_empty() || Some(title) != b["title"].as_str().map(str::trim) {
+            return false;
+        }
+        let (Some(x), Some(y)) = (a["duration"].as_u64(), b["duration"].as_u64()) else {
+            return false;
+        };
+        if x == 0 || y == 0 || x.abs_diff(y) > 1 {
+            return false;
+        }
+        fn names(t: &Value) -> Option<Vec<&str>> {
+            let mut list = t["artists"]
+                .as_array()?
+                .iter()
+                .map(|a| a["title"].as_str().map(str::trim).filter(|v| !v.is_empty()))
+                .collect::<Option<Vec<_>>>()?;
+            list.sort_unstable();
+            (!list.is_empty()).then_some(list)
+        }
+        names(a).is_some_and(|artists| Some(artists) == names(b))
+    }
+    let mut out: Vec<RemoteRow> = Vec::with_capacity(rows.len());
+    for r in rows {
+        if let Some(prev) = out
+            .iter_mut()
+            .rev()
+            .take_while(|old| old.played_ms == r.played_ms)
+            .find(|old| old.track_id != r.track_id && same(&old.track, &r.track))
+        {
+            prev.aliases.push(r.track_id);
+        } else {
+            out.push(r);
+        }
+    }
+    out
 }
 
 pub fn parse_api_time(value: &Value) -> Option<i64> {
@@ -51,7 +155,30 @@ pub fn parse_api_time(value: &Value) -> Option<i64> {
 impl RecapStore {
     pub fn open(dir: &Path) -> Result<Self, rusqlite::Error> {
         std::fs::create_dir_all(dir).ok();
-        let conn = Connection::open(dir.join("year-recap.db"))?;
+        Self::open_path(&dir.join("year-recap.db"))
+    }
+
+    pub fn meta(&self, key: &str) -> Option<String> {
+        self.conn
+            .lock()
+            .unwrap()
+            .query_row("SELECT value FROM recap_meta WHERE key=?1", [key], |r| {
+                r.get(0)
+            })
+            .ok()
+    }
+
+    pub fn set_meta(&self, key: &str, value: &str) -> rusqlite::Result<()> {
+        self.conn.lock().unwrap().execute(
+            "INSERT INTO recap_meta(key,value) VALUES(?1,?2)
+            ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            params![key, value],
+        )?;
+        Ok(())
+    }
+
+    fn open_path(path: &Path) -> rusqlite::Result<Self> {
+        let conn = Connection::open(path)?;
         conn.busy_timeout(Duration::from_secs(4))?;
         conn.execute_batch(
             "PRAGMA journal_mode=WAL;
@@ -231,7 +358,7 @@ impl RecapStore {
     fn remote_rows(&self) -> Vec<RemoteRow> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = match conn.prepare(
-            "SELECT event_key, track_id, played_ms, track_json FROM remote_events ORDER BY played_ms",
+            "SELECT event_key, track_id, played_ms, track_json FROM remote_events ORDER BY played_ms, rowid DESC",
         ) {
             Ok(v) => v,
             Err(_) => return Vec::new(),
@@ -240,6 +367,7 @@ impl RecapStore {
             .query_map([], |row| {
                 let raw: String = row.get(3)?;
                 Ok(RemoteRow {
+                    aliases: Vec::new(),
                     key: row.get(0)?,
                     track_id: row.get(1)?,
                     played_ms: row.get(2)?,
@@ -254,7 +382,7 @@ impl RecapStore {
     /// Повторяющийся трек не склеивается в одно событие — каждая сессия получает отдельное совпадение.
     pub fn canonical_events(&self, start_ms: i64, end_ms: i64) -> (Vec<Value>, usize) {
         let locals = self.local_rows();
-        let remotes = self.remote_rows();
+        let remotes = collapse_aliases(self.remote_rows());
         let mut by_track: HashMap<&str, Vec<usize>> = HashMap::new();
         for (index, local) in locals.iter().enumerate() {
             by_track.entry(&local.track_id).or_default().push(index);
@@ -265,41 +393,43 @@ impl RecapStore {
         const TOLERANCE: i64 = 90_000;
 
         for (remote_index, remote) in remotes.iter().enumerate() {
-            let Some(candidates) = by_track.get(remote.track_id.as_str()) else {
-                continue;
-            };
             let mut best: Option<(i64, usize)> = None;
-            // Обе выборки отсортированы по времени. Завершившиеся и уже
-            // сопоставленные сессии из начала списка больше не понадобятся.
-            let first = first_candidate.entry(&remote.track_id).or_default();
-            while let Some(&i) = candidates.get(*first) {
-                if !used_local[i] && remote.played_ms <= locals[i].last_active_ms + TOLERANCE {
-                    break;
-                }
-                *first += 1;
-            }
-            for &local_index in &candidates[*first..] {
-                if used_local[local_index] {
+            for id in std::iter::once(&remote.track_id).chain(&remote.aliases) {
+                let Some(candidates) = by_track.get(id.as_str()) else {
                     continue;
-                }
-                let local = &locals[local_index];
-                if remote.played_ms < local.started_ms - TOLERANCE {
-                    break;
-                }
-                if remote.played_ms > local.last_active_ms + TOLERANCE {
-                    continue;
-                }
-                let distance = if remote.played_ms < local.started_ms {
-                    local.started_ms - remote.played_ms
-                } else if remote.played_ms > local.last_active_ms {
-                    remote.played_ms - local.last_active_ms
-                } else {
-                    0
                 };
-                // Внутри длинной сессии ближайший старт помогает правильно развести последовательные повторы.
-                let score = distance * 1_000_000 + (remote.played_ms - local.started_ms).abs();
-                if best.is_none_or(|(current, _)| score < current) {
-                    best = Some((score, local_index));
+                // Обе выборки отсортированы по времени. Завершившиеся и уже
+                // сопоставленные сессии из начала списка больше не понадобятся.
+                let first = first_candidate.entry(id.as_str()).or_default();
+                while let Some(&i) = candidates.get(*first) {
+                    if !used_local[i] && remote.played_ms <= locals[i].last_active_ms + TOLERANCE {
+                        break;
+                    }
+                    *first += 1;
+                }
+                for &local_index in &candidates[*first..] {
+                    if used_local[local_index] {
+                        continue;
+                    }
+                    let local = &locals[local_index];
+                    if remote.played_ms < local.started_ms - TOLERANCE {
+                        break;
+                    }
+                    if remote.played_ms > local.last_active_ms + TOLERANCE {
+                        continue;
+                    }
+                    let distance = if remote.played_ms < local.started_ms {
+                        local.started_ms - remote.played_ms
+                    } else if remote.played_ms > local.last_active_ms {
+                        remote.played_ms - local.last_active_ms
+                    } else {
+                        0
+                    };
+                    // Внутри длинной сессии ближайший старт помогает правильно развести последовательные повторы.
+                    let score = distance * 1_000_000 + (remote.played_ms - local.started_ms).abs();
+                    if best.is_none_or(|(current, _)| score < current) {
+                        best = Some((score, local_index));
+                    }
                 }
             }
             if let Some((_, local_index)) = best {
@@ -323,6 +453,9 @@ impl RecapStore {
                 "completed": pair.map(|v| v.completed),
                 "source": pair.map(|v| v.source.as_str()),
             });
+            if !remote.aliases.is_empty() {
+                event["hasAlternateIds"] = json!(true);
+            }
             event["track"] = remote.track;
             events.push(event);
         }
@@ -540,5 +673,115 @@ mod tests {
         assert_eq!(events[0]["track"]["title"], "Тест");
         drop(store);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn exact_aliases_join_local_time_without_dropping_replays() {
+        let (db, dir) = store("aliases-safe");
+        let time = ms("2026-12-03T10:00:00Z");
+        db.upsert_local(&local("listen", "2026-12-03T10:00:00Z", 61000))
+            .unwrap();
+        let event = |id: &str, at: i64, sec: u32, artist: &str| {
+            json!({
+                "playedAt":at,"track":{"id":id,"title":"Один трек","artists":[{"title":artist}],"duration":sec}
+            })
+        };
+        let rows = [
+            event("t1", time, 235, "Исполнитель"),
+            event("t2", time, 236, "Исполнитель"),
+            event("t1", time + 1, 235, "Исполнитель"),
+            event("t3", time, 235, "Гость"),
+            event("t4", time, 280, "Исполнитель"),
+        ];
+        assert_eq!(db.import_remote(&rows).unwrap(), 5);
+        let (v, pairs) = db.canonical_events(time, time + 2);
+        assert_eq!(v.len(), 4);
+        assert_eq!(pairs, 1);
+        assert!(v
+            .iter()
+            .any(|e| e["trackId"] == "t2" && e["hasAlternateIds"] == true));
+        assert_eq!(
+            v.iter().find(|e| e["trackId"] == "t2").unwrap()["listenedMs"],
+            61000
+        );
+        assert_eq!(db.counts(), (1, 5));
+        assert_eq!(db.import_remote(&rows).unwrap(), 0);
+        drop(db);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn journal_follows_owner_and_keeps_legacy_data() {
+        let (old, dir) = store("owner-scope");
+        old.set_meta("saved", "legacy").unwrap();
+        drop(old);
+        let lib = Library::default();
+        let a = owner_key("a");
+        let b = owner_key("b");
+        let first = lib.journal(&dir, &a, true).unwrap();
+        assert_eq!(first.meta("saved").as_deref(), Some("legacy"));
+        let other = lib.journal(&dir, &b, true).unwrap();
+        assert!(other.meta("saved").is_none());
+        other.set_meta("saved", "second").unwrap();
+        first.set_meta("saved", "still first").unwrap();
+        assert_eq!(
+            lib.journal(&dir, &a, false)
+                .unwrap()
+                .meta("saved")
+                .as_deref(),
+            Some("still first")
+        );
+        assert_eq!(other.meta("saved").as_deref(), Some("second"));
+        assert!(lib.journal(&dir, "../unsafe", false).is_err());
+        drop((lib, first, other));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    #[ignore = "Run against an isolated copy of a listening journal"]
+    fn export_local_fixture() {
+        let src = std::env::var("NOVA_RECAP_TEST_DB").unwrap();
+        let db = RecapStore::open(Path::new(&src)).unwrap();
+        let (lo, hi) = crate::recap_period(2026).unwrap();
+        let raw = db.counts();
+        let (mut events, _) = db.canonical_events(lo, hi);
+        let aliases = events
+            .iter()
+            .filter(|v| v["hasAlternateIds"] == true)
+            .count();
+        eprintln!(
+            "Source rows: {raw:?}, canonical {}, possible alternate editions {aliases}",
+            events.len()
+        );
+        assert_eq!(db.counts(), raw);
+        assert!(events
+            .windows(2)
+            .all(|pair| pair[0]["playedMs"].as_i64() <= pair[1]["playedMs"].as_i64()));
+        for e in &mut events {
+            let t = &mut e["track"];
+            t.as_object_mut().unwrap().retain(|k, _| {
+                matches!(
+                    k.as_str(),
+                    "id" | "title" | "artists" | "duration" | "release"
+                )
+            });
+            if let Some(r) = t["release"].as_object_mut() {
+                r.retain(|k, _| matches!(k.as_str(), "id" | "title" | "type"));
+            }
+            if let Some(list) = t["artists"].as_array_mut() {
+                for a in list {
+                    a.as_object_mut()
+                        .unwrap()
+                        .retain(|k, _| matches!(k.as_str(), "title" | "id"));
+                }
+            }
+        }
+        let doc = json!({"year":2026,"period":{"partial":true,"ready":true,"startMs":lo,"endMs":hi,
+            "actualStartMs":events[0]["playedMs"],"actualEndMs":events.last().unwrap()["playedMs"]},"events":events});
+        std::fs::write(
+            Path::new(&src).join("local-fixture.json"),
+            serde_json::to_vec(&doc).unwrap(),
+        )
+        .unwrap();
     }
 }

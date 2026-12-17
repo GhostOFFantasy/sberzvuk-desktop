@@ -186,6 +186,9 @@ fn probe_result(app: std::sync::Arc<App>, handle: AppHandle, generation: u64, ra
                         if app.embedded_auth.generation.load(Ordering::SeqCst) != generation {
                             return;
                         }
+                        if let Some(id) = session.pointer("/profile/id").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+                            app.store.set("recapWebOwner",json!(crate::recap::owner_key(id)));
+                        }
                         app.embedded_auth.generation.fetch_add(1, Ordering::SeqCst);
                         if let Some(webview) = handle.get_webview(LABEL) {
                             let _ = webview.close();

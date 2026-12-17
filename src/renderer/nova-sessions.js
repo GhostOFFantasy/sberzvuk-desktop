@@ -171,8 +171,9 @@ window.NovaStudio=(()=>{
   }
   function track(){
     const t=Player.current;
+    $('.ns-caption').textContent=Player.source?.kind==='wave'||!t?'Мой поток · '+MyFlow.mode:'Студия';
     const title=$('.ns-info h2');title.textContent=title.title=t?.title||'Мой поток';
-    $('.ns-info p').textContent=t?artistsText(t.artists):'Включи музыку или выбери настроение';
+    $('.ns-info p').textContent=t?artistsText(t.artists):'Включите музыку или выберите режим потока';
     coverEl.onerror=()=>{coverEl.onerror=null;coverEl.src=sleeve(t)};
     coverEl.src=cover(t,600)||sleeve(t);
     el.style.setProperty('--ns-light',palette(t)?.[0]||'#9978ff');refresh();time();

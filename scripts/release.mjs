@@ -27,7 +27,7 @@ const pkgPath = join(root, 'package.json');
 const cargoPath = join(root, 'src-tauri', 'Cargo.toml');
 const keyPath = join(homedir(), '.tauri', 'zvuk-glass.key');
 const OWNER = 'GhostOFFantasy';
-const REPO = 'zvuk-glass';
+const REPO = 'sberzvuk-desktop';
 
 const args = process.argv.slice(2);
 const notesAt = args.indexOf('--notes');

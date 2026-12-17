@@ -8,7 +8,7 @@
   const NS = 'http://www.w3.org/2000/svg';
   /* Панели, которые получают линзу. Мелкие кнопки остаются на обычном размытии. */
   const GLASS = [
-    '.titlebar', '#player', '#sidePanel',
+    '.titlebar', '#sidePanel',
     '.ctx', '.suggest', '.modal', '.modal-card', '.wn', '.clip-offer', '.vz-panel', '.np-eq',
     '.pulse-dialog', '.pulse-panel', '.toast', '.upd-banner', '.telegram-update-note',
     '#nowPlaying .lg-scene-tabs', '#nowPlaying .lg-queue', '#nowPlaying .lg-sync', '#nowPlaying .np-close',
@@ -16,8 +16,9 @@
     '#nowPlaying .lg-track-card',
     '#nowPlaying #sidePanel.liquid-inline-queue',
   ];
-  /* Жёсткая пауза: стекло гасится целиком (эко-режим, перетаскивание окна, свёрнутое окно). */
-  const HARD = ['perf-eco', 'window-resizing', 'win-hidden', 'doc-hidden'];
+  // An occluded/minimized window keeps its filter IDs and displacement maps.
+  // Destroying and recreating them produced several different frames on restore.
+  const suspended = () => document.hidden || document.body?.matches('.win-hidden,.doc-hidden,.window-resizing');
   /* Мягкая пауза: под стеклом движется контент (прокрутка, переход между страницами).
      Линза — самый дорогой кадр, поэтому на это время остаётся обычное размытие. */
   const SOFT = ['ui-scrolling', 'ui-nav-transition'];
@@ -205,6 +206,8 @@
   }
 
   function build(item) {
+    if (suspended()) { item.pending = true; return; }
+    item.pending = false;
     const rect = item.el.getBoundingClientRect();
     const w = Math.round(rect.width);
     const h = Math.round(rect.height);
@@ -220,7 +223,12 @@
     const radius = parseFloat(getComputedStyle(item.el).borderTopLeftRadius) || 0;
     const band = Math.max(tune.min, Math.min(tune.max, Math.min(w, h) * tune.band));
     const key = w + 'x' + h + ':' + Math.round(radius) + ':' + Math.round(band);
-    if (item.key === key) return;
+    if (item.key === key) {
+      if (item.refreshStyle) apply(item);
+      item.refreshStyle = false;
+      return;
+    }
+    item.refreshStyle = false;
     item.key = key;
     /* Крупные панели считаем в половинном разрешении: карта растягивается без искажения пропорций. */
     const scale = Math.min(1, Math.sqrt(360000 / (w * h)));
@@ -248,11 +256,13 @@
     })
     : null;
 
+  // The floating dock is deliberately independent of the page backing.
+  const modeFor = () => soft() ? 'plain' : 'lens';
   function attach(el) {
     const id = 'lgf' + (++uid);
     const parts = buildFilter(id);
     ensureHost().firstChild.appendChild(parts.filter);
-    const item = { el, id, filter: parts.filter, img: parts.img, disp: parts.disp, rim: parts.rim, soft: parts.soft, key: '', timer: 0, mode: soft() ? 'plain' : 'lens' };
+    const item = { el, id, filter: parts.filter, img: parts.img, disp: parts.disp, rim: parts.rim, soft: parts.soft, key: '', timer: 0, mode: modeFor(el) };
     items.set(el, item);
     if (observer) observer.observe(el);
     else build(item);
@@ -271,7 +281,7 @@
     if (!body || !supported) return false;
     if (!body.classList.contains('design-liquid')) return false;
     if (window.Custom && Custom.s.liquidRefraction === false) return false;
-    return !HARD.some((name) => body.classList.contains(name));
+    return !body.classList.contains('perf-eco');
   }
 
   function soft() {
@@ -280,9 +290,8 @@
 
   const glassSelector = GLASS.join(',');
   function scan() {
-    if (!document.body) return;
+    if (!document.body || suspended()) return;
     const on = active();
-    const plain = soft();
     const seen = new Set();
     if (on) {
       for (const el of document.querySelectorAll(glassSelector)) {
@@ -292,7 +301,8 @@
     }
     for (const [el, item] of [...items]) {
       if (!on || !el.isConnected || !seen.has(el)) { detach(el, item); continue; }
-      const mode = plain ? 'plain' : 'lens';
+      if (item.pending) scheduleBuild(item);
+      const mode = modeFor(el);
       if (item.mode !== mode) { item.mode = mode; apply(item); }
     }
   }
@@ -302,25 +312,28 @@
     scanTimer = setTimeout(scan, 140);
   }
 
-  /** Полная пересборка: смена темы, прозрачности или размеров окна. */
+  /** Смена оформления не требует заново загружать карту того же размера. */
   function refresh() {
     clearTimeout(refreshTimer);
     refreshTimer = setTimeout(() => {
       scan();
-      /* Сброс ключа: размытие меняется без изменения размеров панели, а фильтр должен перестроиться. */
       for (const item of items.values()) {
         clearTimeout(item.timer);
-        clearStyle(item.el);
-        item.key = '';
+        item.refreshStyle = true;
         build(item);
       }
     }, 90);
   }
 
   let scrollTimer = 0;
-  function onScroll() {
+  function onScroll(event) {
     const body = document.body;
-    if (!body) return;
+    if (!body || suspended()) return;
+    // Automatic lyric/queue scrolling and marquee text do not move the page
+    // behind the dock. Avoid toggling a global class on every such event.
+    const scroller = document.getElementById('scroller');
+    if (event.target !== document && event.target !== scroller &&
+        !(scroller?.contains(event.target) && event.target.matches?.('.shelf'))) return;
     if (!body.classList.contains('ui-scrolling')) body.classList.add('ui-scrolling');
     clearTimeout(scrollTimer);
     scrollTimer = setTimeout(() => body.classList.remove('ui-scrolling'), 180);
@@ -340,7 +353,7 @@
       }
     }).observe(document.body, { childList: true, subtree: true });
     new MutationObserver(scheduleScan).observe(document.body, { attributes: true, attributeFilter: ['class'] });
-    window.addEventListener('resize', refresh);
+    // ResizeObserver handles sizing. A viewport event alone need not reset all lenses.
     /* Прокрутка ловится в фазе перехвата: событие scroll не всплывает, а скроллеров в окне несколько. */
     document.addEventListener('scroll', onScroll, { capture: true, passive: true });
   }

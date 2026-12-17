@@ -33,7 +33,7 @@ body.design-liquid #view {
   & .card.round.ax-card .play-orb .i {width:22px;height:22px;color:inherit}
   & .card.round.ax-card .ax-more {position:absolute;display:grid;place-items:center;inset:11px 11px auto auto;width:32px;height:32px;opacity:0;background:#101521b5;border:1px solid #fff2;border-radius:999px;color:white}
   & .card.round.ax-card .ax-more .i {width:19px;height:19px}
-  & .card.round.ax-card:is(:hover,:focus-within) {border-color:#b3dfff96;box-shadow:0 9px 22px #0005;transform:translateY(-3px)}
+  & .card.round.ax-card:is(:hover,:focus-within) {border-color:#b3dfff96;box-shadow:0 9px 22px #0005;transform:none}
   & .card.round.ax-card:is(:hover,:focus-within) img {transform:scale(1.035)}
   & .card.round.ax-card:is(:hover,:focus-within) .play-orb {color:#121925;background:#afd9ff;border-color:#cfe7ff}
   & .card.round.ax-card:is(:hover,:focus-within) .ax-more {opacity:1}

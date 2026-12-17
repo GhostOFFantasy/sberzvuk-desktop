@@ -52,6 +52,8 @@
   <link rel="stylesheet" href="agata-theme.css" />
   <link rel="stylesheet" href="verse.css" />
   <link rel="stylesheet" href="edition.css" />
+  <link rel="stylesheet" href="flow-taste.css" />
+  <link rel="stylesheet" href="recap-annual.css" />
 </head>
 <body class="design-liquid design-agata">
   <!-- Фон: размытая обложка / свои обои / видео / градиент + цветные пятна -->
@@ -119,7 +121,7 @@
             <path d="M-20 71 C36 42 62 79 114 61 S178 60 240 31"/>
             <path d="M-20 74 C36 46 62 77 114 63 S178 64 240 33"/>
           </svg>
-          <button class="nav-item nav-flow" data-act="nav" data-view="wave" title="Мой поток"><svg class="flow-sign" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M2 10v4m5-8v12m5-15v18m5-14v10m5-7v4"/></svg><span class="lbl">Мой поток</span></button>
+          <button class="nav-item nav-flow" data-act="nav" data-view="wave" title="Мой поток"><svg class="flow-sign" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M2 10v4m5-8v12m5-15v18m5-14v10m5-7v4"/></svg><span class="lbl">Мой поток<small id="flowNavMode" hidden></small></span></button>
           <button class="flow-action" data-act="wave-toggle" aria-label="Включить мой поток" title="Включить мой поток"><span class="i" data-icon="play"></span></button>
         </div>
         <div class="nav-section"><span class="lbl">Обзор</span>
@@ -381,6 +383,7 @@
   <script src="side-panels.js"></script>
   <script src="views.js"></script>
   <script src="guide.js"></script>
+  <script src="recap-annual.js"></script>
   <script src="recap.js"></script>
   <script src="nova-issue.js"></script>
   <script src="recap-film.js"></script>
@@ -389,6 +392,9 @@
   <script src="np-details.js"></script>
   <script src="liquid-player.js"></script>
   <script src="liquid-glass.js"></script>
+  <script src="flow-core.js"></script>
+  <script src="flow.js"></script>
+  <script src="flow-ui.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -101,8 +101,8 @@ window.NpDetails = (() => {
     const fixed = { wave:'Мой поток', ewave:'Волна', radio:'Радио' };
     const type = match?.[1];
     const label = type==='playlist' ? 'Из плейлиста' : type==='release' ? 'Из альбома' : fixed[s.kind] || 'Сейчас играет';
-    const name = s.title || t?.release?.title || '';
-    aim = match ? { view:type, id:match[2] } : null;
+    const name = s.kind==='wave'?MyFlow.mode:s.title || t?.release?.title || '';
+    aim = match ? { view:type, id:match[2] } : s.kind==='wave'?{view:'wave'}:null;
     origin.hidden = !t || !name;
     origin.disabled = !aim;
     origin.title = label + ' · ' + name;
@@ -226,6 +226,7 @@ window.NpDetails = (() => {
     $('#npSoloExit').addEventListener('click',()=>solo(false));
     $('.lg-top-row',root).insertAdjacentHTML('afterbegin','<button id="npOrigin" hidden><small></small><b></b></button>');
     origin=$('#npOrigin');
+    window.addEventListener('zg:flow',()=>{if(NP.isOpen&&Player.source?.kind==='wave')track(Player.current)});
     origin.addEventListener('click',()=>{ if (aim) App.navigate(aim.view,{id:aim.id}); });
     sheet.addEventListener('click',e=>{
       const b=e.target.closest('button[data-nd]');

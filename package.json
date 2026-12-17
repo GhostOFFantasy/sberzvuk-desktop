@@ -1,13 +1,13 @@
 {
   "name": "zvuk-glass",
   "productName": "Zvuk Nova",
-  "version": "5.0.0",
+  "version": "5.1.0",
   "description": "Неофициальный плеер Звука (СберЗвук) для Windows 10 и 11",
   "author": "GhostOFFantasy",
-  "homepage": "https://github.com/GhostOFFantasy/zvuk-glass",
+  "homepage": "https://github.com/GhostOFFantasy/sberzvuk-desktop",
   "repository": {
     "type": "git",
-    "url": "https://github.com/GhostOFFantasy/zvuk-glass.git"
+    "url": "https://github.com/GhostOFFantasy/sberzvuk-desktop.git"
   },
   "private": true,
   "scripts": {

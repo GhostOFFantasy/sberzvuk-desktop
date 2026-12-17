@@ -14,6 +14,25 @@ fn version_key(version: &str) -> [u64; 3] {
     key
 }
 
+/// Автопереход нужен только старым ярлыкам установленной программы.
+/// У отдельно запущенной сборки номер версии может быть намеренно ниже.
+pub fn should_redirect_exe(path: &std::path::Path, current: &str, installed: &str) -> bool {
+    path.file_name()
+        .is_some_and(|name| name.eq_ignore_ascii_case("zvuk-glass.exe"))
+        && version_key(installed) > version_key(current)
+}
+
+#[test]
+fn versioned_exe_is_not_an_old_installation() {
+    use std::path::Path;
+    let redirect = |name: &str, version| should_redirect_exe(Path::new(name), "5.1.0", version);
+    assert!(!redirect("Zvuk-Nova-5.1.0.exe", "5.1.1"));
+    assert!(!redirect("Zvuk-Nova-5.1.0-Flow.exe", "5.1.1"));
+    assert!(redirect("Zvuk-Glass.EXE", "5.1.1"));
+    assert!(!redirect("zvuk-glass.exe", "5.1.0"));
+    assert!(!redirect("zvuk-glass.exe", "5.0.0"));
+}
+
 /// Самая новая установленная копия по записям старого и нового имени: (папка, версия).
 pub fn installed_copy() -> Option<(std::path::PathBuf, String)> {
     use windows::core::{w, PCWSTR};

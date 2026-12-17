@@ -4,7 +4,7 @@ body.design-liquid:not(.mobile)[data-route=wave] #main #scroller {
   height:calc(100% - 54px);
   scroll-padding-block:14px;
 }
-body.design-liquid:not(.mobile) #scroller #view[data-page=wave] {padding-block:22px}
+body.design-liquid:not(.mobile) #scroller #view[data-page=wave] {padding-block:22px 130px}
 
 body.design-liquid #view .nf-stage {
   --nf-c0:#42f4ff;
@@ -155,12 +155,11 @@ body.design-liquid #view .nf-stage {
   }
 }
 @keyframes nf-meter {0%,100% {scale:1 .42} 40% {scale:1 1.07} 74% {scale:1 .7}}
-@keyframes nf-lift {from {transform:translateY(0)} to {transform:translateY(-2px)}}
 @keyframes nf-loading {to {transform:rotate(1turn)}}
 @media(prefers-reduced-motion:no-preference) {
   body.design-liquid:not(.reduce-motion,.perf-eco,.np-open,.win-hidden) #view .nf-stage {
     &.is-live .nf-bars i {animation-name:nf-meter;animation-duration:.65s;animation-iteration-count:infinite}
-    & :is(.nf-next,.nf-tune,.nf-options [data-preset]):hover {animation:nf-lift .25s ease-out both}
+    & :is(.nf-next,.nf-tune,.nf-options [data-preset]):hover {border-color:currentColor}
     & .nf-play:disabled::before {animation:nf-loading 1s linear infinite}
   }
 }

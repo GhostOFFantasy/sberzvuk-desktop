@@ -8,6 +8,7 @@
   const slim = (t) =>
     t && {
       id: String(t.id), title: t.title, duration: t.duration, explicit: t.explicit, hasFlac: t.hasFlac, lyrics: t.lyrics,
+      ...(t._flow ? { _flow:t._flow } : {}),
       ...(t.playedAt != null ? { playedAt:t.playedAt } : {}),
       artists: (t.artists || []).map((a) => ({ id: a.id, title: a.title, image: a.image })),
       release: t.release ? { id: t.release.id, title: t.release.title, image: t.release.image } : null,
@@ -205,6 +206,7 @@
       this._rememberQueue(this.queue[from]);
       const [track] = this.queue.splice(from, 1);
       this.queue.splice(to, 0, track);
+      if (this.source?.kind==='wave') this._planned.add(track);
       this.emit('queue', { undoable: true });
       return true;
     },
@@ -225,6 +227,7 @@
       this._rememberQueue();
       if (this.endless) {
         // В бесконечной волне «в конец» означает «после ближайших треков»
+        for (const track of tracks) this._planned.add(track);
         this.queue.splice(this.index + 1, 0, ...tracks);
       } else this.queue.push(...tracks);
       if (this.original) this.original.push(...tracks);
@@ -558,6 +561,7 @@
 
     async next(user = true) {
       if (!this.queue.length || (!user && this._waitingSource)) return;
+      if (user) window.MyFlow?.skip();
       if (this.index < this.queue.length - 1) return this._load(this.index + 1, true);
       if (this.endless) {
         const token = this._loadToken;

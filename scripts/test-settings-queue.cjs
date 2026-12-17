@@ -17,6 +17,7 @@ function createBridge() {
   const window = { __TAURI__: {core: {invoke}, event: {}}, addEventListener() {} };
   vm.runInNewContext(source, {
     window, document: {addEventListener() {}}, console,
+    innerWidth: 1360, innerHeight: 880, devicePixelRatio: 1.5,
     setTimeout(fn) { timers.set(++id, fn); return id; },
     clearTimeout(key) { timers.delete(key); },
   });

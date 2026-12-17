@@ -2,7 +2,7 @@
 setlocal
 chcp 65001 >nul
 
-set "APP_EXE=%~dp0Zvuk-Nova-5.0.0.exe"
+set "APP_EXE=%~dp0Zvuk-Nova-5.1.0.exe"
 if not exist "%APP_EXE%" set "APP_EXE=%~dp0zvuk-glass.exe"
 if not exist "%APP_EXE%" set "APP_EXE=%~dp0src-tauri\target\release\zvuk-glass.exe"
 if not exist "%APP_EXE%" (

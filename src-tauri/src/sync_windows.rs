@@ -365,7 +365,7 @@ fn ncc_scores(
 }
 
 // ---------- Декодирование трека ----------
-fn decode_mono(bytes: Vec<u8>) -> Result<(Vec<f32>, u32), String> {
+pub(crate) fn decode_mono(bytes: Vec<u8>) -> Result<(Vec<f32>, u32), String> {
     use symphonia::core::codecs::audio::AudioDecoderOptions;
     use symphonia::core::errors::Error;
     use symphonia::core::formats::probe::Hint;
