@@ -23,6 +23,32 @@ body .np .vz-panel.vz-controls {
   max-height: calc(100vh - 122px);
 }
 
+/* Вход и выход панели сцены: точка роста — шестерёнка, выход всегда короче входа. */
+body .vz-panel.vz-controls {
+  transform-origin: var(--vz-origin, top right);
+}
+
+body .vz-panel.vz-controls:not(.hidden) {
+  animation: vzPanelIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Класс hidden ставится сразу, поэтому на время выхода карточку приходится вернуть в поток. */
+body .vz-panel.vz-controls.hidden.vz-closing {
+  display: block !important;
+  pointer-events: none;
+  animation: vzPanelOut 0.16s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes vzPanelIn {
+  from { opacity: 0; transform: scale(0.94); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes vzPanelOut {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: scale(0.94); }
+}
+
 .vz-panel.vz-controls *,
 .vz-panel.vz-controls *::before,
 .vz-panel.vz-controls *::after {
@@ -372,63 +398,7 @@ body .np .vz-panel.vz-controls {
   line-height: 1.4;
 }
 
-/* Фон и затемнение. */
-.vz-bg-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.vz-bg-option {
-  display: flex;
-  min-width: 0;
-  min-height: 58px;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 7px 3px;
-  border: 1px solid rgba(255, 255, 255, 0.065);
-  border-radius: 11px;
-  color: var(--text-3, rgba(255, 255, 255, 0.52));
-  background: rgba(255, 255, 255, 0.028);
-  font-size: 10.5px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: border-color 0.18s ease, background 0.18s ease, color 0.18s ease;
-}
-
-.vz-bg-option .i {
-  width: 18px;
-  height: 18px;
-}
-
-.vz-bg-option:hover {
-  color: var(--text, #fff);
-  background: rgba(255, 255, 255, 0.065);
-}
-
-.vz-bg-option.on {
-  border-color: color-mix(in srgb, var(--accent, #9d8cff) 60%, transparent);
-  color: var(--text, #fff);
-  background: color-mix(in srgb, var(--accent, #9d8cff) 14%, transparent);
-}
-
-.vz-controls .vz-file {
-  display: flex;
-  gap: 7px;
-  margin-top: 10px;
-}
-
-.vz-controls .vz-file .btn:first-child {
-  min-width: 0;
-  flex: 1;
-}
-
-.vz-controls .vz-file .btn.small {
-  height: 32px;
-}
-
+/* Затемнение. */
 .vz-controls .vz-check {
   display: flex;
   align-items: center;
@@ -455,10 +425,6 @@ body .np .vz-panel.vz-controls {
 .vz-controls .vz-check .switch.on::after,
 .vz-controls .vz-auto-row .switch.on::after {
   transform: translateX(16px);
-}
-
-.vz-video-pulse {
-  cursor: pointer;
 }
 
 .vz-dim {
@@ -620,6 +586,163 @@ body .np .vz-panel.vz-controls {
   line-height: 1.35;
 }
 
+/* Клип: текущий ролик, автосинхронизация, качество и «Дополнительно». */
+.vz-controls .vz-clip .i {
+  display: inline-flex;
+}
+
+.vz-controls .vz-clip-now {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  padding: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.vz-controls .vz-clip-cover {
+  display: grid;
+  width: 56px;
+  height: 56px;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 10px;
+  color: var(--text-3, rgba(255, 255, 255, 0.5));
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.vz-controls .vz-clip-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.vz-controls .vz-clip-cover .i {
+  width: 22px;
+  height: 22px;
+}
+
+.vz-controls .vz-clip-copy {
+  min-width: 0;
+}
+
+.vz-controls .vz-clip-copy b {
+  display: block;
+  overflow: hidden;
+  color: var(--text, #f4f4f7);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vz-controls .vz-clip-copy span {
+  display: block;
+  margin-top: 3px;
+  overflow: hidden;
+  color: var(--text-3, rgba(255, 255, 255, 0.48));
+  font-size: 11.5px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vz-controls .vz-clip-now.is-error .vz-clip-copy b {
+  color: #ffb3bc;
+}
+
+/* Автосинхронизация: тумблер, состояние и режим в одном блоке. */
+.vz-controls .vz-sync-box {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.vz-controls .vz-modes {
+  margin-top: 12px;
+  padding-top: 11px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.vz-controls .vz-modes-label {
+  display: block;
+  color: var(--text-2, rgba(255, 255, 255, 0.7));
+  font-size: 11.5px;
+  font-weight: 650;
+}
+
+.vz-controls .vz-sync-modes {
+  margin-top: 8px;
+}
+
+/* Ряд с подписью: качество клипа. */
+.vz-controls .vz-row {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+/* «Дополнительно»: сдвиг и мелкие переключатели спрятаны под раскрытием. */
+.vz-controls .vz-extra {
+  margin-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.vz-controls .vz-extra-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 11px;
+  color: var(--text-2, rgba(255, 255, 255, 0.7));
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.vz-controls .vz-extra > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 11px;
+  color: var(--text-2, rgba(255, 255, 255, 0.7));
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  list-style: none;
+}
+
+.vz-controls .vz-extra > summary::-webkit-details-marker {
+  display: none;
+}
+
+.vz-controls .vz-extra > summary .i {
+  width: 16px;
+  height: 16px;
+  color: var(--text-3, rgba(255, 255, 255, 0.48));
+  transition: transform 0.2s ease;
+}
+
+.vz-controls .vz-extra[open] > summary .i {
+  transform: rotate(180deg);
+}
+
+.vz-controls .vz-extra-body {
+  margin-top: 8px;
+  padding-top: 2px;
+}
+
+.vz-controls .vz-extra-body .vz-offset {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 0;
+}
+
 @media (max-width: 520px) {
   body .vz-panel.vz-controls,
   body .np .vz-panel.vz-controls {
@@ -656,9 +779,10 @@ body .np .vz-panel.vz-controls {
     min-height: 0;
   }
 
-  .vz-bg-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+}
+
+body.reduce-motion .vz-panel.vz-controls {
+  animation: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -715,9 +839,11 @@ body .np .vz-panel.vz-controls {
     animation-play-state: paused;
   }
 
-  .vz-stage.vz-panel-open .vz-t1 {
-    max-width: min(80vw, 480px);
+  .vz-stage.vz-panel-open .vz-caption {
+    max-width: min(100%, 480px);
     margin-top: 5px;
+  }
+  .vz-stage.vz-panel-open .vz-t1 {
     font-size: 16px;
   }
 
@@ -739,6 +865,20 @@ body .np .vz-panel.vz-controls {
   .vz-stage.vz-panel-open .vz-ctrl .icon-btn {
     width: 32px;
     height: 32px;
+  }
+
+  @container scene (max-height: 360px) {
+    body #vizStage.vz-panel-open .vz-center {
+      padding: 18px 126px 0 18px;
+      align-items: flex-start;
+      text-align: left;
+    }
+    body #vizStage.vz-panel-open .vz-caption { margin: 0; }
+    body #vizStage.vz-panel-open .vz-cover-wrap { display: none; }
+    body #vizStage .vz-panel.vz-controls { max-height: calc(100% - 86px); }
+    body #vizStage .vz-controls-head { padding-block: 8px; }
+    body #vizStage .vz-controls-head p { display:none; }
+    body #vizStage .vz-section { padding-block: 9px; }
   }
 
   body .np.vz-panel-open {

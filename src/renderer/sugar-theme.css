@@ -1,0 +1,171 @@
+/* Логотип и реакции */
+.sg-face{width:37px;height:37px;display:inline-grid;flex:none;position:relative;pointer-events:auto!important;-webkit-app-region:no-drag;transform-origin:50% 70%}
+.sg-face>*{pointer-events:none}
+.sg-face svg,.sg-reaction b>*{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.sg-face svg,.sg-reaction svg{fill:#fffde8;opacity:0}
+.sg-face.lit{animation:sgNod 1.24s cubic-bezier(.27,.75,.32,1)}
+.sg-face.lit svg{animation:sgLight 1.14s ease both;filter:drop-shadow(0 0 2px #ffc234) drop-shadow(0 0 4px #fe6429)}
+.sg-face.lit .sg-grin{animation:sgLight .92s .15s ease both}
+.sg-face.lit .sg-glint{transform-box:fill-box;transform-origin:center;animation:sgSpark .72s .3s ease both}
+.sg-mono .sg-face.lit svg,.sg-mono .sg-reaction svg{fill:#fff;filter:drop-shadow(0 0 2px white) drop-shadow(0 0 5px #dce5ff)}
+.sg-mono .sg-face.lit .nova-mark{animation:sgDim 1.12s}
+body.sg-mono :is(img[src$="Sugar-Compact.svg"],img[src="brand.png"]):not(.sg-marks img){content:url("assets/sugar/Sugar-Stamp.svg")}
+@keyframes sgNod{0%,100%{transform:none}18%{transform:translateY(1px) rotate(4deg) scale(.96)}43%{transform:translateY(-2px) rotate(-8deg) scale(1.09)}70%{transform:rotate(3deg) scale(1.025)}}
+@keyframes sgLight{0%,100%{opacity:0}25%,65%{opacity:1}50%{opacity:.68}}
+@keyframes sgSpark{0%,100%{opacity:0;transform:scale(.3)}39%{opacity:1;transform:scale(1.8) rotate(90deg)}}
+@keyframes sgDim{32%,67%{opacity:.64}}
+body.design-sugar :is([data-act=like-current],[data-act=like][data-type=track],.ns-studio [data-key=like],.nav-item[data-view=liked]) .i{
+  mask:url("assets/sugar/Sugar-Stamp.svg") center/contain no-repeat;background:currentColor!important;min-width:19px;min-height:19px;display:inline-grid;place-items:center;transition:color .25s,transform .28s var(--spring)}
+body.design-sugar :is([data-act=like-current],[data-act=like][data-type=track],.ns-studio [data-key=like],.nav-item[data-view=liked]) .i svg{opacity:0!important}
+body.design-sugar :is(#plLike,#npLike,.ns-studio [data-key=like]) .i{width:25px;height:25px}
+body.design-sugar :is(.like-btn.liked,[data-key=like][aria-pressed=true],.nav-item[data-view=liked]) .i{color:#ff927c!important}
+body.design-sugar:not(.reduce-motion) .like-btn:hover .i{transform:rotate(-8deg) scale(1.14)}
+.sg-reaction{position:fixed;z-index:2147483645;width:52px;height:52px;margin:-26px;pointer-events:none;animation:sgReact 1.05s both;filter:drop-shadow(0 3px 6px #10090bba)}
+.sg-reaction b{position:absolute;inset:0;transform:rotate(-10deg)}
+.sg-reaction.rain b{transform:rotate(12deg)}
+.sg-reaction b svg{opacity:.9;filter:drop-shadow(0 0 3px #ff9a39)}
+.sg-reaction b i{inset:40% auto auto 15%;width:30%;height:20%;transform:rotate(17deg);background:#ff922b;border-radius:50%;animation:sgWink 1s both}
+.sg-reaction b i:after{content:"";position:absolute;inset:25% 0;border-radius:50%;border-top:3px solid #41182a}
+.sg-mono .sg-reaction b i{background:white}
+.sg-reaction.rain b i{display:none}
+.sg-reaction em{position:absolute;left:13%;top:38%;width:20px;height:20px;background:#ff6277;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 22C8 18 0 13 0 7Q2 -3 12 4Q22 -3 24 7C24 13 16 18 12 22Z'/%3E%3C/svg%3E") center/contain no-repeat;animation:sgFloat .72s .22s ease-out both}
+.sg-reaction em:nth-of-type(2){--sx:14px;--sy:-52px;background:#ffcc87;width:11px;animation-delay:.26s}
+.sg-reaction em:last-child{--sx:-39px;--sy:-22px;width:9px;animation-delay:.31s}
+.sg-reaction.rain em{animation-name:sgDrop;mask:none;left:24%;top:53%;width:10px;height:10px;background:linear-gradient(115deg,#92c6ff,#e1faff);border-radius:0 60% 60%;--sx:-5px}
+.sg-reaction.rain em:last-child{display:none}
+.sg-reaction.rain em:nth-of-type(2){animation-delay:.38s;width:6px;height:6px}
+@keyframes sgReact{0%,100%{opacity:0;transform:scale(.42)}23%{transform:scale(1.08);opacity:1}43%,73%{transform:scale(.92);opacity:1}}
+@keyframes sgWink{0%,15%,68%,100%{opacity:0}22%,59%{opacity:1}}
+@keyframes sgFloat{0%{opacity:0;transform:scale(.25)}35%{opacity:1}100%{opacity:0;transform:translate(var(--sx,-16px),var(--sy,-58px)) scale(1.22) rotate(-16deg)}}
+@keyframes sgDrop{0%{opacity:0;transform:rotate(45deg) scale(.3)}29%{opacity:1;transform:translateY(6px) rotate(45deg)}100%{opacity:0;transform:translate(-5px,40px) rotate(45deg)}}
+/* Переключение в настройках */
+.sg-pairs,.sg-marks{display:flex;gap:8px;align-items:stretch}
+.sg-pairs{padding:14px 0}
+.sg-marks{margin-left:auto;flex-wrap:wrap}
+.sg-pairs button,.sg-marks button{cursor:pointer;display:flex;gap:9px;align-items:center;justify-content:center;padding:8px 13px;color:var(--text-2);background:var(--glass);font-weight:600;border:1px solid var(--stroke);border-radius:14px;transition:background .22s,border-color .22s}
+.sg-pairs button{flex:1;padding:13px}
+.sg-pairs i{width:42px;height:27px;border-radius:9px;background:radial-gradient(circle at 30% 50%,#ace8d0 15%,transparent 18%),linear-gradient(135deg,#295a5d,#625793);box-shadow:inset 0 0 0 1px #fff3}
+.sg-pairs [data-val=sugar] i{background:radial-gradient(circle at 30% 50%,#ffd18d 15%,transparent 18%),linear-gradient(135deg,#131112,#582729)}
+:is(.sg-pairs,.sg-marks) button:hover{background:var(--glass-2)}
+:is(.sg-pairs,.sg-marks) button.on{color:var(--text);border-color:color-mix(in srgb,var(--accent) 60%,transparent);background:color-mix(in srgb,var(--accent) 11%,transparent)}
+@media(max-width:1100px){.sg-pairs button,.sg-marks button{padding:7px;gap:5px;font-size:12px}.sg-pairs i{width:30px}}
+
+
+/* Sugar • золотые дорожки пластинки и подсвеченная кромка на тёмном графите.
+   Общая геометрия, настройка прозрачности и контраст ручного акцента сохраняются. */
+body.design-liquid.design-sugar {
+ --surface:#100f12;--surface-1:#1b191c;--surface-2:#2b2627;
+ --lg-text:#fbf6ed;--lg-text-2:#d5cbc3;--lg-text-3:#b4a9a4;--lg-tint:28,24,25;
+ --line:#ffdfbd17;--line-strong:#ffdeb32e;--nova-ink:#24150c;--lg-edge:var(--line-strong);
+ --lg-sheen:linear-gradient(165deg,#fff3ca0c,transparent 58%,#ffb46407);
+ --lg-rim:0 0 0 1px #05040499,inset 0 1px 0 #ffe6c91c;
+ --nova-edge:inset 0 1px 0 #ffeddd10;
+ --nova-panel:linear-gradient(145deg,#231f20,#19171a);
+ --nova-lines:url("assets/sugar/overtones.svg");
+ --sg-disc:radial-gradient(ellipse at 79% 128%,#b854352b,transparent 60%),linear-gradient(129deg,#251c1b,#19171b 68%,#2b1d1d);
+ --sg-foil:linear-gradient(112deg,#ffe4a8 2%,var(--accent) 45%,#ffa575);
+ --sg-trim:inset 0 1px #ffe4c024,0 8px 26px #05030542;
+ --sg-glass:linear-gradient(115deg,#ffd5940a 0%,transparent 38%,#ee7a630b),rgba(22,19,21,calc(.36 + .64 * var(--lg-fill-a)));
+ --ic:var(--accent);
+ color:var(--lg-text);background:var(--surface);
+}
+body.design-sugar ::selection{background:#ffbf784f;color:white}
+body.design-sugar:not(.bg-mode-image,.bg-mode-video,.bg-mode-gradient) #bg{background:radial-gradient(ellipse 75% 46% at 63% -10%,#a65d3326,transparent),var(--surface)!important}
+body.design-sugar #app #sidebar{background:radial-gradient(ellipse 120% 26% at 0% 3%,#de804c10,transparent),linear-gradient(165deg,#191618,#121113 55%,#191617)!important;border-color:var(--line)!important}
+body.design-sugar #app .titlebar{background-color:transparent;border-color:var(--line)}
+body.design-sugar #app #searchPill,body.design-sugar #view :is(.ns-search,.nc-search,.nx-pick,.ns-group,.ns-step,.ns-select,.nc-switch){
+ background:#100e10a6!important;border:1px solid var(--line)!important;color:var(--text-2)}
+body.design-sugar #app #searchPill:focus-within{border-color:var(--accent)!important}
+body.design-sugar #app #searchPill kbd{color:#c6b5a6}
+body.design-sugar #sidebar .flow-card{background:var(--nova-lines) center bottom/125% 80% no-repeat,radial-gradient(ellipse at 103% 100%,#b8542e 0%,transparent 68%),linear-gradient(117deg,#35231c,#5c3223 65%,#8d4140)!important;box-shadow:inset 0 0 0 1px #ffc07547,0 4px 24px #ff793511}
+body.design-sugar #sidebar .flow-card:before,body.design-sugar #sidebar .flow-card:after{opacity:.08}
+body.design-sugar #sidebar .flow-card :is(.flow-play,button:last-child){background:#ffe5ba;color:#231715}
+body.design-sugar #sidebar .nav-item:not(.active){color:var(--text-2)}
+body.design-sugar #sidebar .nav-item.active,body.design-sugar #sidebar .nav-item[aria-current=page]{background:linear-gradient(99deg,#ffbe7227,#ff987009)!important;box-shadow:inset 0 0 0 1px #ffdc9621!important;color:#ffe1b5!important}
+body.design-sugar #sidebar .nav-item:hover{color:#fff3dd;background-color:#ffdc9711}
+body.design-sugar #sidebar .nav-title,body.design-sugar #sidebar .sec-title{color:#bcaaa0}
+body.design-sugar #app #player{background:var(--sg-glass)!important;box-shadow:0 0 0 1px #0906098a,0 15px 40px #03020375,inset 0 1px 0 #fff0d912!important;border-color:#ffc99038!important}
+body.design-sugar #app #player #plPlay,body.design-sugar #nowPlaying #npPlay,body.design-sugar .ns-studio .ns-transport [data-key=toggle]{
+ background:var(--sg-foil)!important;color:#291912!important;box-shadow:0 0 20px #ec923827,inset 0 1px #fff3d4!important}
+body.design-sugar #app #player .q-badge{color:var(--accent);border-color:#ffcf853b}
+body.design-sugar #app #sidePanel{--sp-fg:var(--text);--sp-muted:var(--text-3);--sp-line:var(--line);--sp-soft:#ffcb7611;--sp-background:var(--nova-panel);background:var(--sg-glass)!important;border-color:var(--line-strong)}
+body.design-sugar #app #sidePanel .active{color:var(--accent)}
+body.design-sugar #app #view :is(.home-hub,.nc,.ns,.nx){
+ --nh-ink:var(--text);--nh-line:#ffe6ca1a;--nh-dim:var(--text-2);
+ --nc-fg:var(--text);--nc-muted:var(--text-3);--nc-line:var(--line);
+ --nx-fg:var(--text);--nx-muted:var(--text-3);--nx-line:var(--line);--nx-soft:#e3aa611a;
+ --fg:var(--text);--dim:var(--text-3);--tone:#ffcf851c;--line:#ffe3ba19}
+body.design-sugar #view .nh-scene .nh-primary,body.design-sugar #view .nh-scene .nh-moods button[aria-pressed=true],
+body.design-sugar #view .nc .nc-primary,body.design-sugar #view .res-cover button,body.design-sugar #view .nc #likedPlay{
+ background:var(--sg-foil)!important;color:var(--nova-ink)!important;text-shadow:none}
+body.design-sugar #app #view .nh-scene :is(.nh-tune,.nh-moods button:not([aria-pressed=true]),.nh-options button){background:#21191b9e!important;border-color:var(--line-strong);color:#fff2df}
+body.design-sugar #app #view .nh-scene button:hover{border-color:#ffd3997d!important}
+body.design-sugar #app #view :is(.nh-quick,#homeContinue,#h-week,.ns section,.nx-box,.ns-mini,.pulse-stage,.nx-plane,.yr-empty,.yr-error){
+ background:var(--nova-panel)!important;border-color:var(--line);box-shadow:var(--sg-trim)}
+body.design-sugar #view :is(.nh-quick,#homeContinue):hover{outline:1px solid #ffc78355;outline-offset:-1px}
+body.design-sugar #app #view :is(.card .cover,.nc-front){background-color:var(--surface-1);border-color:var(--line)}
+body.design-sugar #view .tr:hover{background:#fff4d707}
+body.design-sugar #app #view .tr:is(.playing,.now,.is-playing){background:linear-gradient(95deg,#ffbb7621,#ffca6c08 60%,#ff907510)!important}
+body.design-sugar #view :is(.tr .t-sub,.tr .t-artist,.tr .t-time,.tr .t-album){color:var(--text-3)}
+body.design-sugar #app #view :is(.nc-scene,.ns-hero,#eqPanel,.ns-sample){
+ background:var(--nova-lines) 90% 50% / 80% 130% no-repeat,radial-gradient(ellipse 57% 175% at 81% 75%,#9a482f96,transparent),var(--sg-disc)!important;border-color:var(--line-strong)}
+body.design-sugar #app #view .nx-plane{background:linear-gradient(0deg,#100f1150,#211b1dbd)!important}
+body.design-sugar #app #view .nx-box .i{color:var(--accent)}
+body.design-sugar #app #view .ns .ns-wall{opacity:.22}
+body.design-sugar #app #view .ns :is(.sg-pairs,.sg-marks) button.on{background:#ffcb7421;border:1px solid #ffce8375;color:#ffdfa8}
+body.design-sugar #app #view :is(.pulse-head-status,.nd-shuffle,.nc-sort){background:#2b2423!important;color:var(--text);border-color:#ffce8426}
+body.design-sugar #app #view .res-cover{background:radial-gradient(ellipse at 78% 53%,#8b4e29,transparent),#170f14}
+body.design-sugar #app #view .res-cover :is(small,i){color:var(--accent)}
+body.design-sugar :is(.menu,.popover,.modal,.ov-dialog,.nd-sheet,.toast,.search-popup,.rs-box,.rs-glass,.ns-wardrobe){background:var(--sg-glass)!important;border-color:var(--line-strong)!important;color:var(--text)}
+body.design-sugar :is(.menu-item,.ns-studio button):hover:not(:disabled){background-color:#ffdab215}
+body.design-sugar .ns-studio .ns-halo{background:radial-gradient(ellipse at 76% 40%,#ae55285c,transparent 55%),var(--sg-disc)}
+body.design-sugar .ns-studio .ns-transport{background:#1b1617b3;border-color:var(--line-strong)}
+body.design-sugar #nowPlaying :is(.np-panel,.np-control,.np-segment,.np-toolbar){background-color:#211b1ece;border-color:var(--line-strong)}
+body.design-sugar :is(.auth-card,.login-card,.login-box){background:var(--nova-panel)!important;border-color:var(--line-strong)}
+body.design-sugar :is(.ns,.nc,.nx,.home-hub,.nav,.tr,.player) :focus-visible{outline-color:var(--accent)}
+/* Приоритет над сбросом стилей кнопок настроек. */
+body.design-liquid #view .ns :is(.sg-pairs,.sg-marks) button{padding:9px 12px;border:1px solid var(--line);background:#ffffff05;color:var(--text-2);border-radius:14px;font-weight:600;cursor:pointer}
+body.design-liquid #view .ns :is(.sg-pairs,.sg-marks) button.on{background:var(--nova-tint);border-color:var(--accent);color:var(--text)}
+body.design-liquid #view .ns :is(.sg-pairs,.sg-marks) button:hover{background:#ffffff12}
+body.design-liquid #view .ns [data-field=logoStyle]{flex-wrap:wrap;padding:6px 0 10px}
+@media (prefers-reduced-motion: reduce){.sg-face,.sg-face *{animation:none!important;transition:none!important}}
+
+body.design-sugar #app #view #eqPanel{background:radial-gradient(ellipse at 33% -45%,#ca713f35,transparent 71%),var(--nova-panel)!important}
+body.design-sugar #app #view .res-cover b{background:var(--sg-foil);color:var(--nova-ink)}
+body.design-sugar #app #view :is(.nh-quick,#homeContinue) .i{color:var(--accent)}
+body.design-sugar #app #view .ns .ns-wall{opacity:.12}
+body.design-sugar #app #view .sg-pairs [data-val=sugar] i{background:radial-gradient(circle at 30% 50%,#ffd18d 15%,transparent 18%),linear-gradient(135deg,#131112,#582729)}
+
+body.design-sugar #app #sidePanel #spSeg::before{background:linear-gradient(115deg,#5b402c,#4c322b)}
+body.design-sugar #app #sidePanel .sp-current{background:radial-gradient(ellipse at 92% 10%,#a75238,transparent 90%),#382423}
+body.design-sugar #app #sidePanel .sp-clock i{background:var(--accent)}
+body.design-sugar #view .yr{--yr-ink:var(--text);--yr-fade:var(--text-2);--yr-key:var(--accent);--yr-line:var(--line)}
+body.design-sugar #view .yr .yr-btn.primary{background:var(--sg-foil);color:var(--nova-ink)}
+body.design-sugar #nowPlaying :is(.lg-bar,.lg-scene-tabs,.lg-settings,.lg-queue,.lg-fullscreen,.np-close,.lg-sync){background:var(--sg-glass)!important;border-color:var(--line-strong)!important;box-shadow:var(--sg-trim)!important}
+body.design-sugar #nowPlaying .lg-scene-tabs [aria-selected=true]{color:#ffe0a6}
+body.design-sugar .rs-app .rs-primary{background:var(--sg-foil);color:var(--nova-ink)}
+body.design-sugar .rs-app :is(.rs-result small,.rs-box small,.rs-welcome small,.rs-brand i,.rs-meta){color:var(--accent)}
+body.sg-mono .sg-face.lit .nova-mark{animation:sgDimMono 1.15s ease both}
+@keyframes sgDimMono{30%,65%{opacity:.73}}
+body.sg-mono .sg-face.lit svg,body.sg-mono .sg-reaction b svg{stroke:#252433;stroke-width:11;stroke-linejoin:round;paint-order:stroke;filter:drop-shadow(0 0 2px #dfedff)}
+body.sg-mono .sg-face.lit .sg-glint{stroke:none}
+.sg-reaction.rain b{animation:sgSad .78s ease-in-out}
+@keyframes sgSad{44%{transform:translateY(3px) rotate(18deg)}}
+body.design-sugar:not(.reduce-motion) #plPlay:hover:after{content:"";position:absolute;inset:-4px;border:1px solid #ffcf8a7a;border-radius:50%;pointer-events:none;animation:sgBeat .76s both}
+@keyframes sgBeat{from{transform:scale(.88)}to{opacity:0;transform:scale(1.34)}}
+
+
+body.design-sugar #nowPlaying{--scene-glass:var(--sg-glass)}
+body.design-sugar #nowPlaying .lg-bar .lg-dock-row{background:var(--sg-glass)!important;border-color:var(--line-strong)!important}
+body.design-sugar #nowPlaying .lg-dock .lg-bar{background:transparent!important;box-shadow:none!important}
+@media (prefers-reduced-motion:no-preference) {
+ body.design-sugar:not(.reduce-motion) #sidePanel .sp-current .sp-art:after{content:"";position:absolute;bottom:-4px;left:18%;width:64%;aspect-ratio:1;background:url("assets/sugar/Sugar-Compact.svg") center/contain no-repeat;pointer-events:none;z-index:3;filter:drop-shadow(0 1px 5px #251221aa);animation:sgPeek 1.65s .15s var(--ease) both}
+ body.sg-mono.design-sugar:not(.reduce-motion) #sidePanel .sp-current .sp-art:after{background-image:url("assets/sugar/Sugar-Stamp.svg")}
+}
+@keyframes sgPeek{0%,100%{transform:translateY(112%) rotate(16deg)}29%,68%{transform:translateY(-21%) rotate(-12deg)}54%{transform:translateY(-8%) rotate(8deg)}}
+body.design-sugar .rs-app{--mint:#ffd28a}
+body.design-sugar .rs-app button[aria-pressed=true]:not(.rs-primary){color:var(--mint);border-color:#ffcb8270;background:#f7b76c18}
+body.design-sugar .rs-app .rs-primary:hover{background:#ffdfaa}
+body.design-sugar .rv-dancer img{content:normal}
+body.design-sugar #app #player #plPlay{position:relative}
+@media (prefers-reduced-motion: reduce){body.design-sugar #plPlay:hover:after{display:none}}

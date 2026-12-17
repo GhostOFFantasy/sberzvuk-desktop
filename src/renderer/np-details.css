@@ -1,0 +1,417 @@
+/* Локальные стили раскрытого плеера. Основной док сохраняет свои настройки. */
+body.design-liquid #nowPlaying {
+  --nd-panel:linear-gradient(153deg,#1c2b43fa,#10192bf9 84%);
+  --nd-line:#d1e4ff24; --nd-chip:#b8d7ff0e; --nd-ink:#f3f7ff;
+  --nd-blue:color-mix(in srgb,var(--accent) 42%,#c9e6ff);
+  --nd-paint:color-mix(in srgb,var(--accent) 18%,#ffb784);
+  --nd-peak:clamp(29px,4.7vh,46px);
+  --nd-floor:clamp(149px,20vh,204px);
+}
+#nowPlaying:is([data-liquid-scene="cover"],[data-liquid-scene="lyrics"]) .np-bg::before { content:""; position:absolute; inset:0; z-index:4; pointer-events:none; background:#020714; opacity:var(--np-shade,0); }
+body.design-liquid #nowPlaying :is(.lg-scene-tabs,.lg-top-actions>button,.lg-top-row .np-close) {
+  background:linear-gradient(130deg,#ffffff0c,#ffffff02),#101a2d9c;
+  border:1px solid var(--nd-line); box-shadow:inset 0 1px #ffffff08,0 4px 16px #02061b13;
+}
+body.design-liquid #nowPlaying .lg-scene-tabs { width:clamp(436px,38vw,600px); grid-template-columns:1fr .85fr 1.41fr .84fr }
+body.design-liquid #nowPlaying .lg-scene-tabs>button { gap:8px; padding:0 6px; justify-content:center }
+body.design-liquid #nowPlaying .lg-scene-tabs>button .i { display:inline-flex; width:17px; height:17px; flex:none }
+body.design-liquid #nowPlaying .lg-indicator { background:linear-gradient(135deg,#d9ebff37,#a4c7ff27); box-shadow:inset 0 1px #fff2,inset 0 0 0 1px #ffffff18 }
+body.design-liquid #nowPlaying .lg-top-actions #liquidSettings { display:inline-flex; align-items:center; justify-content:center; width:44px; height:44px; border-radius:50% }
+body.design-liquid #nowPlaying #liquidSettings[aria-expanded=true] { color:var(--nd-blue); background:#9fcbff2b }
+body.design-liquid #nowPlaying .lg-top-actions .lg-queue b { border-radius:18px; font-size:12px; background:#eef4ff1c }
+#nowPlaying #npOrigin { display:grid; gap:3px; justify-items:start; text-align:left; position:absolute; left:calc(var(--scene-gutter) + 60px); top:50%; translate:0 -50%;
+  width:min(23vw,calc(31vw - var(--scene-gutter) - 78px)); padding:3px; min-width:0; color:white; background:none; border:none; font:inherit; border-radius:9px;
+  pointer-events:auto; -webkit-app-region:no-drag; transition:opacity .28s,color .2s; cursor:pointer }
+#nowPlaying #npOrigin small { color:#d5e0f5ca; font-weight:650; font-size:10px; text-transform:uppercase; letter-spacing:.14em; line-height:1.35 }
+#nowPlaying #npOrigin b { white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis; font-size:15px; line-height:1.35; font-weight:630 }
+#nowPlaying #npOrigin:disabled { cursor:default; opacity:1 }
+#nowPlaying #npOrigin:enabled:is(:hover,:focus-visible) b { color:var(--nd-blue); text-decoration:underline; text-underline-offset:3px }
+body.lg-window-fullscreen #nowPlaying #npOrigin { left:var(--scene-gutter) }
+#nowPlaying:not(.lg-awake) #npOrigin { opacity:0; pointer-events:none }
+#nowPlaying #npOrigin[hidden],#nowPlaying .nd-sheet[hidden],#nowPlaying #npSoloExit[hidden],#nowPlaying .nd-opt[hidden] { display:none }
+body.design-liquid #nowPlaying .lg-dock .lg-bar { gap:clamp(4px,1vh,12px) }
+body.design-liquid #nowPlaying .lg-bar .lg-dock-row { padding-inline:clamp(10px,1.8vw,30px); border-radius:26px;
+  border:1px solid #dfefff25; border-top-color:#e5edff38; box-shadow:0 10px 24px #02051826,inset 0 1px #ffffff05;
+  background:linear-gradient(110deg,#ffdfdc0a,#8ba8d70a),#101a2dc7 }
+body.design-liquid #nowPlaying .lg-bar #npPlay { color:#101b30; background:#f7fbff; box-shadow:0 0 0 5px #edf5ff13,0 0 26px #e2eeff23 }
+body.design-liquid #nowPlaying .lg-bar #npPlay:hover { background:#fff; box-shadow:0 0 0 6px #edf5ff24,0 0 32px #e2eeff40 }
+body.design-liquid #nowPlaying :is(.lg-tools,.lg-context) > button[aria-expanded=true] { color:var(--nd-blue); background:#a1ceff20 }
+body.design-liquid #nowPlaying .lg-tools .np-vol .slider { --accent:var(--nd-blue) }
+body.design-liquid #nowPlaying .lg-track-card { border:1px solid #e8f4ff0d; background:#e1eaff05 }
+body.design-liquid #nowPlaying .lg-track-card:hover { background:#d5e7ff12; border-color:#cfe7ff21 }
+body.design-liquid #nowPlaying .lg-bar #liquidSeekSlot { padding:0 clamp(10px,1.3vw,24px) }
+body.design-liquid #nowPlaying #liquidSeekSlot .np-seek:has(.np-wave),
+body.design-liquid #nowPlaying #liquidSeekSlot #npSeek.np-wave { height:var(--nd-peak) }
+body.design-liquid #nowPlaying #liquidSeekSlot .np-times>span { font-size:clamp(12px,.97vw,15px); font-weight:620; color:#dce7fecc }
+body.design-liquid #nowPlaying #liquidSeekSlot #npCur { color:#fff }
+body.design-liquid #nowPlaying #npSeek.np-wave::before,
+body.design-liquid #nowPlaying #npSeek.np-wave :is(.buf,.fill) {
+  height:100%; border-radius:0;
+  mask:var(--np-mask,linear-gradient(transparent calc(50% - 2.5px),#000 calc(50% - 2px) calc(50% + 2px),transparent calc(50% + 2.5px))) left center / var(--np-width,100%) 100% no-repeat;
+  background:#ccdcfa60; box-shadow:none; animation:none; transition:scale .18s ease; pointer-events:none;
+}
+body.design-liquid #nowPlaying #npSeek.np-wave .buf { background:#cde1ff2e }
+body.design-liquid #nowPlaying #npSeek.np-wave .fill { background:var(--nd-paint); opacity:1 }
+body.design-liquid.seek-color-rainbow #nowPlaying #npSeek.np-wave .fill { background:var(--kg) }
+body.design-liquid.seek-color-white #nowPlaying #npSeek.np-wave .fill { background:white }
+body.design-liquid #nowPlaying #npSeek.np-wave .fill::after { display:none }
+body.design-liquid #nowPlaying #npSeek.np-wave:is(:hover,.drag)::before,
+body.design-liquid #nowPlaying #npSeek.np-wave:is(:hover,.drag) :is(.buf,.fill) { scale:1 1.12 }
+body.design-liquid #nowPlaying #liquidSeekSlot #npSeek.np-wave .thumb { width:3px; height:80%; margin-left:-1.5px; background:white;
+  box-shadow:0 0 10px #ffdbb675; border-radius:6px; transform:none; transition:height .2s ease; pointer-events:none }
+body.design-liquid #nowPlaying #liquidSeekSlot #npSeek.np-wave:is(:hover,.drag) .thumb { height:100% }
+#npSeek .nd-time { display:none; position:absolute; top:-29px; translate:-50% 0; padding:4px 9px; font-size:13px; font-weight:600; color:white;
+  background:#1b263b; border:1px solid var(--nd-line); border-radius:10px; pointer-events:none; font-variant-numeric:tabular-nums }
+#npSeek.np-wave:is(:hover,.drag) .nd-time:not(:empty) { display:block }
+
+body.design-liquid #nowPlaying #liquidLyricsView #npLyrics .ln.cur { filter:none; text-shadow:none }
+body.design-liquid #nowPlaying #liquidLyricsView #npLyrics .ln.cur small { color:#ffe0cc }
+body.design-liquid #nowPlaying.liquid-cinema .lg-cinema-chip { bottom:clamp(139px,15vh,168px); pointer-events:none }
+body.design-liquid #nowPlaying.liquid-cinema :is(.lg-cinema-head,.lg-cinema-toolbar) { pointer-events:auto }
+body.design-liquid #nowPlaying.liquid-cinema .lg-cinema-lyrics { width:min(880px,94%); min-height:0; bottom:clamp(70px,9vh,105px); isolation:isolate; text-align:center }
+body.design-liquid #nowPlaying.liquid-cinema .lg-cinema-lyrics::before { content:""; pointer-events:none; position:absolute; z-index:-1; inset:-27px -4%;
+  background:radial-gradient(ellipse at center,#040b1ac2 0%,#03071475 42%,transparent 73%) }
+body.design-liquid #nowPlaying.liquid-cinema :is(#liquidClipLyric,.lg-cinema-lyrics-ghost) {
+  font-size:clamp(23px,min(2.6vw,4.65vh),42px); font-weight:730; line-height:1.2; letter-spacing:-.02em;
+  text-wrap:balance; overflow-wrap:anywhere; text-shadow:none; filter:drop-shadow(0 2px 6px #020411eb);
+}
+body.design-liquid #nowPlaying.liquid-cinema .lg-cinema-lyrics small:not([hidden]) {
+  margin:clamp(4px,.9vh,11px) auto 0; line-height:1.3; font-weight:530; font-size:clamp(15px,min(1.48vw,2.52vh),24px);
+  text-shadow:0 2px 6px #020619,0 1px 18px #020619d9; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; color:#e4edffdb;
+}
+body.design-liquid #nowPlaying.liquid-cinema .lg-cinema-lyrics small[data-clip-line="2"]:not([hidden]) { color:#d2e0f7a8 }
+body.design-liquid #nowPlaying.liquid-cinema .lg-cinema-lyrics small[data-clip-line="3"]:not([hidden]) { color:#d2e0f785 }
+body.design-liquid #nowPlaying.liquid-cinema:has(.lg-clip-empty.show) .lg-cinema-lyrics :is(small,#liquidClipNextLyric) { display:none }
+body.design-liquid #nowPlaying.liquid-cinema:has(.lg-clip-empty.show) .lg-cinema-lyrics::before {display:none}
+body.design-liquid #nowPlaying.liquid-cinema:has(.lg-clip-empty.show) .lg-cinema-lyrics { min-height:0; max-height:14vh; overflow:hidden }
+/* Общая форма настроек сцены и диалогов звука. */
+body.design-liquid #nowPlaying :is(#npOptions,.vz-panel.vz-controls,#npEq,.np-eq.eq-out),
+body.design-liquid .ctx.np-track-menu {
+  background:linear-gradient(151deg,#1d2c44fa,#0e172afc 78%)!important;
+  border:1px solid #cce0ff26!important; border-radius:24px!important; color:#f3f7ff;
+  box-shadow:0 16px 70px #0005,inset 0 1px #ffffff08!important;
+  backdrop-filter:none!important; scrollbar-color:#91adce64 transparent; scrollbar-width:thin;
+}
+body.design-liquid #nowPlaying :is(#npOptions,.vz-panel.vz-controls) {
+  position:absolute; z-index:90; top:calc(var(--scene-top) + 56px); right:var(--scene-gutter);
+  width:clamp(340px,27vw,432px); max-width:calc(100vw - 28px); bottom:auto;
+  max-height:calc(100% - var(--scene-top) - 60px - var(--nd-floor)); padding:0;
+  overflow:auto; overscroll-behavior:contain; scrollbar-gutter:auto; font-size:14px; -webkit-app-region:no-drag;
+}
+#npOptions:not([hidden]) { animation:ndReveal .27s cubic-bezier(.19,.85,.23,1) both; transform-origin:94% 0 }
+@keyframes ndReveal { from {opacity:0; transform:translateY(-8px) scale(.96)} to {opacity:1; transform:none} }
+#nowPlaying #npOptions header,body.design-liquid #nowPlaying .vz-panel .vz-controls-head {
+  position:sticky; top:0; z-index:3; display:flex; align-items:center; justify-content:space-between;
+  background:#1c2a41; padding:15px 18px 10px; gap:9px; border:none; margin:0;
+}
+#nowPlaying #npOptions h2,body.design-liquid #nowPlaying .vz-panel .vz-controls-head h2,body.design-liquid #nowPlaying #npEq .ne-head b {
+  font:700 20px/1.26 var(--font-display); color:#f8fbff; letter-spacing:-.025em; margin:0
+}
+body.design-liquid #nowPlaying :is(.nd-sheet,.vz-controls) :is(.icon-btn,.vz-panel-close) { height:32px; width:32px; border-radius:50%; background:transparent; color:#dfebff }
+body.design-liquid #nowPlaying :is(.nd-sheet,.vz-controls) .icon-btn:hover { background:#ffffff15 }
+#nowPlaying .nd-content { padding:2px 18px 17px }
+#npOptions .nd-action,#npOptions .nd-opt,#npOptions summary,#npOptions .nd-key,body.design-liquid #nowPlaying .np-eq .ne-row {
+  display:flex; gap:10px; justify-content:space-between; align-items:center; width:100%; min-height:44px;
+  font-size:14px; font-weight:550; color:#e7edfc; text-align:left; border-radius:12px;
+}
+#npOptions .nd-opt[hidden] {display:none!important}
+#npOptions .nd-action,#npOptions summary { padding:10px 6px; justify-content:flex-start; cursor:pointer }
+#npOptions .nd-action .i:last-child { margin-left:auto; width:16px; height:16px }
+#npOptions .nd-action:hover,#npOptions summary:hover { background:var(--nd-chip) }
+#npOptions .nd-key { min-height:32px; font-size:13px }
+#npOptions kbd,#npOptions output { color:#bcd3ed; font:500 13px var(--font) }
+#npOptions h3 { font-size:14px; margin:8px 0 }
+#npOptions .nd-sizes { display:grid; grid-template-columns:repeat(4,1fr); gap:5px; margin-bottom:9px }
+#nowPlaying #npOptions .nd-sizes button,body.design-liquid #nowPlaying .vz-controls :is(.vz-qb,.vz-response-preset,.btn.small),body.design-liquid #nowPlaying .np-eq .ne-foot .chip {
+  border-radius:12px; min-height:34px; padding:6px; background:#b8d7ff0e; color:#d5e5fd;
+  border:1px solid #e4ecff17; font-size:13px; font-weight:600; transition:background .19s,border-color .2s;
+}
+#nowPlaying #npOptions .nd-sizes button:hover,body.design-liquid #nowPlaying .vz-controls :is(.vz-qb,.vz-response-preset,.btn.small):hover,
+body.design-liquid #nowPlaying .np-eq .ne-foot .chip:hover { background:#b8d7ff21 }
+#nowPlaying #npOptions .nd-sizes button[aria-pressed=true],body.design-liquid #nowPlaying .vz-controls :is(.vz-style-card,.vz-qb,.vz-response-preset).on {
+  color:var(--nd-blue); border-color:#94cfff7a; background:#5385b839; box-shadow:none
+}
+#npShade { display:block; appearance:none; width:100%; height:5px; margin:5px 0 18px; border-radius:12px; cursor:pointer;
+  background:linear-gradient(to right,var(--nd-blue) var(--pct),#d2dff734 var(--pct)) }
+#npShade::-webkit-slider-thumb { appearance:none; width:14px; height:14px; border-radius:50%; background:#eef6ff }
+body.design-liquid #nowPlaying .vz-panel .vz-controls-head p,body.design-liquid #nowPlaying .vz-panel .vz-section-head p { color:#bbcee9; font-size:12px }
+body.design-liquid #nowPlaying .vz-panel .vz-controls-body { padding:0 16px 16px }
+body.design-liquid #nowPlaying .vz-panel .vz-section { padding:11px 0 5px }
+body.design-liquid #nowPlaying .vz-panel .vz-style-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin-bottom:12px }
+body.design-liquid #nowPlaying .vz-panel .vz-style-card {
+  grid-column:auto; min-height:66px; height:66px; flex-direction:column; display:flex; align-items:center; justify-content:center;
+  text-align:center; gap:4px; background:#c9dcff09; border-radius:14px; padding:8px 5px; color:#d7e5ff;
+}
+body.design-liquid #nowPlaying .vz-panel .vz-style-card:not(.on):hover { background:#c9dcff14 }
+body.design-liquid #nowPlaying .vz-panel .vz-style-preview { background:transparent; width:96px; height:28px; padding:0 }
+body.design-liquid #nowPlaying .vz-panel .vz-style-copy { min-height:0; padding:0; display:block; text-align:center }
+body.design-liquid #nowPlaying .vz-panel .vz-style-copy b { font-size:13px }
+body.design-liquid #nowPlaying .vz-panel .vz-style-copy small { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden }
+body.design-liquid #nowPlaying .vz-panel .vz-q-opts { gap:5px }
+body.design-liquid #nowPlaying .vz-panel .vz-q-opts:has([data-vclipq]) { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) }
+body.design-liquid #nowPlaying .vz-panel .vz-response-presets { gap:5px }
+body.design-liquid #nowPlaying .vz-panel .vz-response-preset { min-width:0; padding:5px 3px }
+body.design-liquid #nowPlaying .vz-panel .vz-control-value { padding:2px 4px; border:none; background:none; color:var(--nd-blue) }
+body.design-liquid #nowPlaying .vz-panel .vz-check { color:#dae6fb }
+body.design-liquid #nowPlaying .vz-panel .vz-clip-now { border-radius:14px; background:#a1c7ff0b }
+body.design-liquid #nowPlaying.np-solo :is(.lg-top-actions,.lg-top-row,.lg-info-column,.lg-bar,.lg-vinyl) { opacity:0!important; pointer-events:none; visibility:hidden }
+body.design-liquid #nowPlaying.np-solo:not(.liquid-cinema) .lg-main { inset:56px 0 0; display:flex; justify-content:center; align-items:center; --lg-cover:min(74vh,74vw) }
+body.design-liquid #nowPlaying.np-solo .lg-info-column { display:none }
+body.design-liquid #nowPlaying.np-solo .lg-cover-lens { rotate:0deg; animation:ndReveal .35s ease-out; transform-origin:center }
+#npSoloExit { position:absolute; top:var(--scene-top); left:50%; translate:-50% 0; border-radius:40px; font-size:14px; padding:10px 17px; display:flex; gap:8px; align-items:center;
+  background:#172134bd; border:1px solid #c5dbff30; color:white; z-index:90; -webkit-app-region:no-drag }
+
+/* Мини-эквалайзер: пресеты и полосы занимают одно и то же место. */
+body.design-liquid #nowPlaying #npStage:has(#npEq:not(.hidden),.eq-out) {z-index:48;pointer-events:none}
+body.design-liquid #nowPlaying .lg-bar:has(#npEq:not(.hidden),.eq-out) {z-index:38}
+body.design-liquid #nowPlaying #liquidToolsSlot .np-eq {
+  position:absolute; width:min(464px,100vw - 42px); max-height:calc(100vh - 144px); padding:14px 18px 16px; overflow:auto;
+  left:auto; right:calc(-1 * clamp(32px,8vw,130px)); bottom:calc(100% + 24px); transform:none;
+  --eq-h:clamp(135px,21vh,198px); -webkit-app-region:no-drag;
+}
+body.design-liquid #nowPlaying #liquidToolsSlot .np-eq :is(.ne-presets,.ne-bands)[hidden] {display:none}
+body.design-liquid #nowPlaying .np-eq .ne-head { margin:0 0 4px }
+body.design-liquid #nowPlaying .np-eq .ne-state { color:#bcd5ef }
+body.design-liquid #nowPlaying #liquidToolsSlot .np-eq .ne-head .icon-btn { width:32px; min-width:32px; height:32px; padding:0; background:none; border:none; color:#deeaff }
+body.design-liquid #nowPlaying #liquidToolsSlot .np-eq .ne-head .icon-btn:hover { background:#ffffff14 }
+body.design-liquid #nowPlaying .np-eq .ne-row { min-height:40px; margin-bottom:6px }
+body.design-liquid #nowPlaying .np-eq .switch { transform:none }
+body.design-liquid #nowPlaying .np-eq .ne-choice { width:100%; height:38px; display:flex; align-items:center; justify-content:space-between; gap:10px;
+  padding:0 13px; background:#0b1528b5; border:1px solid #ccdfff33; border-radius:12px; color:var(--nd-ink); font-size:14px; font-weight:550; cursor:pointer }
+body.design-liquid #nowPlaying .np-eq .ne-choice span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+body.design-liquid #nowPlaying .np-eq .ne-choice .i { width:16px; height:16px; transition:rotate .2s }
+body.design-liquid #nowPlaying .np-eq .ne-choice[aria-expanded=true] .i { rotate:180deg }
+body.design-liquid #nowPlaying .np-eq .ne-choice:disabled { opacity:.65; cursor:default }
+body.design-liquid #nowPlaying #liquidToolsSlot .np-eq :is(.ne-presets,.ne-bands) { height:var(--eq-h); margin:12px 0 6px; padding:0; animation:ndReveal .19s ease-out }
+body.design-liquid #nowPlaying #liquidToolsSlot .np-eq .ne-presets { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; overflow:hidden auto; overscroll-behavior:contain; mask:none; scrollbar-width:thin }
+body.design-liquid #nowPlaying #liquidToolsSlot .np-eq :is(.ne-foot,.ne-presets) .chip {
+  display:flex; gap:8px; align-items:center; justify-content:center; font-size:13px;
+  width:100%; min-width:0; padding:6px 9px; height:auto; min-height:34px; white-space:normal;
+  overflow-wrap:anywhere; border-radius:11px; background:#e5f2ff0a; color:#d8e6fa; border:1px solid #daeaff14;
+}
+body.design-liquid #nowPlaying #liquidToolsSlot .np-eq :is(.ne-foot,.ne-presets) .chip:hover {background:#d7e7ff1a}
+body.design-liquid #nowPlaying .np-eq .ne-presets .chip.eq-own {margin:0}
+body.design-liquid #nowPlaying .np-eq .ne-presets .chip.eq-own::before {display:none}
+body.design-liquid #nowPlaying .np-eq .ne-presets .chip.eq-user {line-height:1.3}
+body.design-liquid #nowPlaying #liquidToolsSlot .np-eq .ne-presets .chip.on { color:#e3f2ff; background:#9ed1ff28; border-color:#9ed1ff73 }
+body.design-liquid #nowPlaying #liquidToolsSlot .np-eq .ne-foot { margin:0; display:grid; grid-template-columns:repeat(2,1fr); gap:8px }
+body.design-liquid #nowPlaying .np-eq .vs .val { opacity:1; font-size:12px; color:#d8e7ff; font-variant-numeric:tabular-nums }
+body.design-liquid #nowPlaying .np-eq .vs .lbl { color:#becde3; font-size:11px }
+body.design-liquid #nowPlaying .np-eq .vs .track { width:5px; background:#d6e5ff27; margin:9px auto; box-shadow:none; border-radius:5px }
+body.design-liquid #nowPlaying .np-eq .vs .track .fill { top:var(--ne-top)!important; height:auto!important; bottom:0; background:var(--nd-blue); border-radius:6px }
+body.design-liquid #nowPlaying .np-eq .vs .track .knob { z-index:2; width:14px; height:14px; margin:-7px 0 0 -7px; background:#eef6ff; border:0; box-shadow:0 1px 5px #03142b5c }
+body.design-liquid #nowPlaying .np-eq .vs .track :is(.knob,.fill)::after {display:none}
+/* Только меню кнопки «Ещё» в обоих пультах, включая вложенные списки. */
+body.design-liquid .ctx.np-track-menu { width:min(312px,100vw - 20px); min-width:0; max-width:calc(100vw - 20px); padding:8px; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain }
+body.design-liquid .ctx.np-track-menu .mh { display:flex; gap:12px; align-items:center; padding:7px 10px 9px; color:#f6f9ff; font-size:15px; font-weight:650 }
+body.design-liquid .ctx.np-track-menu .mh img { flex:none; width:45px; height:45px; border-radius:11px; object-fit:cover }
+body.design-liquid .ctx.np-track-menu .mh .t { display:grid; gap:2px; min-width:0; flex:1 }
+body.design-liquid .ctx.np-track-menu .mh .t>div { text-overflow:ellipsis; overflow:hidden; white-space:nowrap; max-width:100% }
+body.design-liquid .ctx.np-track-menu .mh .s { font-size:13px; font-weight:480; color:#afbdd7 }
+body.design-liquid .ctx.np-track-menu .sep { height:1px; min-height:1px; margin:5px 10px; background:#bacde121; border:none }
+body.design-liquid .ctx.np-track-menu .mi {
+  display:grid; grid-template-columns:21px minmax(0,1fr) 16px; gap:11px; align-items:center; padding:9px 12px; margin:0;
+  min-height:40px; border:0; border-radius:12px; width:100%; text-align:left; font-size:14px; line-height:1.28; font-weight:540; color:#ebf3ff;
+}
+body.design-liquid .ctx.np-track-menu .mi span:not(.i) {min-width:0; white-space:normal; overflow-wrap:anywhere; text-wrap:pretty}
+body.design-liquid .ctx.np-track-menu .mi .i { width:19px; height:19px; margin:0; color:#bcd3ec }
+body.design-liquid .ctx.np-track-menu .mi .arrow { width:15px; height:15px }
+body.design-liquid .ctx.np-track-menu .mi:is(:hover,:focus-visible,.open) { background:#a7cdff21; color:white; transform:none }
+body.design-liquid .ctx.np-track-menu.sub { width:min(292px,100vw - 20px); max-height:calc(100vh - 26px) }
+/* В полноэкранном плеере все панели начинаются под шестерёнкой. */
+@media(max-width:1100px){
+  body.design-liquid #nowPlaying.vz-panel-open .np-stage {height:auto}
+  body.design-liquid #nowPlaying.vz-panel-open #npPlay {margin:0}
+  body.design-liquid #nowPlaying .vz-panel.vz-controls {
+    inset:calc(var(--scene-top) + 56px) var(--scene-gutter) auto auto!important;
+    width:340px!important; transform-origin:94% 0;
+  }
+}
+@media(min-width:620px){
+  body.design-liquid #nowPlaying.vz-panel-open {
+    --scene-end:calc(var(--scene-gutter) + clamp(340px,27vw,432px) + 2.6vw);
+  }
+  body.design-liquid #nowPlaying.vz-panel-open.liquid-cinema .lg-clip-empty.show {
+    max-width:calc(100% - var(--scene-gutter) - var(--scene-end));
+  }
+}
+@media(max-height:680px){
+  body.design-liquid #nowPlaying.liquid-mode-visualizer:not(.liquid-cinema) .lg-main {
+    --lg-cover:min(23vw,26vh); gap:13px; padding-bottom:7vh;
+  }
+  body.design-liquid #nowPlaying.liquid-mode-visualizer #liquidMetaSlot .np-title {font-size:clamp(20px,4vh,28px)}
+}
+@media(max-height:540px){
+  body.design-liquid #nowPlaying.liquid-mode-visualizer:not(.liquid-cinema) .lg-main {
+    --lg-cover:min(20vw,21vh); gap:8px; padding-bottom:10vh;
+  }
+  body.design-liquid #nowPlaying.liquid-mode-visualizer #npScene {--viz-floor:117px}
+}
+@media (min-width:1040px){
+  body.design-liquid #nowPlaying.np-options-open {
+    --scene-end:calc(var(--scene-gutter) + clamp(340px,27vw,432px) + 2.6vw);
+    --lg-cover:min(23vw,43vh,430px);
+  }
+  body.design-liquid #nowPlaying.np-options-open:not(.liquid-cinema) .lg-main { gap:7vw }
+  body.design-liquid #nowPlaying.np-options-open #liquidMetaSlot .np-title {font-size:clamp(24px,3.2vw,48px)}
+  body.design-liquid #nowPlaying.np-options-open #liquidLyricsView {gap:3vw}
+}
+@media (max-width:1199px){
+  body.design-liquid #nowPlaying.np-options-open .lg-lyrics-overview > div:last-child {flex-direction:column}
+  body.design-liquid #nowPlaying.np-options-open .lg-track-card img {display:none}
+  body.design-liquid #nowPlaying.np-options-open #liquidPrevCard {grid-template-columns:14px minmax(0,1fr)}
+  body.design-liquid #nowPlaying.np-options-open #liquidNextCard {grid-template-columns:minmax(0,1fr) 14px}
+  body.design-liquid #nowPlaying .lg-top-actions .lg-queue>span:not(.i){display:none}
+  #nowPlaying #npOrigin { width:calc(50vw - var(--scene-gutter) - 298px) }
+}
+@media (max-width:1030px){
+  body.design-liquid #nowPlaying .lg-scene-tabs { width:clamp(328px,43vw,408px) }
+  body.design-liquid #nowPlaying .lg-scene-tabs>button .i {display:none}
+  body.design-liquid #nowPlaying .lg-top-actions {gap:5px}
+  body.design-liquid #nowPlaying .lg-top-actions :is(.lg-queue,#liquidSettings,.lg-fullscreen,#liquidSync) { width:39px; min-width:39px; height:39px; min-height:39px; padding:0 }
+  body.design-liquid #nowPlaying .lg-top-actions #liquidQueue b {display:none}
+  #nowPlaying #npOrigin { width:calc(27vw - 108px); left:calc(var(--scene-gutter) + 52px) }
+  #nowPlaying #npOrigin small { font-size:9px; letter-spacing:.06em }
+  #nowPlaying #npOrigin b { font-size:13px }
+}
+@media(max-width:900px){
+  body.design-liquid #nowPlaying .lg-scene-tabs {width:206px; grid-template-columns:repeat(4,1fr)}
+  body.design-liquid #nowPlaying .lg-scene-tabs>button .i { display:inline-flex }
+  body.design-liquid #nowPlaying .lg-scene-tabs>button>span:not(.i) {display:none}
+  #nowPlaying #npOrigin { width:calc(50vw - 198px) }
+}
+@media(max-width:620px){
+  #nowPlaying #npOrigin {display:none}
+  body.design-liquid #nowPlaying .lg-top-actions {gap:2px}
+  body.design-liquid #nowPlaying .lg-top-actions :is(.lg-queue,#liquidSettings,.lg-fullscreen,#liquidSync) { width:32px; min-width:32px }
+}
+@media(max-height:740px){
+  body.design-liquid #nowPlaying {--nd-floor:135px}
+  body.design-liquid #nowPlaying .lg-dock .lg-bar {gap:4px}
+  body.design-liquid #nowPlaying .lg-bar .lg-dock-row { padding-block:6px; min-height:0 }
+  body.design-liquid #nowPlaying #liquidToolsSlot .np-eq { padding:9px 15px 12px; bottom:calc(100% + 15px); max-height:calc(100vh - 128px); --eq-h:clamp(104px,22vh,150px) }
+  body.design-liquid #nowPlaying .np-eq .ne-row { min-height:30px; margin:0 0 4px }
+  body.design-liquid #nowPlaying .np-eq .ne-choice { height:33px }
+  body.design-liquid #nowPlaying .np-eq .ne-head { margin:0 }
+  body.design-liquid #nowPlaying.liquid-cinema .lg-cinema-lyrics { bottom:58px }
+  body.design-liquid #nowPlaying.liquid-cinema .lg-cinema-chip { bottom:124px; padding-bottom:0 }
+  body.design-liquid .ctx.np-track-menu .mi { padding:7px 10px; min-height:34px }
+}
+@media(max-height:540px){
+  body.design-liquid #nowPlaying {--nd-floor:113px;--nd-peak:25px}
+  body.design-liquid #nowPlaying.liquid-cinema .lg-cinema-chip { bottom:109px }
+  body.design-liquid #nowPlaying.liquid-cinema .lg-cinema-lyrics {bottom:54px}
+  body.design-liquid #nowPlaying.liquid-cinema #liquidClipLyric {font-size:20px}
+  body.design-liquid #nowPlaying.liquid-cinema .lg-cinema-lyrics small:not([hidden]) {font-size:14px;margin-top:3px}
+  body.design-liquid #nowPlaying #liquidToolsSlot .np-eq { --eq-h:102px; max-height:calc(100vh - 94px); bottom:calc(100% + 9px) }
+  body.design-liquid #nowPlaying #liquidToolsSlot .np-eq :is(.ne-presets,.ne-bands) {margin:4px 0}
+  body.design-liquid #nowPlaying #liquidToolsSlot .np-eq .ne-foot .chip {min-height:29px;padding-block:4px}
+  body.design-liquid .ctx.np-track-menu .mi {min-height:30px; padding:6px 10px; font-size:13px}
+  body.design-liquid .ctx.np-track-menu .mh {padding-block:3px}
+  body.design-liquid .ctx.np-track-menu .sep {margin-block:3px}
+}
+@media(max-width:900px){
+  body.design-liquid #nowPlaying.liquid-cinema .lg-bar .lg-context .chip { font-size:0; gap:0; min-width:40px; width:40px; padding:0; justify-content:center }
+  body.design-liquid #nowPlaying.liquid-cinema .lg-bar .np-vol .slider { width:52px; flex-basis:52px }
+}
+@media(max-width:760px) {
+  body.design-liquid #nowPlaying .lg-dock-row #liquidContextSlot { grid-area:1/1; justify-self:start }
+  body.design-liquid #nowPlaying .lg-dock-row #liquidTransportSlot { grid-area:1/2 }
+  body.design-liquid #nowPlaying .lg-dock-row #liquidToolsSlot { grid-area:1/3; justify-self:end }
+  body.design-liquid #nowPlaying .lg-bar .lg-dock-row {gap:4px;padding-inline:8px}
+  body.design-liquid #nowPlaying .lg-bar .lg-dock-row :is(.lg-context,.lg-transport,.lg-tools) {gap:2px}
+  body.design-liquid #nowPlaying .lg-bar .lg-dock-row :is(.lg-context,.lg-transport,.lg-tools) :is(.icon-btn,.chip):not(#npPlay):not(.np-eq *) {
+    width:36px; min-width:36px; height:36px; padding:0; justify-content:center; font-size:0; gap:0;
+  }
+  body.design-liquid #nowPlaying .lg-bar .lg-dock-row #npPlay { min-width:46px; width:46px; height:46px }
+  body.design-liquid #nowPlaying .lg-bar .lg-dock-row .np-vol { margin-left:2px; padding-left:3px }
+  body.design-liquid #nowPlaying .lg-bar .lg-dock-row .np-vol :is(.slider,.np-vol-val) { display:none }
+}
+@media(max-height:700px) {
+  body.design-liquid #nowPlaying.liquid-cinema .lg-clip-empty.show {top:calc(16vh + 32px); padding:10px 18px; min-height:60px}
+  body.design-liquid #nowPlaying.liquid-cinema .lg-clip-empty.show b {font-size:16px}
+  body.design-liquid #nowPlaying.liquid-cinema .lg-clip-empty.show small {margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  body.design-liquid #nowPlaying.liquid-cinema:has(.lg-clip-empty.show) .lg-cinema-lyrics {bottom:50px;max-height:11vh}
+}
+@media(max-height:475px) and (max-width:900px) {
+  body.design-liquid #nowPlaying .lg-lyrics-overview .lg-lyrics-cover {width:min(100%,17vh)}
+}
+@media (max-height:540px){
+  body.design-liquid #nowPlaying.liquid-cinema .lg-cinema-head { grid-template-columns:38px minmax(0,1fr); gap:8px }
+  body.design-liquid #nowPlaying.liquid-cinema .lg-cinema-head img { width:38px; height:38px }
+  body.design-liquid #nowPlaying:not(.liquid-cinema,.liquid-mode-visualizer,.np-solo) .lg-main {
+    --lg-cover:min(30vw,42vh); top:54px; bottom:104px;
+  }
+  body.design-liquid #nowPlaying:not(.liquid-cinema) .lg-track-sequence { margin-bottom:6px; gap:6px }
+  body.design-liquid #nowPlaying:not(.liquid-mode-visualizer) #liquidMetaSlot .np-title {font-size:clamp(24px,6.6vh,32px); -webkit-line-clamp:1}
+  body.design-liquid #nowPlaying #liquidMetaSlot .np-artist {margin-top:5px;font-size:16px}
+  body.design-liquid #nowPlaying .lg-lyric-hint {margin-top:11px;gap:3px;padding-block:2px}
+  body.design-liquid #nowPlaying .lg-track-browser {margin-top:9px}
+  body.design-liquid #nowPlaying .lg-track-card {padding-block:5px; min-height:0}
+  body.design-liquid #nowPlaying .lg-lyrics-cover {width:min(100%,22vh);margin-bottom:5px}
+  body.design-liquid #nowPlaying .lg-lyrics-overview>:is(h2,p) {flex:none;margin:1px 0}
+  body.design-liquid #nowPlaying .lg-lyrics-overview>h2 {font-size:16px}
+  body.design-liquid #nowPlaying .lg-lyrics-overview>p {font-size:13px}
+  body.design-liquid #nowPlaying .lg-lyrics-overview>div:last-child {margin-top:7px;gap:4px}
+  body.design-liquid #nowPlaying .lg-lyrics-overview button {min-height:30px;font-size:12px}
+  body.design-liquid #nowPlaying #liquidLyricsView {bottom:112px}
+  body.design-liquid #nowPlaying #liquidToolsSlot .np-eq {max-height:calc(100vh - 106px)}
+}
+body.design-liquid #nowPlaying.np-quiet *,body.design-liquid #nowPlaying.np-quiet *::before,body.design-liquid #nowPlaying.np-quiet *::after,
+body.design-liquid:is(.reduce-motion,.perf-eco) #nowPlaying :is(.ne-bands,.ne-presets,.nd-sheet,.lg-cover-lens) { animation:none!important; transition:none!important; scroll-behavior:auto!important }
+@media(prefers-reduced-motion:reduce){
+  body.design-liquid #nowPlaying :is(.ne-bands,.ne-presets,.nd-sheet,.lg-cover-lens) { animation:none!important; transition:none!important }
+}
+
+/* Источники клипа в узкой панели настроек плеера */
+.vz-media.clip-box .nova-local-video {
+  width:100%; height:100%; inset:0; transform:none; object-fit:contain; background:#070810;
+}
+.vz-controls .vz-clip-btns { display:flex; flex-wrap:wrap; align-items:center; gap:6px }
+.vz-controls .vz-clip-btns .btn.small { flex:auto; justify-content:center; min-width:0; padding:0 9px }
+.vz-local-hint,.vz-versions>small { display:block; margin:8px 0; font-size:11px; line-height:1.45; color:var(--text-2) }
+.vz-versions { margin-top:10px; border-radius:14px; background:rgba(160,174,255,.085); padding:0 11px }
+.vz-versions summary { display:flex; gap:8px; align-items:center; cursor:pointer; min-height:38px; color:var(--text); font-weight:650 }
+.vz-versions summary span { flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.vz-versions .i { width:16px; height:16px; flex:none }
+.vz-versions summary>.i:last-child { transition:transform .2s var(--ease) }
+.vz-versions[open] { padding-bottom:6px }
+.vz-versions[open] summary>.i:last-child { transform:rotate(90deg) }
+.vz-choices { display:grid; gap:4px; margin:6px 0; max-height:216px; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin }
+.vz-choices button { width:100%; min-width:0; border:1px solid transparent; border-radius:10px; display:flex; gap:6px; align-items:center; padding:8px; text-align:left; background:rgba(255,255,255,.035); color:var(--text); cursor:pointer }
+.vz-choices button span { flex:1; min-width:0 }
+.vz-choices button b,.vz-choices button small { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:12px }
+.vz-choices button small { font-size:11px; margin-top:3px; color:var(--text-2) }
+.vz-choices button:hover,.vz-choices button:focus-visible { background:rgba(151,159,244,.18) }
+.vz-choices button[aria-pressed=true] { border-color:rgba(171,198,255,.42); color:var(--accent) }
+.vz-cuts { display:flex; flex-wrap:wrap; gap:5px; padding-top:6px }
+.vz-cuts span { padding:4px 7px; border-radius:8px; color:var(--text); font-size:11px; background:rgba(144,154,255,.13); font-variant-numeric:tabular-nums }
+.nova-yt-viewer { background:#101321; color:#fff; border:1px solid #ffffff24; border-radius:20px; padding:12px; width:min(90vw,125vh,1080px); margin:auto }
+.nova-yt-viewer::backdrop { background:#070913dc }
+.nova-yt-viewer header { display:flex; align-items:center; gap:16px; margin:0 0 10px 8px }
+.nova-yt-viewer header b { flex:1; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.nova-yt-viewer iframe { display:block; width:100%; aspect-ratio:16/9; border:none }
+
+body.design-liquid #nowPlaying.np-tint #liquidLyricsView { --np-highlight:var(--np-lyric) }
+body.design-liquid #nowPlaying.np-tint #liquidLyricsView #npLyrics .ln.cur { color:var(--np-lyric) }
+body.design-liquid #nowPlaying.np-tint #liquidLyricsView #npLyrics .ln.cur small { color:color-mix(in srgb,var(--np-lyric),white 50%) }
+body.design-liquid #nowPlaying.np-tint #liquidLyricsView #npLyrics .ln:not(.cur) { color:color-mix(in srgb,var(--np-lyric) 30%,#b4b7c4) }
+#npOptions .nd-sizes.nd-timeline { grid-template-columns:1fr 1fr }
+#npOptions .nd-timeline button { display:flex; align-items:center; justify-content:center; gap:7px; min-height:36px }
+#npOptions .nd-timeline :is(.i,i) { width:20px; height:18px }
+#npOptions .nd-timeline button i { height:3px; border-radius:3px; background:currentColor }
+body.design-liquid #nowPlaying #npSeek:not(.np-wave) :is(.fill,.buf),
+body.design-liquid #nowPlaying #npSeek:not(.np-wave)::before { mask:none; border-radius:8px; height:5px }
+body.design-liquid #nowPlaying #npSeek:not(.np-wave) .fill::after { display:none }
+body.design-liquid #nowPlaying #npSeek:not(.np-wave) .thumb { width:12px; height:12px; border-radius:50% }
+body.design-liquid #nowPlaying { background-color:#0a0f1a }
+#plCover { object-fit:cover }
+body.design-liquid:not(.reduce-motion,.win-hidden,.np-open,.recap-film-open) .pl-cover #plEq i { animation:eq var(--eq-cycle,.82s) ease-in-out var(--eq-offset,0s) infinite }
+body.design-liquid .pl-cover #plEq i:nth-child(2) { --eq-cycle:.63s; --eq-offset:-.21s }
+body.design-liquid .pl-cover #plEq i:nth-child(3) { --eq-cycle:.97s; --eq-offset:-.61s }
+/* Оставляем статичный знак воспроизведения и на нижней панели. */
+body.design-liquid[data-route=visualizer] #app:has(#vizStage .vz-canvas[data-viz-style="off"]) #player #plEq i { animation:none }
+@media(prefers-reduced-motion: reduce) { body.design-liquid .pl-cover #plEq i { animation:none!important } }
+
+#npOptions .nd-wave-status {font:12px/1.35 var(--font);color:#bfccdf;margin:0 0 8px}
+#npOptions .nd-wave-status[hidden] {display:none}

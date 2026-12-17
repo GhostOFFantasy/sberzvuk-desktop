@@ -1,0 +1,1532 @@
+/* Zvuk Nova · Liquid Glass — дизайн-система по Apple HIG (macOS 27 Golden Gate).
+   Два слоя. Контент — обычная поверхность, БЕЗ стекла: карточки, герои, списки, настройки.
+   Хром — Liquid Glass, плавает над контентом: сайдбар от края до края, единообразный тулбар,
+   капсула «сейчас играет», боковая панель, всплывающие поверхности.
+   Стекло regular: размывает и выравнивает яркость ради читаемости (в нём много текста).
+   Все правила под body.design-liquid; Орбитальная тема не затрагивается. */
+
+:root {
+  --lg-clarity: .5;
+  --lg-fill-a: .62;
+  --lg-fill-strong-a: .78;
+}
+
+body.design-liquid {
+  /* Поверхности контента */
+  --surface: #0b0d12;
+  --surface-1: #15181f;
+  --surface-2: #1c2029;
+  --line: rgba(255,255,255,.08);
+  --line-strong: rgba(255,255,255,.16);
+  /* Текст */
+  --lg-text: #f5f7fa;
+  --lg-text-2: rgba(235,240,248,.72);
+  --lg-text-3: rgba(235,240,248,.48);
+  /* Стекло хрома */
+  --lg-tint: 18, 22, 32;
+  --lg-fill: rgba(var(--lg-tint), var(--lg-fill-a));
+  --lg-fill-strong: rgba(var(--lg-tint), var(--lg-fill-strong-a));
+  --lg-sheen: linear-gradient(180deg, rgba(255,255,255,.12), rgba(255,255,255,.03) 62%, transparent);
+  --lg-glass: var(--lg-sheen), var(--lg-fill);
+  --lg-glass-strong: var(--lg-sheen), var(--lg-fill-strong);
+  --lg-edge: rgba(255,255,255,.14);
+  --lg-rim: 0 0 0 1px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.2);
+  --lg-lift: 0 16px 40px rgba(0,0,0,.36);
+  --lg-shadow: var(--lg-rim), var(--lg-lift);
+  --lg-bf: blur(var(--lg-blur-user, 22px)) saturate(1.5) brightness(1.08);
+  --lg-bf-strong: blur(calc(var(--lg-blur-user, 22px) + 10px)) saturate(1.6) brightness(1.06);
+  /* Элементы контента */
+  --lg-card: var(--surface-1);
+  --lg-card-edge: var(--line);
+  --lg-hover: var(--surface-2);
+  /* Радиусы и типографика */
+  --lg-r-win: 28px;
+  --lg-r-panel: 28px;
+  --lg-r-card: 14px;
+  --lg-r-item: 10px;
+  --lg-r-cover: 10px;
+  --lg-h1: 34px;
+  --lg-h2: 20px;
+  --lg-h3: 16px;
+  /* Алиасы старой темы */
+  --text: var(--lg-text);
+  --text-2: var(--lg-text-2);
+  --text-3: var(--lg-text-3);
+  --stroke: var(--line);
+  --stroke-2: var(--line-strong);
+  --glass: var(--surface-1);
+  --glass-2: var(--surface-2);
+  --glass-3: rgba(255,255,255,.16);
+  --shadow: var(--lg-lift);
+  color: var(--lg-text);
+  background: var(--surface);
+}
+
+/* Окно: ровная поверхность, без обоев. Стекло преломляет сам контент, который уезжает под хром. */
+body.design-liquid #bg { background: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 60%), var(--surface); }
+body.design-liquid #bg :is(.bg-art, .bg-dim, .bg-vignette, .bg-grain), body.design-liquid .blob { display: none; }
+body.design-liquid .glass::before, body.design-liquid .glass::after { display: none; }
+
+/* ---------------------------------------------------------------- Раскладка окна */
+body.design-liquid #app {
+  grid-template-columns: var(--sb-full) minmax(0, 1fr) auto;
+  grid-template-rows: 52px minmax(0, 1fr);
+  gap: 0;
+  padding: 0;
+}
+body.design-liquid.compact-sidebar #app, body.design-liquid.sb-hold #app { grid-template-columns: var(--sb-compact) minmax(0, 1fr) auto; }
+
+/* Контент насквозь: он уезжает под сайдбар и тулбар, поэтому стекло преломляет именно его. */
+body.design-liquid .main {
+  position: relative;
+  z-index: 0;
+  grid-row: 1 / -1;
+  grid-column: 1 / -1;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+body.design-liquid .view:not(.full) { padding: 76px 40px 136px calc(var(--sb-full) + 40px); }
+body.design-liquid.compact-sidebar .view:not(.full), body.design-liquid.sb-hold .view:not(.full) { padding-left: calc(var(--sb-compact) + 40px); }
+body.design-liquid .view.full { padding: 72px 24px 136px calc(var(--sb-full) + 24px); }
+body.design-liquid .view.pulse-view { padding: 76px 24px 136px calc(var(--sb-full) + 24px) !important; }
+body.design-liquid.compact-sidebar .view.pulse-view, body.design-liquid.sb-hold .view.pulse-view { padding-left: calc(var(--sb-compact) + 24px) !important; }
+body.design-liquid.compact-sidebar .view.full, body.design-liquid.sb-hold .view.full { padding-left: calc(var(--sb-compact) + 24px); }
+body.design-liquid.wave-focus .view, body.design-liquid.wave-focus .view.full { padding: 0; }
+body.design-liquid #app.panel-open .view:not(.full) { padding-right: 404px; }
+body.design-liquid #app.panel-open .view.pulse-view { padding-right: 404px !important; }
+
+/* ---------------------------------------------------------------- Стекло хрома */
+body.design-liquid :is(.titlebar, .sidebar, .player, .side-panel) {
+  border: 1px solid var(--lg-edge);
+  background: var(--lg-glass);
+  box-shadow: var(--lg-shadow);
+  -webkit-backdrop-filter: var(--lg-bf);
+  backdrop-filter: var(--lg-bf);
+}
+
+/* Тулбар: единообразная полоса во всю ширину контента, без скруглений. */
+body.design-liquid .titlebar {
+  position: relative;
+  z-index: 7;
+  grid-column: 2 / -1;
+  grid-row: 1;
+  gap: 12px;
+  height: 52px;
+  margin: 0;
+  padding: 0 16px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: none;
+}
+body.design-liquid .win-ctrls { top: 0; right: 0; height: 52px; }
+body.design-liquid .win-ctrls button { color: var(--lg-text-2); }
+body.design-liquid .win-ctrls button:hover { background: var(--surface-2); color: var(--lg-text); }
+body.design-liquid .win-ctrls .wc-close:hover { background: #c42b1c; color: #fff; }
+body.design-liquid .tb-right { margin-right: 146px; }
+body.design-liquid .brand { width: auto; gap: 10px; padding-left: 2px; }
+body.design-liquid .brand-logo { width: 30px; height: 30px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+body.design-liquid .brand-word { color: var(--lg-text); }
+body.design-liquid .brand-word strong { color: var(--lg-text-3); font-weight: 500; }
+body.design-liquid .tb-nav { gap: 2px; }
+body.design-liquid .tb-nav .icon-btn { width: 32px; height: 32px; }
+body.design-liquid :is(.tb-nav .icon-btn, .recap-launch, .telegram-launch) { border: 0; background: transparent; box-shadow: none; color: var(--lg-text-2); }
+body.design-liquid :is(.tb-nav .icon-btn, .recap-launch, .telegram-launch):hover { color: var(--lg-text); background: var(--surface-2); }
+body.design-liquid .search-pill { height: 34px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-1); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* Поле и подсказки непрозрачны: вложенный blur при наборе заставлял перерисовывать весь тулбар. */
+body.design-liquid.search-focused :is(.titlebar, .profile-chip, .suggest) {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+body.design-liquid .search-pill:focus-within { border-color: color-mix(in srgb, var(--accent) 60%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+body.design-liquid .search-pill input { color: var(--lg-text); }
+body.design-liquid .search-pill kbd { border: 0; border-radius: 6px; background: var(--surface-2); color: var(--lg-text-3); }
+body.design-liquid .recent-query { border: 1px solid var(--line); background: var(--surface-1); color: var(--lg-text-2); }
+body.design-liquid .recent-query:hover { background: var(--surface-2); }
+body.design-liquid .profile-chip { height: 34px; border: 1px solid var(--line); border-radius: 999px; background: transparent; box-shadow: none; color: var(--lg-text-2); }
+body.design-liquid .profile-chip:hover { color: var(--lg-text); background: var(--surface-2); }
+body.design-liquid .profile-copy small { color: var(--lg-text-3); }
+
+/* Сайдбар: от края до края, во всю высоту окна. */
+/* Сайдбар — самая большая стеклянная площадь, а под ним ничего не проезжает:
+   стекло здесь стоило половины кадров. Панель плотная, стекло остаётся там, где под ним есть контент. */
+body.design-liquid .sidebar {
+  position: relative;
+  z-index: 6;
+  grid-row: 1 / -1;
+  grid-column: 1;
+  margin: 0;
+  padding: 16px 12px 12px;
+  border: 0;
+  border-right: 1px solid var(--line);
+  border-radius: 0;
+  background: #0d1016;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+body.design-liquid.compact-sidebar .sidebar, body.design-liquid.sb-hold .sidebar { padding-left: 8px; padding-right: 8px; }
+/* Полоса прокрутки забирает 10 px справа: контейнер заходит в отступ панели,
+   а место под полосу зарезервировано всегда, чтобы содержимое заканчивалось
+   на том же расстоянии от края, что и слева, независимо от длины списка. */
+body.design-liquid #sidebarScroll { overflow-x: hidden; scrollbar-gutter: stable; margin-right: -10px; }
+/* В компактной панели отступ 8 px: дальше заходить нельзя, иначе полоса вылезет за край. */
+body.design-liquid.compact-sidebar #sidebarScroll, body.design-liquid.sb-hold #sidebarScroll { margin-right: -8px; }
+body.design-liquid .side-caption, body.design-liquid .nav-section, body.design-liquid .home-heading-note { color: var(--lg-text-3); }
+/* «Мой поток» в боковой панели: акцентная вкладка с живой надписью. */
+/* Вкладка тянется на всю ширину содержимого: справа остаётся столько же, сколько слева. */
+body.design-liquid .nav-flow {
+  width: 100%; height: 54px; border-radius: 16px; color: #fff;
+  justify-content: center;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 46%, transparent), color-mix(in srgb, var(--accent-2) 28%, transparent));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 10px 24px rgba(0, 0, 0, 0.25);
+}
+/* Коробка иконки равна самой иконке: иначе содержимое визуально уезжает влево. */
+body.design-liquid .nav-flow .i { width: 18px; height: 18px; flex: 0 0 18px; justify-content: center; }
+body.design-liquid .nav-flow .lbl {
+  background: linear-gradient(90deg, #fff 0%, color-mix(in srgb, var(--accent) 55%, #fff) 50%, #fff 100%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text; background-clip: text;
+  color: transparent;
+  animation: lgFlowShine 3.6s linear infinite;
+}
+@keyframes lgFlowShine { from { background-position: 220% 0; } to { background-position: 0 0; } }
+body.reduce-motion .nav-flow .lbl, body.design-liquid.reduce-motion .nav-flow .lbl { animation: none; }
+body.design-liquid .nav-item {
+  min-height: 38px;
+  border-radius: var(--lg-r-item);
+  color: var(--lg-text-2);
+  transition: color .18s ease, background .2s ease;
+}
+body.design-liquid .nav-item .i { color: var(--ic, var(--lg-text-3)); }
+body.design-liquid .nav-item .i.heart-grad { color: var(--ic, var(--accent-2)); }
+body.design-liquid .nav-item[data-view="home"] { --ic: #6fd3ff; }
+body.design-liquid .nav-item[data-view="wave"] { --ic: #b9a5ff; }
+body.design-liquid .nav-item[data-view="popular"] { --ic: #ff9d6b; }
+body.design-liquid .nav-item[data-view="search"] { --ic: #7fb4ff; }
+body.design-liquid .nav-item[data-view="visualizer"] { --ic: #c79bff; }
+body.design-liquid .nav-item[data-view="equalizer"] { --ic: #6fe0b0; }
+body.design-liquid .nav-item[data-view="pulse"] { --ic: #ff8fb8; }
+body.design-liquid .nav-item[data-view="liked"] { --ic: #ff7b9c; }
+body.design-liquid .nav-item[data-view="albums"] { --ic: #ffd27a; }
+body.design-liquid .nav-item[data-view="artists"] { --ic: #8fe3d6; }
+body.design-liquid .nav-item[data-view="playlists"] { --ic: #9fb6ff; }
+body.design-liquid .nav-item[data-view="history"] { --ic: #c2c8d6; }
+body.design-liquid .nav-item[data-view="settings"] { --ic: #c2c8d6; }
+body.design-liquid .nav-item:hover { color: var(--lg-text); background: var(--surface-2); }
+body.design-liquid .nav-item.active { color: var(--lg-text); background: var(--surface-2); box-shadow: none; }
+body.design-liquid .sidebar-scroll > .nav-indicator { display: none; }
+body.design-liquid .sp-item { border-radius: var(--lg-r-item); color: var(--lg-text-2); }
+body.design-liquid .sp-item:hover, body.design-liquid .sp-item.active { color: var(--lg-text); background: var(--surface-2); box-shadow: none; }
+body.design-liquid .sb-toggle { border-radius: var(--lg-r-item); color: var(--lg-text-3); }
+body.design-liquid .sb-toggle:hover { color: var(--lg-text); background: var(--surface-2); }
+
+/* Капсула «сейчас играет»: по центру внизу, транспорт слева, обложка с названием, полоса времени, инструменты. */
+body.design-liquid .player {
+  position: fixed;
+  left: calc(var(--sb-full) + (100vw - var(--sb-full)) / 2);
+  bottom: 16px;
+  z-index: 9;
+  transform: translateX(-50%);
+  width: min(1060px, calc(100vw - var(--sb-full) - 56px));
+  height: 76px;
+  padding: 0 18px 0 14px;
+  display: grid;
+  grid-template-columns: auto auto minmax(140px, 1fr) auto;
+  grid-template-areas: "controls meta seek tools";
+  align-items: center;
+  gap: 18px;
+  border-radius: 38px;
+  background: var(--lg-glass-strong);
+  -webkit-backdrop-filter: var(--lg-bf-strong);
+  backdrop-filter: var(--lg-bf-strong);
+}
+body.design-liquid.compact-sidebar .player, body.design-liquid.sb-hold .player { left: calc(var(--sb-compact) + (100vw - var(--sb-compact)) / 2); width: min(1060px, calc(100vw - var(--sb-compact) - 56px)); }
+body.design-liquid .pl-center { display: contents; }
+body.design-liquid .pl-controls { grid-area: controls; gap: 2px; }
+body.design-liquid .pl-left { grid-area: meta; gap: 12px; min-width: 0; }
+body.design-liquid .pl-seek { grid-area: seek; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; width: auto; max-width: none; }
+/* Группа инструментов не сжимается ниже своего содержимого: иначе на узком окне FLAC
+   вылезал влево, на таймер и разграничительную полоску. */
+body.design-liquid .pl-right { grid-area: tools; gap: 2px; min-width: max-content; }
+body.design-liquid .pl-cover { width: 48px; height: 48px; border-radius: 10px; box-shadow: 0 6px 16px rgba(0,0,0,.3); }
+body.design-liquid .pl-meta { flex: 0 1 auto; min-width: 0; }
+body.design-liquid .pl-title { color: var(--lg-text); font-size: 13.5px; font-weight: 600; }
+body.design-liquid .pl-artist { color: var(--lg-text-3); font-size: 12px; }
+body.design-liquid .pl-left .like-btn, body.design-liquid .pl-right :is(.icon-btn, .q-badge) { color: var(--lg-text-2); }
+body.design-liquid .q-badge { border: 0; border-radius: 6px; background: var(--surface-2); }
+body.design-liquid .pl-controls .icon-btn { width: 36px; height: 36px; }
+body.design-liquid .pl-controls .icon-btn.big { width: 40px; height: 40px; }
+body.design-liquid #plPlay { width: 48px; height: 48px; }
+body.design-liquid .pl-right .slider.vol { flex: 0 0 84px; }
+body.design-liquid .pl-seek .time { width: auto; font-size: 11px; color: var(--lg-text-3); font-variant-numeric: tabular-nums; }
+body.design-liquid .pl-seek .slider { height: 20px; --seek-h: 6px; }
+body.design-liquid .pl-seek .slider .thumb { width: 14px; height: 14px; margin-left: -7px; background: #fff; transform: scale(1); }
+body.design-liquid .player > .mini-viz { display: none; }
+
+/* Боковая панель: стекло над контентом. */
+body.design-liquid .side-panel { position: relative; z-index: 8; grid-row: 2; grid-column: 3; margin: 0 16px 16px 0; border-radius: 28px; background: var(--lg-glass-strong); -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+body.design-liquid .side-panel:not(.open) { border-width: 0; box-shadow: none; overflow: hidden; }
+body.design-liquid .sp-tabs { border-bottom-color: var(--line); }
+body.design-liquid .sp-head { color: var(--lg-text-3); }
+body.design-liquid .lyrics .ln { border-radius: 12px; color: var(--lg-text-3); }
+body.design-liquid .lyrics .ln.cur { color: var(--lg-text); background: var(--surface-2); box-shadow: none; }
+
+/* ---------------------------------------------------------------- Типографика и контент */
+body.design-liquid :is(.greet, .page-title, .hero h1, .top-info h1, .wv-title, .recap-hero h1) { color: var(--lg-text); font-family: var(--font-display); letter-spacing: -.02em; }
+body.design-liquid :is(.greet, .page-title) { font-size: var(--lg-h1); line-height: 1.1; font-weight: 700; }
+body.design-liquid :is(.hero h1, .top-info h1) { font-size: 40px; line-height: 1.08; font-weight: 700; }
+body.design-liquid .section-head h2 { color: var(--lg-text); font-size: var(--lg-h2); font-weight: 650; letter-spacing: -.01em; }
+body.design-liquid :is(.page-kicker, .home-wave-kicker, .wv-section-kicker, .set-title, .recap-section-head span) { color: var(--lg-text-3); letter-spacing: .1em; text-transform: uppercase; font-size: 11px; }
+body.design-liquid .section { color: var(--lg-text-2); }
+body.design-liquid .section-head .more { color: var(--lg-text-3); border-radius: 999px; }
+body.design-liquid .section-head .more:hover { color: var(--lg-text); background: var(--surface-2); }
+body.design-liquid .view.enter { animation: lgViewIn .22s cubic-bezier(.22,1,.36,1); }
+/* Во время перехода по страницам — тот же ход, но без прозрачности: длительность везде одна. */
+body.design-liquid.ui-nav-transition .view.enter { animation: lgSafeViewIn .3s cubic-bezier(.22,1,.36,1); }
+/* Вход плеера в «Жидком стекле» — без сдвига вниз: пульт стоит в 22px от низа окна, и сдвиг на 30px
+   на миг выводил его за край на 1920×1080. Масштаб и растворение остаются. */
+body.design-liquid .np { animation: lgNpIn 0.3s var(--ease); }
+@keyframes lgNpIn { from { opacity: 0; transform: scale(0.985); } to { opacity: 1; transform: none; } }
+body.design-liquid .np.closing { animation: lgNpOut 0.18s var(--ease) forwards; }
+@keyframes lgNpOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(0.985); } }
+
+/* .enter остаётся до ухода со страницы. Не отключаем у его потомков
+   переходы переключателей, индикаторов, наведения и фокуса. */
+body.design-liquid.perf-eco .view.enter { animation: none; }
+/* Внешняя анимация не сдвигает границу прокрутки. Движением управляют элементы страницы. */
+@keyframes lgViewIn { from { opacity: .25; } to { opacity: 1; } }
+
+/* ---------------------------------------------------------------- Кнопки и элементы управления */
+body.design-liquid :is(.btn, .chip, .opt-pill, .mood, .design-tile, .seek-tile, .grad-tile, .yt-guide-step, .hq-preset, .accent-preset) {
+  border: 1px solid var(--line);
+  background: var(--surface-1);
+  box-shadow: none;
+  color: var(--lg-text-2);
+  transition: transform .2s cubic-bezier(.22,1,.36,1), color .18s ease, background .2s ease, border-color .2s ease;
+}
+body.design-liquid :is(.btn, .chip, .opt-pill, .accent-preset) { border-radius: 999px; }
+body.design-liquid .icon-btn { border-radius: 50%; color: var(--lg-text-2); transition: transform .2s cubic-bezier(.22,1,.36,1), color .18s ease, background .2s ease; }
+body.design-liquid :is(.btn, .chip, .opt-pill, .icon-btn, .mood):hover { color: var(--lg-text); background: var(--surface-2); border-color: var(--line-strong); }
+body.design-liquid :is(.btn, .chip, .opt-pill, .icon-btn, .mood):active { transform: scale(.94); }
+body.design-liquid :is(.btn, .chip, .opt-pill).on { color: var(--lg-text); border-color: var(--line-strong); background: var(--surface-2); box-shadow: none; }
+body.design-liquid .btn.primary { color: #0b0d12; background: var(--accent); border-color: transparent; box-shadow: none; }
+body.design-liquid .btn.primary:hover { background: color-mix(in srgb, var(--accent) 86%, #fff); }
+body.design-liquid :is(.btn, .icon-btn, .chip, .opt-pill):focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 75%, #fff); outline-offset: 3px; }
+body.design-liquid .play-orb, body.design-liquid #plPlay { border-radius: 50%; color: #0b0d12; background: #f5f7fa; box-shadow: 0 6px 18px rgba(0,0,0,.3); }
+body.design-liquid .play-orb.accent { color: #0b0d12; background: var(--accent); }
+body.design-liquid .play-orb:hover, body.design-liquid #plPlay:hover { transform: scale(1.06); }
+body.design-liquid .play-orb:active, body.design-liquid #plPlay:active { transform: scale(.93); }
+body.design-liquid .input { border: 1px solid var(--line); border-radius: 10px; color: var(--lg-text); background: var(--surface-1); box-shadow: none; }
+body.design-liquid .input:focus { border-color: color-mix(in srgb, var(--accent) 60%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent); }
+body.design-liquid .seg { border: 1px solid var(--line); border-radius: 999px; background: var(--surface-1); }
+body.design-liquid .seg button { border-radius: 999px; color: var(--lg-text-3); }
+body.design-liquid .seg button.on { color: var(--lg-text); background: var(--surface-2); box-shadow: none; }
+body.design-liquid .switch { border: 1px solid var(--line); background: var(--surface-2); }
+body.design-liquid .switch::before { background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+body.design-liquid .switch.on { background: var(--accent); }
+body.design-liquid :is(.slider::before, .slider .buf) { background: rgba(255,255,255,.16); }
+body.design-liquid .slider .fill { background: var(--accent); box-shadow: none; }
+body.design-liquid .slider .thumb { background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+
+/* ---------------------------------------------------------------- Карточки, обложки и списки: без стекла */
+body.design-liquid .card { padding: 0; border: 0; border-radius: var(--lg-r-card); background: transparent; box-shadow: none; color: var(--lg-text-2); transition: transform .25s cubic-bezier(.22,1,.36,1); }
+/* Общий .glass.panel имеет более высокую специфичность и возвращал внешнюю
+   тень даже после отключения выше. Оставляем обе светлые внутренние кромки,
+   но не растризуем размытый ореол вокруг поверхности на всё окно и сайдбара. */
+body.design-liquid :is(.main.glass.panel, .sidebar.glass.panel) {
+  box-shadow: inset 0 1px 0 rgba(241,249,255,.18), inset 0 0 0 1px rgba(190,222,255,.075);
+}
+
+body.design-liquid .card .cover { border: 0; border-radius: var(--lg-r-cover); box-shadow: 0 8px 20px rgba(0,0,0,.28); }
+body.design-liquid .card:hover { background: transparent; box-shadow: none; transform: translateY(-3px); }
+body.design-liquid .card:hover .cover img { transform: scale(1.03); }
+body.design-liquid .card .ct { color: var(--lg-text); font-size: 14px; font-weight: 600; }
+body.design-liquid .card .cs { color: var(--lg-text-3); font-size: 12.5px; }
+body.design-liquid .shelf { margin: 0 0 -12px; padding: 5px 0 18px; }
+body.design-liquid .tr { min-height: 56px; border: 0; border-radius: var(--lg-r-item); background: transparent; box-shadow: none; color: var(--lg-text-2); transition: background .18s ease; }
+body.design-liquid .tr:hover { background: var(--surface-2); }
+body.design-liquid .tr:active { transform: none; }
+body.design-liquid .tr.playing { color: var(--lg-text); background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: none; }
+body.design-liquid .tr.playing .tn { color: var(--lg-text); }
+body.design-liquid :is(.tr .du, .tr .pa, .tr .al, .tracks-head) { color: var(--lg-text-3); }
+body.design-liquid .qi { border-radius: var(--lg-r-item); }
+body.design-liquid .qi:hover { background: var(--surface-2); }
+body.design-liquid .qi.cur { background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: none; }
+
+/* ---------------------------------------------------------------- Герои и крупные сцены: обычная поверхность */
+body.design-liquid :is(.hero, .top-hero, .wave-hero, .wv-hero, .recap-hero, .liked-hero) {
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: var(--lg-r-panel);
+  background: var(--surface-1);
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+body.design-liquid .hero::after { content: none; }
+/* Фоновые подложки героев лежат поверх скруглённой панели и без радиуса рисовали острые углы. */
+body.design-liquid :is(.hero, .top-hero, .liked-hero, .wave-hero, .wv-hero, .recap-hero)::before,
+body.design-liquid :is(.hero, .top-hero, .liked-hero, .wave-hero, .wv-hero, .recap-hero)::after { border-radius: inherit; }
+body.design-liquid .view :is(.hero, .liked-hero, .top-info) { margin-inline: 0; margin-top: 0; }
+/* Кегль заголовка героя — от ширины героя: с открытой очередью он уменьшается и держит две строки. */
+body.design-liquid .home-wave { container-type: inline-size; }
+body.design-liquid .home-wave .wave-text h2 { font-size: clamp(30px, 5.4cqw, 62px); text-wrap: balance; }
+body.design-liquid .lg-liked-hero { background: radial-gradient(60% 130% at 8% 50%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%), var(--surface-1); }
+/* Карточка потока лежит на поверхности героя, а не отдельной панелью в панели. */
+body.design-liquid .home-wave .home-orbit-stage.lg-flow-player { border: 0; border-radius: 20px; background: transparent; box-shadow: none; }
+body.design-liquid .lg-flow-canvas { border-radius: 14px; }
+body.design-liquid :is(.home-wave-play, .wv-portal .wv-play) { border-radius: 50%; color: #0b0d12; background: #f5f7fa; box-shadow: 0 10px 26px rgba(0,0,0,.3); }
+body.design-liquid .lg-flow-copy > b, body.design-liquid .wv-title { color: var(--lg-text); }
+body.design-liquid :is(.lg-flow-copy > span, .wv-sub, .wv-portal-sub) { color: var(--lg-text-3); }
+body.design-liquid .wv-portal, body.design-liquid .wv-now, body.design-liquid .wv-console { border: 1px solid var(--line); background: var(--surface-1); box-shadow: none; }
+body.design-liquid .wv-portal { border-radius: 20px; }
+body.design-liquid .wv-now { border-radius: 16px; }
+body.design-liquid .wv-console { border-radius: 20px; }
+body.design-liquid :is(.wv-console-head h2, .wv-tune-block h3, .wv-genre-head h3) { color: var(--lg-text); }
+body.design-liquid :is(.wv-console-head p, .wv-tune-block p) { color: var(--lg-text-3); }
+body.design-liquid:not(.wave-focus) .wv-hero:not(:fullscreen) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
+body.design-liquid:not(.wave-focus) .wv-hero:not(:fullscreen) .wv-title { font-size: clamp(40px, 4.4vw, 68px); }
+body.design-liquid .mood { border-radius: 16px; }
+body.design-liquid .mood.on { border-color: var(--line-strong); background: var(--surface-2); }
+body.design-liquid .wv-now img { border-radius: 12px; }
+body.design-liquid :is(.wv-focus-btn, .wv-scene-btn) { border: 1px solid var(--line); border-radius: 999px; background: var(--surface-1); box-shadow: none; color: var(--lg-text-2); }
+body.design-liquid :is(.wv-focus-btn, .wv-scene-btn):hover { color: var(--lg-text); background: var(--surface-2); }
+
+/* ---------------------------------------------------------------- Настройки, цвет и YouTube */
+body.design-liquid :is(.set-card, .yt-guide-step, .hq-model, .hq-preset, .vz-youtube-empty, .eq-enhancers) { border: 1px solid var(--line); background: var(--surface-1); box-shadow: none; }
+body.design-liquid .eq-enhancers { padding: 20px 22px; border-radius: var(--lg-r-card); }
+body.design-liquid .eq-enhancer-copy b { color: var(--lg-text); }
+body.design-liquid .eq-enhancer-copy small { color: var(--lg-text-3); }
+body.design-liquid .eq-enhancer-value { color: var(--lg-text-2); }
+body.design-liquid .set-card { border-radius: var(--lg-r-card); }
+body.design-liquid .set-card .row + .row { border-color: var(--line); }
+body.design-liquid :is(.set-card .row .lbl .s, .set-card .muted) { color: var(--lg-text-3); }
+body.design-liquid .design-tiles { gap: 12px; width: 100%; }
+body.design-liquid .design-tile { border-radius: var(--lg-r-card); }
+body.design-liquid .design-tile.on { border-color: var(--line-strong); background: var(--surface-2); box-shadow: none; }
+body.design-liquid .design-tile > b { color: var(--lg-text); }
+body.design-liquid .design-tile > span { color: var(--lg-text-3); }
+body.design-liquid .accent-preset-dot { box-shadow: inset 0 1px 2px rgba(255,255,255,.4), 0 2px 6px rgba(0,0,0,.2); }
+/* Первичная отрисовка конического градиента задерживала прокрутку в WebView2. */
+body.design-liquid .accent-custom .color-input {
+  background: linear-gradient(120deg, #ff4d4d, #ffd84d, #5dff6b, #4dfff6, #4d6bff, #e14dff);
+}
+body.design-liquid .accent-preset.on { border-color: var(--line-strong); background: var(--surface-2); }
+body.design-liquid :is(.yt-connection-title h3, .yt-step-copy b) { color: var(--lg-text); }
+body.design-liquid :is(.yt-service-icon, .yt-step-num, .vz-youtube-empty-icon) { border-radius: 12px; }
+body.design-liquid .yt-guide-step { border-radius: 16px; }
+body.design-liquid .yt-state-badge { border: 1px solid var(--line); border-radius: 999px; }
+body.design-liquid .vz-youtube-empty { border-radius: 18px; }
+
+/* ---------------------------------------------------------------- Эквалайзер */
+body.design-liquid .eq-panel { border: 1px solid var(--line); border-radius: 20px; background: var(--surface-1); box-shadow: none; }
+body.design-liquid .eq-bands .vs .track { width: 8px; border-radius: 999px; background: var(--surface-2); }
+body.design-liquid .eq-bands .vs .knob { width: 20px; height: 20px; margin: -10px 0 0 -10px; border: 1px solid var(--line-strong); background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.3); -webkit-backdrop-filter: none; backdrop-filter: none; }
+body.design-liquid :is(.vs .knob, .wave-orb .shell, .wv-scene-btn, .wv-focus-btn, .nv-message) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+body.design-liquid :is(.eq-bands .vs .lbl, .eq-note) { color: var(--lg-text-3); }
+body.design-liquid .eq-presets .chip { border-radius: 999px; }
+/* Пресеты — строкой прямо под полосами частот, всегда на виду. */
+body.design-liquid .eq-presets-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin: 18px -26px -18px;
+  padding: 12px 26px;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 19px 19px;
+  background: var(--surface-1);
+}
+body.design-liquid .eq-presets-label {
+  flex: none;
+  color: var(--lg-text-3);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: .13em;
+  text-transform: uppercase;
+}
+body.design-liquid .eq-presets {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 8px;
+  margin: 0;
+  padding: 2px 0;
+  overflow: visible;
+}
+body.design-liquid .eq-presets .chip { flex: 0 0 auto; width: auto; min-width: 0; }
+body.design-liquid .hq-model { border-radius: var(--lg-r-card); }
+body.design-liquid .hq-emblem { border-radius: 14px; }
+body.design-liquid .hq-preset { border-radius: 16px; }
+body.design-liquid :is(.hq-preset.active, .hq-preset:hover) { border-color: var(--line-strong); background: var(--surface-2); }
+body.design-liquid :is(.hq-state, .hq-source) { border-radius: 999px; }
+
+/* ---------------------------------------------------------------- Итоги года и фильм */
+body.design-liquid :is(.recap-panel, .recap-hero, .recap-method, .recap-loading, .recap-empty) { border-color: var(--line); box-shadow: none; }
+body.design-liquid .recap-hero { border-radius: var(--lg-r-panel); }
+body.design-liquid .recap-panel { border-radius: var(--lg-r-card); background: var(--surface-1); }
+body.design-liquid .recap-stat-grid > div { border: 1px solid var(--line); border-radius: 16px; background: var(--surface-1); }
+body.design-liquid :is(.recap-stat-grid strong, .recap-section-head h2) { color: var(--lg-text); }
+body.design-liquid :is(.recap-primary, .recap-secondary, .recap-method button, .recap-years button) { border-radius: 999px; }
+body.design-liquid .recap-primary { color: #0b0d12; background: var(--accent); }
+body.design-liquid .recap-secondary { border-color: var(--line); background: var(--surface-2); }
+body.design-liquid .recap-top-track { border: 1px solid var(--line); border-radius: 16px; background: var(--surface-1); box-shadow: none; }
+body.design-liquid .recap-track:hover { background: var(--surface-2); }
+body.design-liquid .recap-track-art { border-radius: 12px; }
+body.design-liquid .recap-artist { border: 1px solid var(--line); border-radius: 16px; background: var(--surface-1); }
+body.design-liquid .recap-artist:hover { border-color: var(--line-strong); background: var(--surface-2); }
+body.design-liquid :is(.recap-genre-list > div, .recap-new-artists button) { border: 1px solid var(--line); border-radius: 14px; background: var(--surface-1); }
+body.design-liquid :is(.film-icon, .film-nav) { border-color: var(--line); background: var(--surface-1); box-shadow: none; }
+body.design-liquid :is(.film-artist-card, .film-month-wrap) { border-color: var(--line); background: var(--surface-1); }
+body.design-liquid .film-action { border-radius: 999px; }
+
+/* ---------------------------------------------------------------- Ритм-игра */
+body.design-liquid .pulse-head-status { border: 1px solid var(--line); border-radius: 999px; background: var(--surface-1); color: var(--lg-text-2); }
+body.design-liquid .pulse-stage { border: 1px solid var(--line); border-radius: 26px; background: var(--surface-1); box-shadow: none; }
+body.design-liquid .pulse-side > section { border: 1px solid var(--line); border-radius: 20px; background: var(--surface-1); box-shadow: none; }
+/* Список карточек прокручивается: нижний край затемняется, чтобы карточка не упиралась в границу. */
+body.design-liquid .pulse-side { padding-bottom: 14px; scrollbar-color: rgba(255,255,255,.2) transparent; -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 30px), transparent); mask-image: linear-gradient(180deg, #000 calc(100% - 30px), transparent); }
+body.design-liquid :is(.pulse-side-label, .pulse-diagnostics) { color: var(--lg-text-3); }
+body.design-liquid .pulse-difficulty button { border: 1px solid var(--line); border-radius: 14px; background: var(--surface-1); color: var(--lg-text-2); }
+body.design-liquid .pulse-difficulty button[aria-pressed="true"] { border-color: var(--line-strong); color: var(--lg-text); background: var(--surface-2); box-shadow: none; }
+body.design-liquid .pulse-controls button { border: 1px solid var(--line); border-radius: 16px; background: var(--surface-1); color: var(--lg-text-2); }
+body.design-liquid :is(.pulse-controls button[data-lane]:hover:not(:disabled), .pulse-controls button[data-lane].pressed) { background: color-mix(in srgb, var(--lane-color) 16%, var(--surface-2)); }
+body.design-liquid .pulse-controls kbd { border-radius: 9px; background: var(--surface-2); }
+body.design-liquid .pulse-energy small { border-color: var(--line-strong); color: var(--lg-text); background: var(--surface-2); box-shadow: none; }
+body.design-liquid .pulse-energy > span { border-radius: 999px; background: var(--surface-2); box-shadow: none; }
+body.design-liquid :is(.pulse-dialog, .pulse-panel) { border: 1px solid var(--lg-edge); border-radius: 28px; background: var(--lg-glass-strong); box-shadow: var(--lg-shadow); color: var(--lg-text); -webkit-backdrop-filter: var(--lg-bf-strong); backdrop-filter: var(--lg-bf-strong); }
+body.design-liquid :is(.pulse-dialog p, .pulse-dialog > small) { color: var(--lg-text-2); }
+body.design-liquid .pulse-primary { border-radius: 999px; color: #0b0d12; background: var(--accent); box-shadow: none; }
+body.design-liquid .pulse-primary:hover { background: color-mix(in srgb, var(--accent) 86%, #fff); }
+body.design-liquid .pulse-secondary { border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); }
+body.design-liquid .pulse-countdown span { border-radius: 999px; background: var(--surface-2); }
+body.design-liquid .calibration-target { border-color: var(--lg-edge); background: var(--lg-glass-strong); box-shadow: var(--lg-rim); }
+body.design-liquid .calibration-result { border-radius: 16px; background: var(--surface-2); }
+body.design-liquid .sync-result-stats > div { border: 1px solid var(--line); border-radius: 14px; background: var(--surface-1); }
+
+/* ---------------------------------------------------------------- Всплывающие поверхности: стекло */
+body.design-liquid :is(.side-panel, .ctx, .suggest, .modal, .modal-card, .wn, .clip-offer, .vz-panel, .np-eq, .toast, .upd-banner, .telegram-update-note) {
+  border: 1px solid var(--lg-edge);
+  background: var(--lg-glass-strong);
+  box-shadow: var(--lg-shadow);
+  -webkit-backdrop-filter: var(--lg-bf-strong);
+  backdrop-filter: var(--lg-bf-strong);
+  color: var(--lg-text);
+}
+body.design-liquid :is(.ctx, .suggest) { border-radius: 22px; }
+body.design-liquid :is(.ctx .mi, .suggest .sg-item, .suggest .sg-q) { border-radius: 10px; color: var(--lg-text-2); }
+body.design-liquid :is(.ctx .mi:hover, .ctx .mi.open, .suggest .sg-item:hover, .suggest .sg-item.active) { color: var(--lg-text); background: var(--surface-2); }
+body.design-liquid :is(.ctx .sep, .suggest .sep) { background: var(--line); }
+body.design-liquid .ctx .mh { color: var(--lg-text-2); }
+body.design-liquid :is(.modal, .modal-card, .wn) { border-radius: 28px; }
+body.design-liquid :is(.modal-back, .wn-back, .pulse-overlay) { background: rgba(3,7,13,.56); -webkit-backdrop-filter: none; backdrop-filter: none; }
+body.design-liquid :is(.modal h3, .wn h3) { color: var(--lg-text); }
+body.design-liquid :is(.modal p, .wn p) { color: var(--lg-text-2); }
+body.design-liquid .clip-offer { border-radius: 22px; }
+body.design-liquid :is(.co-mark, .co-ic) { border-radius: 12px; }
+body.design-liquid .toast { border-radius: 999px; }
+body.design-liquid .toast.err { color: #ffc1c9; }
+body.design-liquid :is(.upd-banner, .telegram-update-note) { border-radius: 22px; }
+body.design-liquid .tg-note-icon { border-radius: 10px; }
+body.design-liquid .vz-panel { border-radius: 26px; }
+body.design-liquid :is(.vz-tools .tool, .vz-opt) { border: 1px solid var(--line); border-radius: 14px; background: var(--surface-1); color: var(--lg-text-2); }
+body.design-liquid :is(.vz-tools .tool.on, .vz-opt.on) { border-color: var(--line-strong); background: var(--surface-2); color: var(--lg-text); }
+
+/* ---------------------------------------------------------------- Вход в аккаунт */
+body.design-liquid .login { background: radial-gradient(70% 100% at 5% 0%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 58%), radial-gradient(75% 100% at 100% 100%, color-mix(in srgb, var(--accent-2) 8%, transparent), transparent 62%), var(--surface); }
+body.design-liquid :is(.login-browser, .login-loading, .login-manual) { background: transparent; }
+body.design-liquid .login-nav { border-bottom: 1px solid var(--line); background: linear-gradient(180deg, rgba(255,255,255,.05), transparent); box-shadow: none; }
+body.design-liquid .login-nav-brand .brand-logo { border-radius: 12px; }
+body.design-liquid :is(.login-nav-brand small, .login-origin small) { color: var(--lg-text-3); }
+body.design-liquid .login-origin { padding: 8px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-1); }
+body.design-liquid .login-origin b { color: var(--lg-text); }
+body.design-liquid .login-card.manual-card { border: 1px solid var(--lg-edge); border-radius: 28px; background: var(--lg-glass-strong); box-shadow: var(--lg-shadow); -webkit-backdrop-filter: var(--lg-bf-strong); backdrop-filter: var(--lg-bf-strong); }
+body.design-liquid :is(.manual-card > p, .manual-card .steps, .manual-security) { color: var(--lg-text-2); }
+body.design-liquid .manual-card .steps li { border: 1px solid var(--line); border-radius: 14px; background: var(--surface-1); }
+body.design-liquid .login-loader-orbit i { border-color: rgba(255,255,255,.24); }
+body.design-liquid .login-loader-orbit span { border-radius: 32%; background: var(--surface-2); box-shadow: none; }
+
+/* На движущихся поверхностях остаётся их непрозрачная подложка, без покадрового blur.
+   Это правило должно быть последним в каскаде: ранняя защита в nova-polish иначе перекрывалась. */
+body.design-liquid.ui-nav-transition :is(.titlebar, .player, .side-panel, .ctx, .suggest, .modal, .modal-card, .wn, .toast, .np-eq, .vz-panel, .pulse-dialog),
+body.design-liquid.win-restoring :is(.titlebar, .player, .side-panel, .ctx, .suggest, .modal, .modal-card, .wn, .toast, .np-eq, .vz-panel, .pulse-dialog) {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+body.design-liquid.ui-nav-transition :is(#nowPlaying .lg-scene-tabs, #nowPlaying .lg-queue, #nowPlaying .lg-sync, #nowPlaying .np-close, #nowPlaying .lg-bar, #nowPlaying .lg-track-card, #nowPlaying #sidePanel.liquid-inline-queue) {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+body.design-liquid.ui-nav-transition .np :is(.np-art, .viz-bg) { filter: none !important; }
+
+/* Полноэкранный плеер стоит над уже размытой обложкой: второй backdrop не даёт
+   визуального выигрыша, но стоит кадр при входе и при смене панелей. */
+body.design-liquid #nowPlaying :is(.lg-scene-tabs, .lg-queue, .lg-sync, .np-close, .lg-bar, .lg-track-card, #sidePanel.liquid-inline-queue) {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+body.design-liquid .np, body.design-liquid .np.closing { animation: none !important; }
+/* Меню остаётся со своим градиентным фоном (его проверяет аудит), снимается только размытие под ним. */
+body.design-liquid :is(.ctx, .ctx-out) {
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+body.design-liquid .ctx { background: var(--lg-glass-strong); -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+
+/* Во время прокрутки под хромом движется контент: SVG-линза заменяется
+   обычным коротким blur, а над непрозрачной верхней панелью размытие не нужно.
+   Плотные подложки сохраняют читаемость, в покое JS восстанавливает прежнюю линзу. */
+body.design-liquid.ui-scrolling .titlebar {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+body.design-liquid.ui-scrolling .player {
+  -webkit-backdrop-filter: blur(8px) saturate(1.5) brightness(1.08) !important;
+  backdrop-filter: blur(8px) saturate(1.5) brightness(1.08) !important;
+}
+
+/* При прокрутке останавливаем только циклический декор. Глобальный селектор
+   заставлял пересчитывать стиль каждой строки и замораживал появление меню.
+   Для свёрнутого окна сохраняем полную паузу. */
+body.design-liquid:is(.ui-scrolling,.np-open) :is(
+  .flow-lines, .wv-stars, .wv-star-layer, .wv-star-core, .wv-live-dot, .wv-shard,
+  .wv-aurora i, .lg-wave-field > i, .wv-now-art, .vz-cover-wrap,
+  .eqs i, .eq i, .slider.seek.demo .fill, .recap-orbit-ring
+),
+body.design-liquid.ui-scrolling .lg-playing-badge > i,
+body.design-liquid:is(.ui-scrolling,.np-open) :is(.slider.seek.demo .fill, .lg-sky-say .caret)::after,
+body.design-liquid.win-hidden *,
+body.design-liquid.win-hidden *::before,
+body.design-liquid.win-hidden *::after {
+  animation-play-state: paused !important;
+}
+
+/* Пауза наследуется только наведённым пунктом. Иначе при смене класса
+   body WebView пересчитывает каждый path, svg и значок на странице. */
+body.design-liquid:is(.ui-scrolling,.np-open) .sidebar .nav-item:hover {
+  --nav-hover-play: paused;
+}
+body.design-liquid .sidebar .nav-item:hover :is(.i,svg,path) {
+  animation-play-state: var(--nav-hover-play, running);
+}
+
+/* Внутри стеклянного хрома не остаётся бесконечных CSS-анимаций:
+   они заставляли WebView2 пересчитывать backdrop на каждом кадре даже в покое.
+   Градиент подписи, кольцо и индикация воспроизведения сохранены статично. */
+body.design-liquid .nav-flow .lbl {
+  animation: none;
+  background-position: 50% 0;
+}
+body.design-liquid :is(#plPlay, #npPlay)::before { animation: none; }
+body.design-liquid .pl-cover .eq i {
+  height: 70%;
+  transform-origin: 50% 100%;
+  animation: none;
+  transform: scaleY(.55);
+}
+body.design-liquid .pl-cover .eq i:nth-child(2) { transform: scaleY(.85); }
+body.design-liquid .pl-cover .eq i:nth-child(3) { transform: scaleY(.4); }
+
+
+/* ---------------------------------------------------------------- Производительность и доступность */
+body.design-liquid.perf-eco :is(.titlebar, .sidebar, .player, .side-panel, .ctx, .suggest, .modal, .modal-card, .wn, .clip-offer, .vz-panel, .np-eq, .toast, .upd-banner, .telegram-update-note, .pulse-dialog, .pulse-panel, .login-card) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+body.design-liquid.window-resizing :is(.titlebar, .sidebar, .player, .side-panel, .ctx, .suggest, .modal, .modal-card, .wn, .clip-offer, .vz-panel, .np-eq, .toast, .upd-banner, .telegram-update-note, .pulse-dialog, .pulse-panel) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+body.design-liquid.reduce-motion .view.enter { animation: none; }
+body.design-liquid.reduce-motion :is(.card, .nav-item, .btn, .chip, .icon-btn, .opt-pill, .mood, .tr) { transition-duration: .01ms !important; }
+@media (prefers-reduced-motion: reduce) {
+  body.design-liquid .view.enter { animation: none; }
+  body.design-liquid :is(.card, .nav-item, .btn, .chip, .icon-btn, .opt-pill, .mood, .tr) { transition-duration: .01ms !important; }
+}
+
+/* ---------------------------------------------------------------- Адаптив */
+@media (max-width: 1180px) {
+  body.design-liquid .titlebar :is(.telegram-launch, .recap-launch) { display: none; }
+  body.design-liquid .q-badge { display: none; }
+  body.design-liquid .view:not(.full) { padding-right: 24px; }
+  body.design-liquid .pl-right .slider.vol { flex-basis: 64px; }
+}
+@media (max-width: 980px) {
+  body.design-liquid .player { width: calc(100vw - var(--sb-full) - 28px); padding: 0 14px 0 10px; gap: 12px; }
+  body.design-liquid .pl-seek .time { display: none; }
+  body.design-liquid .pl-right .slider.vol { display: none; }
+  body.design-liquid .side-panel { margin: 0 10px 10px 0; }
+}
+@media (max-width: 760px) {
+  /* Узкое окно: в капсуле остаётся главное — транспорт, обложка с названием, очередь и разворот. */
+  body.design-liquid .player { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "controls meta tools"; gap: 10px; }
+  body.design-liquid .pl-seek { display: none; }
+  body.design-liquid .pl-cover { width: 40px; height: 40px; }
+  body.design-liquid .pl-left .like-btn, body.design-liquid .pl-controls #plShuffle, body.design-liquid .pl-controls #plRepeat { display: none; }
+  body.design-liquid .pl-right :is(#plEqBtn, #plLyricsBtn, #plVolBtn) { display: none; }
+}
+/* ================================================================ Звёздное небо
+   Каждый трек коллекции — звезда. На «Моей среде» это длинная панель,
+   на «Главной» — та же карта, но компактная. */
+
+body.design-liquid .wv-sky,
+body.design-liquid .lg-flow-sky {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(130% 78% at 50% 116%, color-mix(in srgb, var(--accent) 17%, transparent), transparent 62%),
+    radial-gradient(86% 58% at 6% 2%, rgba(126, 158, 255, .12), transparent 68%),
+    radial-gradient(66% 46% at 94% 16%, rgba(255, 196, 148, .08), transparent 72%),
+    linear-gradient(180deg, #080b13 0%, #0c1119 100%);
+}
+
+/* Слой звёзд: общий медленный дрейф плюс мерцание каждой звезды. */
+body.design-liquid .wv-stars {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  animation: lgSkyDrift 160s linear infinite alternate;
+}
+@keyframes lgSkyDrift {
+  from { transform: translate3d(-1.4%, -0.9%, 0) scale(1.05); }
+  to { transform: translate3d(1.4%, 0.9%, 0) scale(1.08); }
+}
+body.design-liquid .wv-star {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: var(--sz);
+  height: var(--sz);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  transform: translate(-50%, -50%) translate(calc(var(--px, 0) * var(--z) * 24px), calc(var(--py, 0) * var(--z) * 15px));
+  transition: transform .28s cubic-bezier(.22, 1, .36, 1);
+}
+body.design-liquid .wv-star::before { content: ''; position: absolute; inset: -10px; border-radius: 50%; }
+body.design-liquid .wv-star-core {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 0%, rgba(255, 255, 255, .9) 38%, rgba(255, 255, 255, 0) 72%);
+  box-shadow: 0 0 calc(var(--sz) * 2.4) rgba(255, 255, 255, .45), 0 0 calc(var(--sz) * 5.5) color-mix(in srgb, var(--accent) 40%, transparent);
+  opacity: calc(.42 + var(--z) * .5);
+  animation: none;
+}
+/* Мерцает слой целиком: три анимации вместо девяноста шести. */
+body.design-liquid .wv-star-layer { position: absolute; inset: 0; animation: lgSkyLayer 5.2s ease-in-out infinite alternate; }
+body.design-liquid .wv-star-layer[data-layer="1"] { animation-duration: 6.9s; animation-delay: -1.9s; }
+body.design-liquid .wv-star-layer[data-layer="2"] { animation-duration: 8.6s; animation-delay: -3.4s; }
+@keyframes lgSkyLayer {
+  from { opacity: 1; }
+  to { opacity: .48; }
+}
+@keyframes lgStarPulse {
+  from { opacity: calc(.26 + var(--z) * .32); transform: translate3d(0, 0, 0) scale(.8); }
+  50% { opacity: calc(.6 + var(--z) * .4); transform: translate3d(calc(var(--dz) * 6px), calc(var(--dz) * -5px), 0) scale(1.15); }
+  to { opacity: calc(.32 + var(--z) * .38); transform: translate3d(calc(var(--dz) * -4px), calc(var(--dz) * 4px), 0) scale(.9); }
+}
+body.design-liquid .wv-star:hover { z-index: 4; transform: translate(-50%, -50%) translate(calc(var(--px, 0) * var(--z) * 24px), calc(var(--py, 0) * var(--z) * 15px)) scale(1.55); }
+body.design-liquid .wv-star:hover .wv-star-core { opacity: 1; }
+body.design-liquid .wv-star:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, #fff); outline-offset: 4px; }
+
+/* Подсказка: название трека и исполнитель. */
+body.design-liquid .wv-star-tip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 12px);
+  z-index: 6;
+  display: grid;
+  gap: 2px;
+  /* Звезда — крошечная, поэтому ширину считаем по тексту: подсказка не сжимается под размер звезды. */
+  width: max-content;
+  max-width: 260px;
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--lg-r-item);
+  background: var(--surface-2);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, .48);
+  color: var(--lg-text);
+  text-align: left;
+  opacity: 0;
+  transform: translate(-50%, 6px);
+  pointer-events: none;
+  transition: opacity .18s ease, transform .18s ease;
+}
+body.design-liquid .wv-star-tip b { overflow: hidden; font-size: 12.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+body.design-liquid .wv-star-tip small { overflow: hidden; color: var(--lg-text-3); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+body.design-liquid .wv-star:hover .wv-star-tip { opacity: 1; transform: translate(-50%, 0); }
+body.design-liquid .wv-star.is-high .wv-star-tip { bottom: auto; top: calc(100% + 12px); transform: translate(-50%, -6px); }
+body.design-liquid .wv-star.is-high:hover .wv-star-tip { transform: translate(-50%, 0); }
+
+body.design-liquid .wv-stars.is-empty { display: grid; place-items: center; align-content: center; gap: 4px; }
+body.design-liquid .wv-stars.is-empty > span { color: var(--lg-text-3); }
+body.design-liquid .wv-stars.is-empty > p { max-width: 280px; margin: 8px 0 0; color: var(--lg-text-3); font-size: 12.5px; text-align: center; }
+body.design-liquid .wv-sky-field:empty::after,
+body.design-liquid .lg-flow-sky:empty::after {
+  content: 'Загружаем вашу коллекцию…';
+  position: absolute;
+  inset: auto 0 50% 0;
+  color: var(--lg-text-3);
+  font-size: 12.5px;
+  text-align: center;
+}
+body.design-liquid.reduce-motion .wv-stars,
+body.design-liquid.reduce-motion .wv-star-core { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  body.design-liquid .wv-stars,
+  body.design-liquid .wv-star-core { animation: none; }
+}
+
+/* ---------------------------------------------------------------- «Моя среда»: длинная панель неба */
+body.design-liquid .wv-hero.wv-liquid {
+  height: clamp(600px, 84vh, 780px);
+  min-height: 600px;
+  grid-template-columns: minmax(300px, .8fr) minmax(420px, 1.2fr);
+  align-items: stretch;
+  gap: 22px;
+  padding: 34px 34px 30px;
+  border-top: 0;
+  background:
+    radial-gradient(76% 118% at 74% 34%, color-mix(in srgb, var(--mood-a) 11%, transparent), transparent 66%),
+    radial-gradient(60% 90% at 8% 100%, color-mix(in srgb, var(--mood-b) 8%, transparent), transparent 70%),
+    linear-gradient(140deg, #070a11 0%, #0a0e18 72%);
+}
+body.design-liquid .wv-hero.wv-liquid .wv-copy { display: flex; flex-direction: column; justify-content: center; max-width: 540px; }
+body.design-liquid .wv-hero.wv-liquid .wv-title { font-size: clamp(38px, 4.4vw, 60px); letter-spacing: -.03em; }
+body.design-liquid .wv-hero.wv-liquid .wv-sub { color: var(--lg-text-2); font-size: 14px; }
+body.design-liquid .wv-hero.wv-liquid .wv-mood-note { color: var(--lg-text-2); }
+body.design-liquid .wv-hero.wv-liquid #wvNowSlot { margin-top: 24px; }
+body.design-liquid .wv-hero.wv-liquid .wv-hint { color: var(--lg-text-3); font-size: 12.5px; font-weight: 500; }
+
+/* Транспорт переезжает в колонку копии: кнопка, звук, позиция. */
+body.design-liquid .wv-hero.wv-liquid .wv-focus-transport {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 26px;
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+}
+body.design-liquid .wv-hero.wv-liquid .wv-focus-play-slot { width: 66px; height: 66px; }
+body.design-liquid .wv-hero.wv-liquid .wv-focus-play-slot::after { display: none; }
+body.design-liquid .wv-hero.wv-liquid .wv-focus-play-slot .wv-play {
+  position: relative;
+  left: auto;
+  top: auto;
+  width: 66px;
+  height: 66px;
+  margin: 0;
+  border: 0;
+  border-radius: 22px;
+  color: #0b0d12;
+  background: var(--accent);
+  box-shadow: 0 14px 32px color-mix(in srgb, var(--accent) 26%, transparent);
+  transform: none;
+  transition: transform .24s cubic-bezier(.22, 1, .36, 1);
+}
+body.design-liquid .wv-hero.wv-liquid .wv-focus-play-slot .wv-play::before,
+body.design-liquid .wv-hero.wv-liquid .wv-focus-play-slot .wv-play::after { display: none; }
+body.design-liquid .wv-hero.wv-liquid .wv-focus-play-slot .wv-play > .i { width: 26px; height: 26px; color: #0b0d12; filter: none; }
+body.design-liquid .wv-hero.wv-liquid .wv-focus-play-slot .wv-play:hover { transform: translateY(-2px) scale(1.04); }
+body.design-liquid .wv-hero.wv-liquid .wv-focus-play-slot .wv-play:active { transform: scale(.95); }
+
+body.design-liquid .wv-hero.wv-liquid .wv-focus-play-slot .wv-play-label { display: none; }
+body.design-liquid .wv-hero.wv-liquid .wv-focus-transport-copy b { color: var(--lg-text); font: 650 15px var(--font-display); }
+body.design-liquid .wv-hero.wv-liquid .wv-focus-transport-copy span { color: var(--lg-text-3); font-size: 12.5px; }
+body.design-liquid .wv-hero.wv-liquid .wv-focus-volume { display: flex; align-items: center; gap: 10px; margin-top: 18px; }
+body.design-liquid .wv-hero.wv-liquid .wv-focus-volume .icon-btn { width: 30px; height: 30px; color: var(--lg-text-2); }
+body.design-liquid .wv-hero.wv-liquid .wv-focus-volume .icon-btn .i { width: 17px; height: 17px; }
+body.design-liquid .wv-hero.wv-liquid .wv-focus-volume > span { width: 38px; color: var(--lg-text-3); font-size: 12px; }
+body.design-liquid .wv-hero.wv-liquid .wv-focus-seek { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+body.design-liquid .wv-hero.wv-liquid .wv-focus-seek > span { color: var(--lg-text-3); font-size: 12px; }
+
+/* Панель неба: заголовок, карта звёзд, волна у горизонта, подпись. */
+body.design-liquid .wv-portal.wv-sky {
+  position: relative;
+  z-index: 4;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  align-items: stretch;
+  justify-content: stretch;
+  gap: 12px;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 20px 22px 16px;
+  overflow: visible;
+  border: 1px solid var(--line);
+  border-radius: var(--lg-r-panel);
+  background: linear-gradient(180deg, #080b14, #0b1220);
+  box-shadow: none;
+  pointer-events: none;
+}
+body.design-liquid .wv-sky-head { position: relative; z-index: 4; display: grid; gap: 5px; }
+body.design-liquid .wv-sky-head b { color: var(--lg-text); font: 650 20px/1.1 var(--font-display); letter-spacing: -.01em; }
+body.design-liquid .wv-sky-head small { color: var(--lg-text-3); font-size: 12.5px; }
+body.design-liquid .wv-sky-field { position: relative; z-index: 2; min-height: 0; }
+body.design-liquid .wv-sky .lg-wave-field {
+  inset: auto 5% 58px;
+  height: 118px;
+  opacity: .42;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 20%, #000 80%, transparent), linear-gradient(180deg, transparent, #000 46%, #000 100%);
+  mask-image: linear-gradient(90deg, transparent, #000 20%, #000 80%, transparent), linear-gradient(180deg, transparent, #000 46%, #000 100%);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+body.design-liquid .wv-sky .wv-instrument-action {
+  position: relative;
+  z-index: 4;
+  margin-top: 0;
+  padding-top: 13px;
+  border-top: 1px solid var(--line);
+  text-align: left;
+}
+body.design-liquid .wv-sky .wv-instrument-action > span { color: var(--lg-text-3); font-size: 11px; font-weight: 650; letter-spacing: .13em; text-transform: uppercase; }
+body.design-liquid .wv-sky .wv-instrument-action > span::after { content: none; }
+body.design-liquid .wv-sky .wv-instrument-action > small { margin-top: 5px; color: var(--lg-text-3); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.design-liquid .wv-sky .wv-instrument-action > small.is-live { color: var(--lg-text); }
+
+/* ---------------------------------------------------------------- «Главная»: та же карта, но компактная */
+body.design-liquid .home-wave .home-orbit-stage.lg-flow-player { overflow: hidden; }
+body.design-liquid .home-wave .lg-flow-sky { position: absolute; inset: 0; z-index: 0; }
+/* Компактная панель: звёзды приглушены, чтобы не спорить с текстом. */
+body.design-liquid .home-wave .lg-flow-sky .wv-stars { opacity: .45; }
+/* В маленькой карточке подсказка-всплывашка не помещается — название и исполнитель идут строкой ниже. */
+body.design-liquid .home-wave .lg-flow-sky .wv-star-tip { display: none; }
+body.design-liquid .home-wave .lg-flow-canvas { opacity: .42; }
+body.design-liquid .home-wave .lg-flow-player .lg-flow-copy > b { font-size: 14px; text-shadow: 0 2px 16px rgba(4, 7, 14, .92); }
+body.design-liquid .home-wave .lg-flow-player .lg-flow-copy > span { font-size: 12.5px; text-shadow: 0 2px 14px rgba(4, 7, 14, .92); }
+body.design-liquid .home-wave .lg-flow-player .lg-flow-copy > small { text-shadow: 0 2px 12px rgba(4, 7, 14, .9); }
+/* Подсказка неба: под курсором — название трека и исполнитель. */
+body.design-liquid .home-wave .lg-flow-hint {
+  position: relative;
+  z-index: 3;
+  overflow: hidden;
+  color: var(--lg-text-3);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-shadow: 0 2px 12px rgba(4, 7, 14, .9);
+}
+body.design-liquid .home-wave .lg-flow-hint.is-live { color: var(--lg-text); }
+
+/* ---------------------------------------------------------------- Исполнитель: портрет слева, топ-треки и цифры справа */
+body.design-liquid .hero.artist-hero.artist-editorial {
+  display: block;
+  padding: 30px 32px;
+  min-height: 372px;
+  border: 1px solid var(--line);
+  border-radius: var(--lg-r-panel);
+  background:
+    radial-gradient(92% 130% at 4% 10%, color-mix(in srgb, var(--hero) 30%, transparent), transparent 62%),
+    radial-gradient(64% 100% at 96% 92%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 68%),
+    linear-gradient(160deg, #0e131d 0%, #0a0e16 100%);
+  box-shadow: none;
+}
+body.design-liquid .artist-editorial-shade { display: none; }
+body.design-liquid .artist-editorial-grid {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(220px, 264px) minmax(0, 1fr);
+  gap: 32px;
+  align-items: center;
+  min-height: 312px;
+}
+body.design-liquid .artist-editorial.no-portrait .artist-editorial-grid { grid-template-columns: minmax(0, 1fr); }
+body.design-liquid .artist-portrait {
+  position: relative;
+  right: auto;
+  bottom: auto;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 13 / 17;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--lg-r-card);
+  background: var(--surface-2);
+  box-shadow: 0 26px 64px rgba(0, 0, 0, .46);
+}
+body.design-liquid .artist-portrait > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 16%; transform: none; }
+body.design-liquid .artist-editorial-side { display: grid; gap: 20px; align-content: center; min-width: 0; }
+body.design-liquid .artist-editorial .hero-info h1 { margin: 10px 0 0; font-size: clamp(36px, 4.2vw, 56px); letter-spacing: -.04em; }
+body.design-liquid .artist-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+body.design-liquid .artist-stat { padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--lg-r-card); background: var(--surface-1); }
+body.design-liquid .artist-stat b { display: block; color: var(--lg-text); font: 650 26px/1 var(--font-display); letter-spacing: -.02em; }
+body.design-liquid .artist-stat span { display: block; margin-top: 8px; color: var(--lg-text-3); font-size: 12.5px; }
+body.design-liquid .artist-top-label { display: block; color: var(--lg-text-3); font-size: 11px; font-weight: 650; letter-spacing: .13em; text-transform: uppercase; }
+body.design-liquid .artist-top-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 2px; }
+body.design-liquid .artist-top-row { display: flex; align-items: center; gap: 14px; padding: 8px 10px; border-radius: var(--lg-r-item); cursor: pointer; transition: background .18s ease; }
+body.design-liquid .artist-top-row:hover { background: var(--surface-2); }
+body.design-liquid .artist-top-row > i { width: 18px; flex: none; color: var(--lg-text-3); font-style: normal; font-size: 12px; font-variant-numeric: tabular-nums; }
+body.design-liquid .artist-top-row > b { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--lg-text); font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+body.design-liquid .artist-top-row > small { flex: 0 1 34%; min-width: 0; overflow: hidden; color: var(--lg-text-3); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+body.design-liquid .artist-top-row > u { flex: none; width: 44px; color: var(--lg-text-3); font-size: 12px; text-align: right; text-decoration: none; font-variant-numeric: tabular-nums; }
+/* Статистика пользователя по исполнителю: сколько слушали, жанры и рекорды. */
+body.design-liquid .artist-userstats { display: grid; gap: 12px; min-width: 0; }
+body.design-liquid .artist-userstats-note { margin: 0; color: var(--lg-text-3); font-size: 12.5px; line-height: 1.45; }
+body.design-liquid .artist-ustats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+body.design-liquid .artist-ustat { padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--lg-r-card); background: var(--surface-1); }
+body.design-liquid .artist-ustat b { display: block; color: var(--lg-text); font: 650 22px/1 var(--font-display); letter-spacing: -.02em; }
+body.design-liquid .artist-ustat span { display: block; margin-top: 6px; color: var(--lg-text-3); font-size: 12.5px; }
+body.design-liquid .artist-ugenres { display: flex; flex-wrap: wrap; gap: 6px; }
+body.design-liquid .artist-ugenre { padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px; color: var(--lg-text-2); background: var(--surface-1); font-size: 12.5px; }
+body.design-liquid .artist-urecords { list-style: none; margin: 0; padding: 0; display: grid; }
+body.design-liquid .artist-urecords li { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 8px 0; border-bottom: 1px solid var(--line); color: var(--lg-text-3); font-size: 12.5px; }
+body.design-liquid .artist-urecords li:last-child { border-bottom: 0; }
+body.design-liquid .artist-urecords b { color: var(--lg-text); font-weight: 600; text-align: right; }
+body.design-liquid .artist-userstats-scope { margin: -6px 0 0; color: var(--lg-text-3); font-size: 12.5px; line-height: 1.45; }
+/* Живой счётчик: число докручивается, плитка коротко подсвечивается. */
+body.design-liquid .artist-ustat { transition: transform .26s ease, border-color .3s ease; }
+body.design-liquid .artist-ustat b { font-variant-numeric: tabular-nums; }
+body.design-liquid .artist-ustat.is-bump { animation: artist-ustat-bump .62s cubic-bezier(.22,.9,.28,1); }
+@keyframes artist-ustat-bump {
+  0% { transform: scale(1); border-color: var(--line); }
+  34% { transform: scale(1.05); border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+  100% { transform: scale(1); border-color: var(--line); }
+}
+body.reduce-motion .artist-ustat.is-bump { animation: none; }
+@media (prefers-reduced-motion: reduce) { body.design-liquid .artist-ustat.is-bump { animation: none; } }
+
+/* ---------------------------------------------------------------- Панель настроек сцены: ровные поверхности и токены темы */
+body.design-liquid .vz-panel.vz-controls {
+  border: 1px solid var(--line);
+  border-radius: var(--lg-r-panel) !important;
+  background: var(--surface-1) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow: var(--lg-shadow) !important;
+}
+body.design-liquid .vz-controls-head {
+  border-bottom-color: var(--line);
+  /* Липкая шапка не должна просвечивать сквозь прокрученное содержимое. */
+  background: var(--surface-1);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+body.design-liquid .vz-section + .vz-section { border-top-color: var(--line); }
+body.design-liquid .vz-controls .vz-clip,
+body.design-liquid .vz-controls .vz-sync-box,
+body.design-liquid .vz-controls .vz-clip-now {
+  border-color: var(--line);
+  background: var(--surface-2);
+}
+body.design-liquid .vz-controls .vz-clip-copy b { color: var(--lg-text); }
+body.design-liquid .vz-controls .vz-clip-copy span,
+body.design-liquid .vz-controls .vz-modes-label { color: var(--lg-text-3); }
+body.design-liquid .vz-controls .vz-control-value {
+  border-color: var(--line);
+  color: var(--lg-text);
+  background: var(--surface-2);
+}
+body.design-liquid .vz-controls .vz-response-preset {
+  border-color: var(--line);
+  color: var(--lg-text-2);
+  background: var(--surface-2);
+}
+body.design-liquid .vz-controls .vz-response-preset.on {
+  border-color: color-mix(in srgb, var(--accent) 58%, transparent);
+  color: var(--lg-text);
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface-1));
+}
+body.design-liquid .vz-controls .vz-qb {
+  border-color: transparent;
+  color: var(--lg-text-2);
+  background: var(--surface-2);
+}
+body.design-liquid .vz-controls .vz-qb.on {
+  border-color: color-mix(in srgb, var(--accent) 58%, transparent);
+  color: #0b0d12;
+  background: var(--accent);
+}
+body.design-liquid .vz-controls .vz-extra > summary { color: var(--lg-text-2); }
+body.design-liquid .vz-controls .vz-sync { color: var(--lg-text-3); }
+body.design-liquid .vz-controls-head h2 { color: var(--lg-text); font: 650 var(--lg-h2)/1.15 var(--font-display); letter-spacing: -.01em; }
+body.design-liquid .vz-controls-head p { color: var(--lg-text-3); font-size: 12.5px; }
+body.design-liquid .vz-section-head h3 { color: var(--lg-text); font: 650 var(--lg-h2)/1.15 var(--font-display); letter-spacing: -.01em; }
+body.design-liquid .vz-section-head p { color: var(--lg-text-3); font-size: 12.5px; }
+body.design-liquid .vz-style-grid { gap: 12px; }
+body.design-liquid .vz-style-card {
+  border: 1px solid var(--line);
+  border-radius: var(--lg-r-card);
+  color: var(--lg-text-2);
+  background: var(--surface-1);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+body.design-liquid .vz-style-card:hover { border-color: var(--line-strong); background: var(--surface-2); transform: none; }
+body.design-liquid .vz-style-card.on {
+  border-color: color-mix(in srgb, var(--accent) 58%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface-2));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+body.design-liquid .vz-style-card .vz-style-preview {
+  height: 56px;
+  border: 1px solid var(--line);
+  border-radius: var(--lg-r-item);
+  background: var(--surface-2);
+}
+body.design-liquid .vz-style-card .vz-style-copy b { color: var(--lg-text); font-size: 14px; font-weight: 600; }
+body.design-liquid .vz-style-card .vz-style-copy small { margin-top: 4px; color: var(--lg-text-3); font-size: 12.5px; }
+body.design-liquid .vz-style-card .vz-card-check { color: #0b0d12; background: var(--accent); }
+body.design-liquid .vz-style-card.vz-style-waves .vz-style-preview { color: #8bc9ff; background: linear-gradient(145deg, rgba(75, 151, 211, .16), rgba(75, 151, 211, .03)); }
+body.design-liquid .vz-style-card.vz-style-bars .vz-style-preview { color: #8de2be; background: linear-gradient(145deg, rgba(69, 174, 137, .15), rgba(69, 174, 137, .03)); }
+body.design-liquid .vz-style-card.vz-style-particles .vz-style-preview { color: #d2a4ff; background: radial-gradient(circle at 50% 50%, rgba(178, 119, 232, .18), rgba(178, 119, 232, .03)); }
+body.design-liquid .vz-style-card.vz-style-impact .vz-style-preview { color: #ffabd0; background: radial-gradient(circle at 50% 50%, rgba(224, 107, 161, .16), rgba(224, 107, 161, .03)); }
+body.design-liquid .vz-style-card.vz-style-off .vz-style-preview { color: var(--lg-text-3); background: var(--surface-2); }
+
+/* ---------------------------------------------------------------- Узкое окно */
+@media (max-width: 1080px) {
+  body.design-liquid .wv-hero.wv-liquid { grid-template-columns: minmax(0, 1fr); height: auto; }
+  body.design-liquid .wv-hero.wv-liquid .wv-portal.wv-sky { min-height: 460px; }
+  body.design-liquid .artist-editorial-grid { grid-template-columns: minmax(190px, 220px) minmax(0, 1fr); gap: 24px; }
+}
+
+/* ---------------------------------------------------------------- Мини-эквалайзер */
+/* Правило «Жидкого стекла» по ID задаёт своё появление — здесь оно единое: 0.2s. */
+body.design-liquid #nowPlaying #npEq { animation: neIn 0.2s var(--ease); }
+@media (max-width: 720px) {
+  /* На узком экране с текстом панель развёрнута во весь экран — появление отключают. */
+  body.design-liquid #nowPlaying .np.lyrics-on #npEq { animation: none; }
+}
+
+/* Верхняя кромка левой панели совпадает с границей верхней полосы. */
+body.design-liquid .sidebar { margin-top: 52px; }
+/* «Настройки»: кнопка тянется на всю ширину панели, отступы слева и справа одинаковые. */
+body.design-liquid .nav-bottom .nav-item { width: 100%; }
+
+/* Верхняя полоса убрана: сверху по центру окна стоит только поиск,
+   а слева над панелью — название, за ним Telegram и стрелки «назад / вперёд». */
+body.design-liquid .titlebar { grid-column: 1; grid-row: 1; border-bottom: 0; border-right: 1px solid var(--line); background: #0d1016; padding: 0 2px 0 12px; gap: 6px; }
+body.design-liquid .titlebar :is(.recap-launch, .profile-chip, .recent-top) { display: none; }
+/* Логотип, название и кнопки ужаты, чтобы вся группа помещалась в ширину левой панели. */
+body.design-liquid .titlebar .brand { order: 1; padding-left: 0; gap: 6px; }
+body.design-liquid .titlebar .brand-logo { width: 22px; height: 22px; border-radius: 6px; }
+body.design-liquid .titlebar .brand-word { font-size: 13px; letter-spacing: .02em; }
+body.design-liquid .titlebar .tb-right { order: 2; display: flex; margin: 0; }
+body.design-liquid .titlebar .tb-nav { order: 3; display: flex; margin-left: 0; padding-right: 0; border-right: 0; gap: 2px; }
+body.design-liquid .titlebar :is(.telegram-launch, .tb-nav .icon-btn) { width: 26px; height: 26px; }
+/* Поиск висит над контентом по центру окна и не зависит от полосы слева. */
+body.design-liquid .search-pill {
+  position: fixed;
+  left: 50%;
+  top: 26px;
+  transform: translate(-50%, -50%);
+  width: min(560px, 46vw);
+  margin: 0;
+  z-index: 8;
+}
+
+/* Верхняя полоса разделена: слева — продолжение левой панели (тот же фон и граница справа),
+   справа — ничего лишнего, только строка поиска поверх контента. */
+body.design-liquid .titlebar::before { display: none; }
+/* В узкой панели помещается только логотип. */
+body.design-liquid.compact-sidebar .titlebar :is(.brand-word, .tb-right, .tb-nav),
+body.design-liquid.sb-hold .titlebar :is(.brand-word, .tb-right, .tb-nav) { display: none; }
+
+/* Верхняя полоса не должна отличаться от контента под ней: размытие фона выключено. */
+body.design-liquid .titlebar { --lg-bf: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* Левая панель по ширине содержимого: справа от «Любимые треки» столько же, сколько слева до значка. */
+body.design-liquid #app { --sb-full: 218px; --sb-compact: 72px; }
+/* В полосе над панелью значок приложения убран, остальное ужато под новую ширину. */
+body.design-liquid .titlebar .brand-logo { display: none; }
+body.design-liquid .titlebar .brand-word { font-size: 12px; letter-spacing: 0; }
+body.design-liquid .titlebar :is(.telegram-launch, .tb-nav .icon-btn) { width: 22px; height: 22px; }
+body.design-liquid .titlebar .tb-right { margin: 0 0 0 4px; }
+body.design-liquid .titlebar .tb-nav { margin-left: 4px; gap: 2px; }
+
+/* Самая длинная надпись не должна обрезаться: на пиксель меньше внутренний отступ у пунктов. */
+body.design-liquid #sidebar .nav-item { padding-right: 10px; }
+/* Полоса над панелью ужата под её ширину. */
+body.design-liquid .titlebar .brand-word { font-size: 11px; }
+body.design-liquid .titlebar :is(.telegram-launch, .tb-nav .icon-btn) { width: 20px; height: 20px; }
+body.design-liquid .titlebar .tb-right { margin: 0 0 0 3px; }
+body.design-liquid .titlebar .tb-nav { margin-left: 3px; gap: 2px; }
+
+/* Полоса над панелью: промежутки меньше, название компактнее — всё помещается в её ширину. */
+body.design-liquid .titlebar { gap: 4px; }
+body.design-liquid .titlebar .brand .brand-word { font-size: 11px !important; letter-spacing: 0 !important; }
+body.design-liquid .titlebar .tb-right { margin: 0; }
+body.design-liquid .titlebar .tb-nav { margin-left: 0; gap: 2px; }
+
+/* Поиск по центру правой части приложения: левая панель в расчёт не берётся. */
+body.design-liquid .search-pill { left: calc(var(--sb-full) + (100vw - var(--sb-full)) / 2); }
+body.design-liquid.compact-sidebar .search-pill,
+body.design-liquid.sb-hold .search-pill { left: calc(var(--sb-compact) + (100vw - var(--sb-compact)) / 2); }
+
+/* «Моя музыка» выглядит точно так же, как «Навигация». */
+body.design-liquid .nav-section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 32px;
+  margin: 21px 12px 8px;
+  font: 500 9px var(--font-tech);
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+}
+body.design-liquid .nav-section::before { display: none; }
+body.design-liquid .nav-section .sec-toggle { width: 24px; height: 24px; margin-right: -5px; }
+
+/* Стрелки «назад / вперёд» на одном уровне с названием приложения. */
+body.design-liquid .titlebar .tb-right { display: none; }
+body.design-liquid .titlebar .tb-nav .icon-btn { width: 18px; height: 18px; }
+body.design-liquid .titlebar .tb-nav .icon-btn .i { width: 14px; height: 14px; }
+
+/* Кнопка Telegram в панели: обычный пункт с иконкой и подписью, как остальные. */
+body.design-liquid #tgNav .telegram-launch {
+  width: 100%;
+  height: auto;
+  min-height: 38px;
+  flex: none;
+  color: var(--lg-text-2);
+  --ic: #6fb8ff;
+}
+body.design-liquid #tgNav .telegram-launch .i { width: 18px; height: 18px; }
+body.design-liquid #tgNav .telegram-launch:hover { color: var(--text); background: rgba(255, 255, 255, .055); transform: translateX(2px); }
+
+/* Стрелки «назад / вперёд»: крупнее и точно по середине букв названия. */
+body.design-liquid .titlebar .tb-nav .icon-btn { width: 22px; height: 22px; position: relative; top: -1.5px; }
+body.design-liquid .titlebar .tb-nav .icon-btn .i { width: 18px; height: 18px; }
+
+/* Telegram прижат к разделяющей полосе, над ним — такая же полоса. */
+body.design-liquid #sidebarScroll { display: flex; flex-direction: column; }
+body.design-liquid #tgNav { margin-top: auto; padding-top: 9px; border-top: 1px solid var(--line); }
+
+/* «Мой поток»: без иконки, подпись по центру, панель темнее и спокойнее. */
+body.design-liquid .nav-flow {
+  justify-content: center;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 20%, #0d1016), color-mix(in srgb, var(--accent-2) 12%, #0d1016));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1), inset 0 0 0 1px rgba(255, 255, 255, .05), 0 10px 24px rgba(0, 0, 0, .3);
+}
+body.design-liquid .nav-flow .i { display: none; }
+
+/* Единая сетка панели: значки и подписи на общих линиях, одинаковые отступы между блоками. */
+body.design-liquid .nav-flow { margin-bottom: 0; }
+body.design-liquid .side-caption,
+body.design-liquid .nav-section { height: 32px; margin: 16px 12px 8px; }
+body.design-liquid .side-caption .sec-toggle,
+body.design-liquid .nav-section .sec-toggle { width: 24px; height: 24px; margin-right: -5px; }
+body.design-liquid .side-caption .sec-toggle .i,
+body.design-liquid .nav-section .sec-toggle .i { width: 14px; height: 14px; }
+/* «Свернуть панель» — та же строка, что и остальные пункты. */
+body.design-liquid .sb-toggle { height: 41px; padding: 0 12px; gap: 13px; }
+
+/* Строка Telegram — такой же высоты, как остальные пункты. */
+body.design-liquid #tgNav .telegram-launch { min-height: 41px; }
+
+/* Подпись в плашке «Мой поток» — ровно по центру самой плашки. */
+body.design-liquid .nav-flow { padding: 0; justify-content: center; }
+
+/* Плашка «Мой поток»: отступы обнулены, подпись ровно по центру. */
+body.design-liquid #sidebar .nav-flow { padding: 0; justify-content: center; }
+
+/* Сохраняем место для названия и регуляторов даже при длинных метаданных. */
+body.design-liquid #player {
+  grid-template-columns: auto minmax(214px, 1fr) minmax(176px, 1.15fr) auto;
+  column-gap: 12px;
+}
+body.design-liquid #player .pl-meta { flex: 1 1 0; }
+body.design-liquid #player .pl-left { gap: 8px; }
+body.design-liquid #player .pl-seek { gap: 8px; }
+body.design-liquid #player .pl-controls { gap: 0; }
+body.design-liquid #player .pl-right { padding-left: 8px; }
+body.design-liquid #app > #sidePanel.open { margin-bottom: 104px; }
+
+@media (min-width: 761px) and (max-width: 1260px) {
+  body.design-liquid #player {
+    width: calc(100vw - var(--sb-full) - 32px);
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "controls meta tools" "seek seek seek";
+    grid-template-rows: 54px 22px;
+    height: 92px;
+    padding: 6px 16px 8px;
+    row-gap: 0;
+    border-radius: 26px;
+  }
+  body.design-liquid:is(.compact-sidebar,.sb-hold) #player { width: calc(100vw - var(--sb-compact) - 32px); }
+  body.design-liquid #player .pl-meta::before { display: none; }
+  body.design-liquid #player .pl-cover { width: 42px; height: 42px; }
+  body.design-liquid #player .pl-seek { margin-inline: 8px; }
+  body.design-liquid #player .pl-seek .time { display: block; min-width: 3ch; }
+  body.design-liquid #player .pl-right .slider.vol { display: block; flex: 0 0 60px; }
+  body.design-liquid #player .pl-controls .icon-btn { width: 34px; }
+  body.design-liquid #player .pl-right .icon-btn { width: 31px; }
+  body.design-liquid #app > #sidePanel.open { margin-bottom: 120px; }
+}
+@media (max-width: 1260px) {
+  /* На малом окне панель накрывает страницу, не меняя ширину и прокрутку списка. */
+  body.design-liquid #app.panel-open:not(.inline-queue) .view:not(.full) { padding-right: 24px; }
+  body.design-liquid #app.panel-open:not(.inline-queue) .view.pulse-view { padding-right: 24px !important; }
+  body.design-liquid #app > #sidePanel.open {
+    background: rgba(18, 22, 32, .98);
+    box-shadow: -12px 12px 32px rgba(0,0,0,.32);
+  }
+}
+@media (max-width: 760px) {
+  body.design-liquid #player { grid-template-columns: auto minmax(0, 1fr) auto; }
+}
+body.design-liquid #likedOrder { width: auto; height: 40px; padding: 0 12px; color-scheme: dark; }
+body.design-liquid .liked-actions { flex-wrap: wrap; }
+body.design-liquid .lg-liked-hero .liked-visual { width: 164px; height: 164px; }
+@media (max-height: 800px), (max-width: 1260px) {
+  body.design-liquid .view .lg-liked-hero { padding: 18px 24px; min-height: 0; gap: 20px; }
+  body.design-liquid .lg-liked-hero .liked-visual { width: 100px; height: 100px; }
+  body.design-liquid .lg-liked-hero .lg-liked-heart { transform: scale(.56); position: absolute; }
+  body.design-liquid .lg-liked-hero .liked-intro { display: none; }
+  body.design-liquid .lg-liked-hero .hero-info h1 { font-size: 32px; }
+  body.design-liquid .view .liked-actions { margin: 14px 0; }
+}
+body.design-liquid .nova-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0 0 20px; }
+body.design-liquid .nova-filter input { flex: 1 1 250px; max-width: 430px; }
+body.design-liquid .nova-filter select { width: auto; color-scheme: dark; }
+body.design-liquid .nova-filter .input { height: 40px; padding: 0 14px; border-radius: 12px; }
+body.design-liquid .settings > [hidden] { display: none !important; }
+@media (max-height: 800px), (max-width: 1260px) {
+  body.design-liquid:is([data-route="playlist"],[data-route="release"]) .view .hero {
+    align-items: center;
+    min-height: 0;
+    padding: 16px 22px;
+    gap: 20px;
+  }
+  body.design-liquid:is([data-route="playlist"],[data-route="release"]) .view .hero .hero-cover { width: 108px; height: 108px; }
+  body.design-liquid:is([data-route="playlist"],[data-route="release"]) .view .hero h1 { font-size: 30px; }
+  body.design-liquid:is([data-route="playlist"],[data-route="release"]) .view .actions { margin: 12px 0; }
+  body.design-liquid .view .top-hero { padding: 16px 20px; min-height: 0; gap: 14px; }
+  body.design-liquid .top-hero .top-podium { gap: 8px; }
+  body.design-liquid .top-hero .tp-card { width: 80px; }
+  body.design-liquid .top-hero .tp-card.p1 { width: 100px; }
+  body.design-liquid .top-hero .top-btns { gap: 6px; }
+  body.design-liquid .top-hero .top-btns .btn { padding-inline: 12px; }
+  body.design-liquid .top-hero .top-info h2 { font-size: 32px; }
+}
+@media (min-width: 1261px) and (max-width: 1480px) {
+  body.design-liquid #app.panel-open:not(.inline-queue) .top-podium .tp-card { width: 86px; }
+  body.design-liquid #app.panel-open:not(.inline-queue) .top-podium .tp-card.p1 { width: 106px; }
+}
+
+/* Быстрые переходы остаются рядом с текущим треком. */
+body.design-liquid .home-hub .home-destinations { margin-top: 16px; }
+body.design-liquid .home-hub .home-destinations .home-zone-heading,
+body.design-liquid .home-hub .home-feed > .home-zone-heading,
+body.design-liquid .home-hub .home-heading .page-kicker { display: none; }
+body.design-liquid .home-hub .home-feed { margin-top: 18px; }
+body.design-liquid .home-hub .home-week { margin: 20px 0 0; }
+body.design-liquid .home-hub .home-destination { min-height: 74px; padding: 12px; }
+body.design-liquid #h-mood { scroll-margin-block-start: 78px; }
+@media (min-width: 761px) and (max-width: 1260px), (min-width: 761px) and (max-height: 800px) {
+  body.design-liquid .home-hub .home-heading { margin-bottom: 12px; }
+  body.design-liquid .home-hub .home-welcome,
+  body.design-liquid .home-hub .home-resume-kicker,
+  body.design-liquid .home-hub .home-destination-text,
+  body.design-liquid .home-hub .home-destination-arrow { display: none; }
+  body.design-liquid .home-hub .home-heading h1 { font-size: 26px; }
+  body.design-liquid .home-hub .home-resume { grid-template-columns: 90px minmax(0,1fr) auto; gap: 16px; padding: 14px; min-height: 120px; }
+  body.design-liquid .home-hub .home-resume-art { width: 90px; }
+  body.design-liquid .home-hub .home-resume-copy h2 { font-size: 21px; margin: 0 0 4px; }
+  body.design-liquid .home-hub .home-resume-progress { margin-top: 12px; }
+  body.design-liquid .home-hub .home-destination-grid { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 8px; }
+  body.design-liquid .home-hub .home-destination { grid-template-columns: 30px minmax(0,1fr); grid-template-rows: auto; gap: 9px; align-items: center; padding: 9px 11px; min-height: 52px; }
+  body.design-liquid .home-hub .home-destination-icon { width: 30px; height: 30px; grid-row: auto; border-radius: 9px; }
+  body.design-liquid .home-hub .home-destination-icon .i { width: 17px; height: 17px; }
+  body.design-liquid .home-hub .home-destination-title { align-self: center; padding: 0; font-size: 13px; }
+}
+body.design-liquid #nowPlaying .lg-track-card.is-empty,
+body.design-liquid #nowPlaying .lg-track-browser:not(:has(.lg-track-card:not(.is-empty))) { display: none; }
+body.design-liquid #nowPlaying .lg-track-browser:has(.lg-track-card.is-empty) { grid-template-columns: minmax(0, 1fr); max-width: 310px; }
+@media (max-width: 1100px) {
+  body.design-liquid #nowPlaying:not(.liquid-cinema) .lg-context #npTranslateBtn .translate-label { display: none; }
+}
+body.design-liquid #spBody .qi[draggable="true"] { cursor: grab; }
+body.design-liquid #spBody .qi.queue-target { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--surface-2); }
+body.design-liquid #spBody [data-act="queue-undo"] { margin: 4px 0 8px; }
+
+/* При переходе с клавиатуры карточка должна помещаться между шапкой и плеером. */
+@media (min-width: 761px) {
+  body.design-liquid #scroller { scroll-padding-block: 72px 104px; }
+}
+@media (min-width: 761px) and (max-width: 1260px) {
+  body.design-liquid #scroller { scroll-padding-bottom: 120px; }
+}
+body.design-liquid #spBody .qi { scroll-margin-block: 5px; }
+
+body.design-liquid #view .section-head [data-act="shelf-scroll"][aria-disabled="true"] {
+  opacity: .38;
+  cursor: default;
+}
+body.design-liquid #view .shelf.at-start:not(.has-more) {
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 48px);
+  mask-image: linear-gradient(90deg, transparent, #000 48px);
+}
+
+/* Сетка исполнителей компонуется целиком, без отдельного слоя на каждую обложку. */
+body.design-liquid #view[data-page="artists"] > .grid { transform: translateZ(0); }
+/* Название определяет высоту ряда сразу. Вне экрана откладываем отрисовку
+   только квадратной обложки, чтобы длина прокрутки не менялась на ходу. */
+body.design-liquid #view[data-page="artists"] > .grid > .card.round { content-visibility: visible; }
+body.design-liquid #view[data-page="artists"] > .grid > .card.round > .cover { content-visibility: auto; }
+
+/* В свёрнутых списках больше нет лишних строк за пределами блока. */
+body.design-liquid .pop-tracks.collapsed {
+  max-height: none;
+  overflow: visible;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+body.design-liquid #view .tr.sel {
+  background: rgba(144, 197, 255, .16);
+  box-shadow: inset 3px 0 rgba(167, 213, 255, .9);
+}
+body.design-liquid .toast.track-selection { padding: 7px 10px 7px 18px; white-space: nowrap; }
+body.design-liquid .track-selection [role="status"] { font-variant-numeric: tabular-nums; }
+body.design-liquid.has-track-selection #view:not(.full) { padding-bottom: 200px; }
+
+/* Редактор порядка использует исходные позиции, отдельно от фильтра страницы. */
+body.design-liquid .modal-back:has(> .order-dialog) { z-index: 81; }
+body.design-liquid .modal.order-dialog { width: min(660px, 92vw); max-height: 94vh; overflow: auto; }
+body.design-liquid .order-dialog :is(.order-caption,.order-status) { color: var(--text-2); font-size: 13px; line-height: 1.4; }
+body.design-liquid .order-dialog .order-caption { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.design-liquid .order-dialog .order-list { margin: 16px 0; height: min(44vh, 384px); overflow: auto; border-radius: 14px; background: rgba(0,0,0,.16); overscroll-behavior: contain; }
+body.design-liquid .order-list:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+body.design-liquid .order-list > div { position: relative; }
+body.design-liquid .order-row { position: absolute; inset-inline: 0; height: 46px; display: grid; align-items: center; grid-template-columns: 38px minmax(0, 3fr) minmax(0, 2fr) 18px; gap: 12px; padding: 0 14px; border-radius: 12px; font-size: 14px; cursor: grab; touch-action: none; user-select: none; }
+body.design-liquid .order-row > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.design-liquid .order-row span { color: var(--text-2); font-variant-numeric: tabular-nums; }
+body.design-liquid .order-row:hover { background: rgba(255,255,255,.07); }
+body.design-liquid .order-row[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 21%, transparent); box-shadow: inset 3px 0 var(--accent); }
+body.design-liquid .order-row.drop { outline: 2px solid var(--accent); outline-offset: -2px; }
+body.design-liquid .order-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+body.design-liquid .order-tools button:last-child { margin-left: auto; }
+body.design-liquid .order-dialog button:disabled { opacity: .46; cursor: default; }
+
+body.design-liquid .design-tiles .current-design { cursor: default; transform: none; }
+body.design-liquid .design-tiles .current-design > span { color: var(--text-2); }
+body.design-liquid .design-tiles .style-dev-note {
+  min-width: 0;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border-radius: var(--lg-r-card);
+  color: var(--text-2);
+}
+body.design-liquid .style-dev-note .i { width: 26px; height: 26px; color: var(--accent); }
+body.design-liquid .style-dev-note b { font-size: 14px; font-weight: 600; text-wrap: balance; }
+
+/* Навигация Nova */
+@media(max-width:1259px){body.design-liquid #app { --sb-full: 204px; }}
+@media(max-width:1099px){body.design-liquid #app { --sb-full: 190px; }}
+body.design-liquid #app .titlebar { padding:0 12px 0 17px; gap:0; background:#10141d; border-right-color:#ffffff10; }
+body.design-liquid .titlebar .nova-mark { width:25px; height:25px; color:var(--accent); flex:none; }
+body.design-liquid #app .titlebar .brand { gap:7px; }
+body.design-liquid #app .titlebar .brand .brand-word { font:700 13px/1 "Segoe UI",sans-serif !important; letter-spacing:.6px; }
+body.design-liquid #app .titlebar .brand-word strong { color:var(--accent); font-weight:600; }
+body.design-liquid #app .titlebar .tb-nav { margin-left:auto; gap:0; }
+body.design-liquid #app .tb-nav .icon-btn { width:24px; height:30px; }
+body.design-liquid.compact-sidebar #app .titlebar { padding:0; justify-content:center; }
+body.design-liquid #sidebar {
+  --nav-h:41px; --nav-fg:#bdc5d4;
+  padding:10px 12px 9px; gap:0; border:0; border-radius:0 0 20px 0;
+  background:linear-gradient(#10141d,transparent 105px), radial-gradient(ellipse 180% 48% at 0 0,color-mix(in srgb,var(--accent) 9%,transparent),transparent),rgba(14,18,26,.95);
+  box-shadow:inset -1px 0 #ffffff10,inset 0 -1px #ffffff08;
+}
+body.design-liquid.sb-anim #sidebar { margin:0; }
+body.design-liquid #sidebar #sidebarScroll { padding:0; margin:0; gap:0; scrollbar-width:none; scrollbar-gutter:auto; }
+body.design-liquid #sidebarScroll > :is(.sec-body,.nav-section,.flow-card) { flex:none; }
+body.design-liquid #sidebar .nav { gap:2px; padding:0; margin:0; }
+body.design-liquid #sidebar .nav-section { display:flex; justify-content:space-between; align-items:center; height:26px; padding:0; margin:19px 9px 6px 13px; color:#919caf; font:600 10px/1.2 "Segoe UI",sans-serif; text-transform:uppercase; letter-spacing:1.35px; }
+body.design-liquid #sidebar .sec-toggle { color:inherit; }
+body.design-liquid #sidebar .sec-toggle[aria-expanded="false"] .i { transform:rotate(-90deg); }
+body.design-liquid:not(.compact-sidebar) #sidebar.sec-tools-off [data-sec-body="tools"] { grid-template-rows:0fr; opacity:0; pointer-events:none; }
+body.design-liquid #sidebar .nav-item {
+  display:flex; align-items:center; gap:12px; height:var(--nav-h); min-height:var(--nav-h); padding:0 12px;
+  color:var(--nav-fg); border:0; border-radius:12px; background:none; box-shadow:none;
+  font:500 14px/1.2 var(--font); text-align:left; letter-spacing:0;
+}
+body.design-liquid #sidebar .nav-item .lbl { color:inherit; font:inherit; white-space:nowrap; }
+body.design-liquid #sidebar .nav-item .i { width:19px; height:19px; flex:0 0 19px; color:inherit; opacity:.94; }
+body.design-liquid #sidebar .nav-item .i svg { width:100%; height:100%; }
+body.design-liquid #sidebar .nav-item:not(.nav-flow):hover,body.design-liquid #sidebar :is(.icon-btn,.sb-toggle):hover { background:#ffffff0b; color:white; transform:none; }
+body.design-liquid #sidebar .nav-item.active {
+  color:white; font-weight:600;
+  background:linear-gradient(100deg,color-mix(in srgb,var(--accent) 18%,transparent),color-mix(in srgb,var(--accent) 7%,transparent));
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 11%,transparent),inset 0 1px #ffffff0a;
+}
+body.design-liquid #sidebar .nav-item.active .i { color:var(--accent); }
+body.design-liquid #sidebar .nav-item .i.heart-grad { color:#ff81ab; }
+body.design-liquid #sidebar .nav-item.active::after { display:none; }
+body.design-liquid #sidebar #navIndicator { display:block; left:0; right:auto; width:3px; height:20px; border-radius:4px; z-index:4; background:var(--accent); box-shadow:0 0 10px color-mix(in srgb,var(--accent) 60%,transparent); transition:none; }
+body.design-liquid #sidebar .nav-playlists { position:relative; }
+body.design-liquid #sidebar .nav-playlists .nav-item { width:100%; padding-right:31px; }
+body.design-liquid #sidebar .nav-add { position:absolute; z-index:3; right:5px; top:50%; margin-top:-14px; width:28px; height:28px; color:#aab4c6; }
+body.design-liquid #sidebar .nav-add .i { width:16px; height:16px; }
+body.design-liquid #sidebar button:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+body.design-liquid #sidebar .nav-bottom { display:flex; align-items:center; gap:2px; flex:none; margin:8px 0 0; padding:8px 0 0; border-top:1px solid #ffffff14; }
+body.design-liquid #sidebar .nav-bottom .nav-item { flex:1; min-width:0; padding-right:2px; gap:8px; font-size:13px; }
+body.design-liquid #sidebar .nav-bottom :is(.telegram-launch,.sb-toggle) { display:flex; align-items:center; justify-content:center; width:30px; height:34px; flex:none; padding:0; margin:0; border:0; border-radius:10px; background:none; color:#a5b1c5; }
+body.design-liquid #sidebar .nav-bottom :is(.telegram-launch,.sb-toggle) .i { width:17px; height:17px; }
+body.design-liquid #sidebar .flow-card { height:76px; overflow:hidden; border-radius:17px; isolation:isolate; background:radial-gradient(ellipse at 12% 110%,#197cb0,transparent 73%),linear-gradient(125deg,#192f53,color-mix(in srgb,var(--accent) 32%,#242054) 50%,#6540a3); box-shadow:inset 0 0 0 1px #ffffff20,inset 0 1px #ffffff24; }
+body.design-liquid #sidebar .flow-card:has(.active) { box-shadow:inset 0 0 0 1px var(--accent); }
+body.design-liquid #sidebar .flow-lines { position:absolute; left:-8%; bottom:-3px; width:116%; height:76%; color:#a1eaff; opacity:.52; pointer-events:none; }
+body.design-liquid #sidebar .nav-flow { position:absolute; inset:0; height:100%; width:100%; justify-content:flex-start; padding:0 44px 10px 14px; gap:9px; margin:0; font-size:15px; font-weight:650; color:white; background:none; box-shadow:none; border-radius:inherit; }
+body.design-liquid #sidebar .nav-flow .lbl { background:none; animation:none; -webkit-text-fill-color:currentColor; }
+body.design-liquid #sidebar .flow-sign { flex:none; width:21px; height:21px; }
+body.design-liquid #sidebar .flow-action { position:absolute; z-index:3; right:12px; top:calc(50% - 21px); border-radius:50%; width:32px; height:32px; display:grid; place-items:center; background:#f1f7ff; color:#223053; box-shadow:0 3px 12px #10133840; }
+body.design-liquid #sidebar .flow-action .i { width:16px; height:16px; }
+body.design-liquid #sidebar .flow-action:hover { background:white; }
+body.design-liquid #sidebar .nav-bottom :is(.telegram-launch,.sb-toggle):hover { background:#ffffff0e; color:white; }
+body.design-liquid #sidebar .flow-action:focus-visible { outline:2px solid white; outline-offset:3px; }
+@keyframes novaStreamDrift { to { transform:translate(-6%,3px) scaleY(1.18); } }
+@media(prefers-reduced-motion:no-preference){
+  body.design-liquid:not(.reduce-motion,.perf-eco,.doc-hidden) #sidebar .flow-card:is(.streaming,:hover) .flow-lines { animation:novaStreamDrift 2.6s ease-in-out infinite alternate; }
+}
+body.design-liquid .nova-nav-hint:not([hidden]) { position:fixed; z-index:150; transform:translateY(-50%); pointer-events:none; padding:7px 12px; border-radius:10px; border:1px solid #ffffff21; box-shadow:0 4px 16px #0005; color:#fff; background:#242b39; font:500 13px "Segoe UI",sans-serif; white-space:pre; }
+@media(max-width:1099px){
+ body.design-liquid #app .titlebar { padding:0 7px 0 12px; }
+ body.design-liquid #app .titlebar .brand .brand-word { font-size:12px !important; }
+ body.design-liquid #sidebar .nav-item { gap:9px; font-size:13px; }
+ body.design-liquid #sidebar .nav-flow { font-size:14px; padding-left:11px; gap:7px; }
+ body.design-liquid #sidebar .nav-bottom .nav-item { padding-left:6px; gap:5px; }
+}
+@media(max-height:820px){
+ body.design-liquid #sidebar { --nav-h:38px; }
+ body.design-liquid #sidebar .nav-section { margin-top:11px; margin-bottom:4px; }
+ body.design-liquid #sidebar .flow-card { height:62px; }
+}
+@media(max-height:735px){
+ body.design-liquid #sidebar { --nav-h:34px; padding-top:5px; padding-bottom:5px; }
+ body.design-liquid #sidebar .nav-section { margin-top:5px; margin-bottom:2px; height:23px; }
+ body.design-liquid #sidebar .nav-bottom { padding-top:4px; margin-top:4px; }
+ body.design-liquid #sidebar .flow-card { height:54px; }
+}
+body.design-liquid.compact-sidebar #sidebar { padding-inline:10px; }
+body.design-liquid.compact-sidebar #sidebar .nav-item { padding:0; justify-content:center; }
+body.design-liquid.compact-sidebar #sidebar :is(.nav-add,.flow-action,.nav-section .sec-toggle,.lbl) { display:none; }
+body.design-liquid.compact-sidebar #sidebar .nav-section { border:0; height:1px; background:#ffffff17; margin:10px 9px; }
+body.design-liquid.compact-sidebar #sidebar .sec-body { grid-template-rows:1fr; opacity:1; pointer-events:auto; }
+body.design-liquid.compact-sidebar #sidebar .flow-card { height:52px; }
+body.design-liquid.compact-sidebar #sidebar .nav-bottom { display:grid; grid-template-columns:1fr 1fr; }
+body.design-liquid.compact-sidebar #sidebar .nav-bottom .nav-item { grid-column:span 2; width:100%; padding:0; }
+body.design-liquid.compact-sidebar #sidebar .nav-bottom :is(.telegram-launch,.sb-toggle) { width:100%; }
+body.design-liquid.compact-sidebar #sidebar .nav-playlists .nav-item { padding:0; }
+
+
+/* Дополнительные 24 пикселя под регуляторы у границы однострочного режима. */
+@media (min-width:1261px) and (max-width:1305px) {
+  body.design-liquid:not(.compact-sidebar,.sb-hold) #player { width:calc(100vw - var(--sb-full) - 32px); }
+}

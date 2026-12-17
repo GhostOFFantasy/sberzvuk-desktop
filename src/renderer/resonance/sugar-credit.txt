@@ -1,0 +1,17 @@
+Sugar Fortnite — photon (that one larry)
+https://sketchfab.com/Professor_E12
+https://sketchfab.com/3d-models/sugar-fortnite-b1e073b379d24480b7daf9f44de9f1ca
+В метаданных файла указана лицензия CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+Пользовательский файл sugar_fortnite.glb. В основной постановке используется сценическая Sugar из «Резонанса 15». У комбинезона ровная передняя панель, пересчитаны нормали, касательные и локальное затенение. Скелет, рисунок ткани, хвост и форма стоп сохранены.
+Второй пользовательский файл anthro_female_feline_base.glb
+Anthro Female Feline Base — SLaD
+https://sketchfab.com/sladdoska
+https://sketchfab.com/3d-models/anthro-female-feline-base-001805f0b38a428ba3d7cbc467c122a2
+Sketchfab Standard
+https://sketchfab.com/licenses
+
+По поверхности кошки подогнаны корпус, плечи, таз, ноги и профиль хвоста. Сохранены голова, развёртка, исходный рисунок комбинезона и скелет Sugar. Стопы с отдельными пальцами сделаны для танцев на плоской сцене. Изменены пропорции, веса костей и инерция. Добавлены карта переплетения ткани и динамические поправки формы при движении.
+Удалены дубли развёрток, уменьшены и сжаты текстуры. Для сцены добавлены головная гарнитура с микрофоном, движения и свет.
+

@@ -4,7 +4,9 @@
   "version": "../package.json",
   "identifier": "com.zvukglass.app",
   "build": {
-    "frontendDist": "../src/renderer"
+    "frontendDist": "../dist/desktop",
+    "beforeBuildCommand": "node scripts/games-package.mjs",
+    "beforeDevCommand": "node scripts/games-package.mjs"
   },
   "app": {
     "withGlobalTauri": true,

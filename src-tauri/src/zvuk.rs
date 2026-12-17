@@ -119,8 +119,9 @@ const CACHE_MAX: usize = 240;
 fn cache_ttl(method: &str) -> Option<u64> {
     Some(match method {
         "getRelease" | "getReleasesShort" | "getArtistsShort" | "getLyrics" | "getWaves" => 3600,
-        "getArtist" | "getArtistTracks" | "getTracks" | "getRelatedTracks" | "recommendations"
-        | "synthesisPlaylists" | "popular" => 600,
+        "getArtist" | "getArtistTracks" | "getReleaseCredits" | "getTracks"
+        | "getRelatedTracks" | "recommendations" | "synthesisPlaylists" | "popular"
+        | "popularTop" | "popularShelves" => 600,
         "getPlaylist" | "getPlaylistsShort" | "search" | "quickSearch" | "autocomplete" => 180,
         "getSubscription" => 30,
         // ссылка на поток живёт сутки — держим её 30 минут, чтобы повтор и перемотка не запрашивали её заново
@@ -296,6 +297,43 @@ pub struct Profile {
     pub offline: bool,
 }
 
+// Full search occasionally reports total=0 across every category while
+// quickSearch still returns tracks. Keep only matching parents and real IDs.
+fn catalog_backup(query: &str, hits: &[Value], extra: Option<&Value>, limit: usize) -> Value {
+    fn norm(text: &str) -> String {
+        text.to_lowercase().replace('ё', "е").chars().filter(|c| c.is_alphanumeric()).collect()
+    }
+    let key = norm(query);
+    let matches = |v: &Value| !key.is_empty() && norm(v["title"].as_str().unwrap_or("")).contains(&key);
+    let mut out = json!({"tracks":[], "artists":[], "releases":[], "playlists":[], "limited":true});
+    let mut seen = HashSet::new();
+    let mut add = |group: &str, item: &Value| {
+        let id = id_str(&item["id"]);
+        let list = out[group].as_array_mut().unwrap();
+        if list.len()<limit && !id.is_empty() && item["title"].is_string() && seen.insert((group.to_owned(),id)) {
+            list.push(item.clone());
+        }
+    };
+    for hit in hits {
+        match hit["__typename"].as_str() {
+            Some("Artist") => add("artists",hit),
+            Some("Playlist") => add("playlists",hit),
+            Some("Release") => add("releases",hit),
+            Some("Track") => {
+                add("tracks",hit);
+                for a in arr(&hit["artists"]).iter().filter(|a|matches(a)) {add("artists",a)}
+                if matches(&hit["release"]) {add("releases",&hit["release"])}
+            }
+            _ => {}
+        }
+    }
+    if let Some(artist)=extra {
+        for t in arr(&artist["popularTracks"]) {add("tracks",&t)}
+        for r in arr(&artist["releases"]) {add("releases",&r)}
+    }
+    out
+}
+
 impl ZvukClient {
     pub fn new() -> Self {
         let http = crate::net::builder()
@@ -329,6 +367,10 @@ impl ZvukClient {
             self.pending.lock().unwrap().clear();
         }
         *cur = token;
+    }
+
+    pub fn session_epoch(&self) -> u64 {
+        self.epoch.load(Ordering::Acquire)
     }
 
     fn cache_get(&self, key: &str) -> Option<Value> {
@@ -631,7 +673,9 @@ impl ZvukClient {
         let d = self
             .gql("quickSearch", &q, json!({ "query": query, "limit": limit }))
             .await?;
-        let items: Vec<Value> = arr(d.pointer("/quickSearch/content").unwrap_or(&Value::Null))
+        let content = d.pointer("/quickSearch/content").filter(|v| v.is_array())
+            .ok_or_else(|| ApiError::new("SEARCH", "Звук не вернул данные быстрого поиска"))?;
+        let items: Vec<Value> = arr(content)
             .into_iter()
             .filter(|x| {
                 matches!(
@@ -657,18 +701,44 @@ impl ZvukClient {
             a = artist_short(),
             r = release_short()
         );
-        let d = self
-            .gql("search", &q, json!({ "query": query, "limit": limit }))
-            .await?;
-        let s = d.get("search").cloned().unwrap_or(Value::Null);
-        let items = |k: &str| {
-            Value::Array(arr(s
-                .pointer(&format!("/{k}/items"))
-                .unwrap_or(&Value::Null)))
-        };
-        Ok(
-            json!({ "tracks": items("tracks"), "artists": items("artists"), "releases": items("releases"), "playlists": items("playlists") }),
-        )
+        let reply = self.gql("search", &q, json!({ "query": query, "limit": limit })).await;
+        let mut complete = false;
+        match reply {
+            Ok(d) => {
+                let mut out = json!({});
+                let mut sections = 0;
+                let mut found = false;
+                for k in ["tracks","artists","releases","playlists"] {
+                    let v = &d["search"][k]["items"];
+                    if v.is_array() { sections+=1; }
+                    let list = arr(v);
+                    found |= !list.is_empty();
+                    out[k] = Value::Array(list);
+                }
+                if found { return Ok(out); }
+                complete = sections==4;
+            }
+            Err(e) if e.code=="GRAPHQL" => {}
+            Err(e) => return Err(e),
+        }
+        let limit=limit.clamp(1,500);
+        let hits=self.quick_search(query,limit.min(30)).await?;
+        let hits=arr(&hits);
+        if hits.is_empty() && !complete {
+            return Err(ApiError::new("SEARCH","Поиск Звука временно недоступен. Повторите запрос."));
+        }
+        let mut out=catalog_backup(query,&hits,None,limit as usize);
+        if hits.is_empty(){out["limited"]=Value::Bool(false);return Ok(out)}
+        let exact=|s:&str|s.trim().to_lowercase().replace('ё',"е");
+        let key=exact(query);
+        if let Some(a)=arr(&out["artists"]).iter().find(|a|exact(a["title"].as_str().unwrap_or(""))==key){
+            let details=format!("query getArtists($ids: [ID!]!, $limit: Int) {{ getArtists(ids: $ids) {{ popularTracks(limit: $limit) {{ {} }} releases(limit: $limit) {{ {} }} }} }}",track(),release_short());
+            let request=self.gql("getArtists",&details,json!({"ids":[a["id"]],"limit":limit.min(100)}));
+            if let Ok(Ok(data))=tokio::time::timeout(Duration::from_secs(3),request).await {
+                out=catalog_backup(query,&hits,data.pointer("/getArtists/0"),limit as usize);
+            }
+        }
+        Ok(out)
     }
 
     pub async fn autocomplete(&self, query: &str) -> ApiResult {
@@ -949,7 +1019,7 @@ impl ZvukClient {
     pub async fn get_playlist(&self, id: &str) -> ApiResult {
         let q = format!("query getPlaylists($ids: [ID!]!) {{ getPlaylists(ids: $ids) {{ {PLAYLIST_SHORT} updated tracks {{ id }} }} }}");
         let d = self.gql("getPlaylists", &q, json!({ "ids": [id] })).await?;
-        let Some(mut pl) = d.pointer("/getPlaylists/0").cloned() else {
+        let Some(pl) = d.pointer("/getPlaylists/0").cloned() else {
             return Ok(Value::Null);
         };
         let ids: Vec<String> = arr(pl.get("tracks").unwrap_or(&Value::Null))
@@ -957,6 +1027,10 @@ impl ZvukClient {
             .map(|t| id_str(&t["id"]))
             .collect();
         let tracks = self.get_tracks(&ids).await?;
+        Ok(Self::playlist_with_tracks(pl, ids, tracks))
+    }
+
+    fn playlist_with_tracks(mut pl: Value, ids: Vec<String>, tracks: Vec<Value>) -> Value {
         let mut mosaic: Vec<String> = vec![];
         for t in &tracks {
             if let Some(s) = t.pointer("/release/image/src").and_then(Value::as_str) {
@@ -973,7 +1047,7 @@ impl ZvukClient {
             o.insert("tracks".into(), Value::Array(tracks));
             o.insert("mosaic".into(), json!(mosaic));
         }
-        Ok(pl)
+        pl
     }
 
     fn items(track_ids: &[String]) -> Value {
@@ -1068,6 +1142,30 @@ impl ZvukClient {
         Ok(
             json!({ "tracks": ids("tracks"), "releases": ids("releases"), "artists": ids("artists"), "playlists": ids("playlists") }),
         )
+    }
+
+    // Для средних библиотек достаточно одного упорядоченного ответа.
+    // При неполном наборе данных рендерер использует прежнюю загрузку по ID.
+    async fn liked_tracks(&self) -> ApiResult {
+        let q = format!(
+            "query userTracks($orderBy: TrackOrderByType, $orderDirection: OrderDirectionType) {{
+                collection {{ tracks(orderBy: $orderBy, orderDirection: $orderDirection) {{ {} }} }}
+            }}",
+            track()
+        );
+        let mut data = self
+            .gql(
+                "userTracks",
+                &q,
+                json!({
+                    "orderBy":"dateAdded","orderDirection":"desc"
+                }),
+            )
+            .await?;
+        Ok(data
+            .pointer_mut("/collection/tracks")
+            .map(Value::take)
+            .unwrap_or(Value::Null))
     }
 
     pub async fn get_liked_track_ids(&self) -> ApiResult {
@@ -1286,15 +1384,50 @@ impl ZvukClient {
         self.get_playlists_short(&ids).await
     }
 
-    /// Всё для вкладки «Популярное» одним вызовом: треки «Топ 100», чарты, хиты по десятилетиям и подборки.
-    pub async fn popular(&self) -> ApiResult {
+    async fn popular_top(&self) -> ApiResult {
+        self.playlist_inline(CHART_PLAYLIST_ID, 100).await
+    }
+
+    // Размер известен из карточки. Если вернулись неполные данные или
+    // список сократился, проверяем ещё раз через обычную загрузку по ID.
+    async fn playlist_inline(&self, id: &str, expected: usize) -> ApiResult {
+        let q = format!("query getPlaylists($ids: [ID!]!) {{ getPlaylists(ids: $ids) {{ {PLAYLIST_SHORT} updated tracks {{ {} }} }} }}", track());
+        let reply = self.gql("getPlaylists", &q, json!({"ids":[id]})).await;
+        match reply {
+            Ok(mut data) => {
+                if let Some(top) = data.pointer_mut("/getPlaylists/0") {
+                    if top["tracks"].as_array().is_some_and(|tracks| {
+                        tracks.len() >= expected
+                            && tracks.iter().all(|t| {
+                                (t["id"].is_string() || t["id"].is_number())
+                                    && t["title"].is_string()
+                                    && t["artists"].is_array()
+                                    && t["duration"].is_number()
+                            })
+                    }) {
+                        let tracks = top["tracks"]
+                            .as_array_mut()
+                            .map(std::mem::take)
+                            .unwrap_or_default();
+                        let ids = tracks.iter().map(|t| id_str(&t["id"])).collect();
+                        return Ok(Self::playlist_with_tracks(top.take(), ids, tracks));
+                    }
+                }
+            }
+            Err(e) if e.code != "GRAPHQL" => return Err(e),
+            Err(_) => {}
+        }
+        self.get_playlist(id).await
+    }
+
+    // Нижние полки могут загружаться после появления интерактивного чарта.
+    async fn popular_shelves(&self) -> ApiResult {
         let shelf_ids: Vec<String> = CHART_PLAYLIST_IDS
             .iter()
             .chain(DECADE_PLAYLIST_IDS.iter())
             .map(|s| s.to_string())
             .collect();
-        let (top, shelves, editorial) = futures::join!(
-            self.get_playlist(CHART_PLAYLIST_ID),
+        let (shelves, editorial) = futures::join!(
             self.get_playlists_short(&shelf_ids),
             self.editorial_playlists()
         );
@@ -1304,19 +1437,17 @@ impl ZvukClient {
                 .filter_map(|id| shelves.iter().find(|p| id_str(&p["id"]) == *id).cloned())
                 .collect()
         };
-        let top = top?;
         Ok(json!({
-            "top": {
-                "id": CHART_PLAYLIST_ID,
-                "title": top.get("title").cloned().unwrap_or(json!("Топ 100")),
-                "description": top.get("description").cloned().unwrap_or(Value::Null),
-                "updated": top.get("updated").cloned().unwrap_or(Value::Null),
-                "tracks": top.get("tracks").cloned().unwrap_or(json!([])),
-            },
             "charts": pick(&CHART_PLAYLIST_IDS),
             "decades": pick(&DECADE_PLAYLIST_IDS),
             "editorial": editorial.unwrap_or(json!([])),
         }))
+    }
+
+    pub async fn popular(&self) -> ApiResult {
+        let (top, mut data) = futures::try_join!(self.popular_top(), self.popular_shelves())?;
+        data["top"] = top;
+        Ok(data)
     }
 
     /// Лёгкая страница истории для итогов. Подробные карточки догружаются отдельно пакетами:
@@ -1349,8 +1480,8 @@ impl ZvukClient {
         Ok(json!({ "items": items, "rawCount": raw_count }))
     }
 
-    /// Обычная страница «История» по-прежнему получает полные треки одним запросом.
-    pub async fn listening_history(&self, limit: i64) -> ApiResult {
+    /// Листание истории учитывает все события. Без смещения возвращается прежний массив треков.
+    async fn listening_history(&self, limit: i64, offset: Option<i64>) -> ApiResult {
         let q = format!(
             "query listeningHistory($limit: Int, $offset: Int) {{ listeningHistory(limit: $limit, offset: $offset) {{
         lastListeningDttm mediaContent {{ __typename ... on Track {{ {} }} }} }} }}",
@@ -1360,12 +1491,13 @@ impl ZvukClient {
             .gql(
                 "listeningHistory",
                 &q,
-                json!({ "limit": limit, "offset": 0 }),
+                json!({ "limit": limit, "offset": offset.unwrap_or_default() }),
             )
             .await?;
-        Ok(Value::Array(
-            arr(d.get("listeningHistory").unwrap_or(&Value::Null))
-                .into_iter()
+        let rows = arr(d.get("listeningHistory").unwrap_or(&Value::Null));
+        let raw_count = rows.len();
+        let items = Value::Array(
+            rows.into_iter()
                 .filter_map(|x| {
                     let mut c = x.get("mediaContent")?.clone();
                     if c.get("__typename").and_then(Value::as_str) != Some("Track") {
@@ -1377,7 +1509,14 @@ impl ZvukClient {
                     Some(c)
                 })
                 .collect(),
-        ))
+        );
+        // Смещение относится ко всем событиям, включая записи других типов.
+        // Вызовы с одним аргументом (главная, статистика) по-прежнему получают массив.
+        if offset.is_some() {
+            Ok(json!({ "items": items, "rawCount": raw_count }))
+        } else {
+            Ok(items)
+        }
     }
 
     pub async fn recently_played(&self, limit: i64) -> ApiResult {
@@ -1426,14 +1565,26 @@ impl ZvukClient {
                 method,
                 "getCollectionIds"
                     | "getLikedTrackIds"
+                    | "getLikedTracks"
                     | "listeningHistory"
                     | "recentlyPlayed"
                     | "getSubscription"
             );
         let epoch = self.epoch.load(Ordering::Acquire);
-        let cache_key = format!("{method}\u{1}{}", Value::Array(args.to_vec()));
-        let key = format!("{epoch}\u{1}{cache_key}");
-        if ttl.is_some() {
+        // Массивы медиатеки бывают большими. Для одиночных вызовов ключ не нужен.
+        // После ошибки CDN прежний URL не должен вернуться из получасового
+        // кэша. Флаг обновления локальный, ключ остаётся общим для id и качества.
+        let refresh = method == "getStream" && args.get(2).and_then(Value::as_bool) == Some(true);
+        let cache_key = if shared {
+            let payload = serde_json::to_string(if refresh { &args[..2] } else { args })
+                .map_err(|error| ApiError::new("JSON", error.to_string()))?;
+            format!("{method}\u{1}{payload}")
+        } else {
+            String::new()
+        };
+        if refresh {
+            self.cache.lock().unwrap().remove(&cache_key);
+        } else if ttl.is_some() {
             if let Some(v) = self.cache_get(&cache_key) {
                 return Ok(v);
             }
@@ -1441,6 +1592,7 @@ impl ZvukClient {
 
         let mut sender = None;
         if shared {
+            let key = format!("{epoch}\u{1}{cache_key}");
             let waiter = {
                 let mut pending = self.pending.lock().unwrap();
                 if let Some(rx) = pending.get(&key) {
@@ -1448,7 +1600,7 @@ impl ZvukClient {
                 } else {
                     let (tx, rx) = watch::channel(None);
                     pending.insert(key.clone(), rx);
-                    sender = Some(tx);
+                    sender = Some((key, tx));
                     None
                 }
             };
@@ -1471,9 +1623,12 @@ impl ZvukClient {
         }
 
         let r = fetch().await;
-        if let Some(tx) = sender {
+        if let Some((key, tx)) = sender {
             self.pending.lock().unwrap().remove(&key);
-            let _ = tx.send(Some(r.clone()));
+            // После удаления из pending подписаться на этот ответ уже нельзя.
+            if tx.receiver_count() > 0 {
+                let _ = tx.send(Some(r.clone()));
+            }
         }
         if self.epoch.load(Ordering::Acquire) != epoch {
             return Err(ApiError::new("STALE", "Ответ прежней сессии отброшен."));
@@ -1482,7 +1637,9 @@ impl ZvukClient {
             // превью (30 с без подписки) не кэшируем: после входа должен прийти полный трек
             let preview =
                 method == "getStream" && v.get("preview").and_then(Value::as_bool).unwrap_or(false);
-            if !preview && !v.is_null() {
+            let transient = method == "search" && (v["limited"]==true ||
+                ["tracks","artists","releases","playlists"].iter().all(|k|v[*k].as_array().is_none_or(Vec::is_empty)));
+            if !preview && !transient && !v.is_null() {
                 self.cache_put(cache_key, v, ttl);
             }
         }
@@ -1496,14 +1653,14 @@ impl ZvukClient {
     }
 
     async fn call_api(&self, method: &str, args: &[Value]) -> ApiResult {
-        let a = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
-        let s = |i: usize| id_str(&a(i));
+        let a = |i: usize| args.get(i).unwrap_or(&Value::Null);
+        let s = |i: usize| id_str(a(i));
         let n = |i: usize, d: i64| a(i).as_f64().map(|f| f as i64).unwrap_or(d);
         match method {
             "quickSearch" => self.quick_search(&s(0), n(1, 10)).await,
             "search" => self.search(&s(0), n(1, 30)).await,
             "autocomplete" => self.autocomplete(&s(0)).await,
-            "getTracks" => Ok(Value::Array(self.get_tracks(&ids_of(&a(0))).await?)),
+            "getTracks" => Ok(Value::Array(self.get_tracks(&ids_of(a(0))).await?)),
             "getStream" => {
                 let q = a(1).as_str().unwrap_or("high").to_string();
                 self.get_stream(&s(0), &q).await
@@ -1513,28 +1670,47 @@ impl ZvukClient {
             "getRelease" => self.get_release(&s(0)).await,
             "getArtist" => self.get_artist(&s(0)).await,
             "getArtistTracks" => self.get_artist_tracks(&s(0), n(1, 100)).await,
-            "getReleasesShort" => self.get_releases_short(&ids_of(&a(0))).await,
-            "getArtistsShort" => self.get_artists_short(&ids_of(&a(0))).await,
-            "getPlaylistsShort" => self.get_playlists_short(&ids_of(&a(0))).await,
-            "getPlaylist" => self.get_playlist(&s(0)).await,
-            "createPlaylist" => self.create_playlist(&s(0), &ids_of(&a(1))).await,
-            "addTracksToPlaylist" => self.add_tracks_to_playlist(&s(0), &ids_of(&a(1))).await,
-            "updatePlaylist" => self.update_playlist(&s(0), &a(1)).await,
+            "getReleasesShort" => self.get_releases_short(&ids_of(a(0))).await,
+            "getArtistsShort" => self.get_artists_short(&ids_of(a(0))).await,
+            "getPlaylistsShort" => self.get_playlists_short(&ids_of(a(0))).await,
+            "getPlaylist" => match a(1).as_u64() {
+                Some(size @ 1..=500) => self.playlist_inline(&s(0), size as usize).await,
+                _ => self.get_playlist(&s(0)).await,
+            },
+            "createPlaylist" => self.create_playlist(&s(0), &ids_of(a(1))).await,
+            "addTracksToPlaylist" => self.add_tracks_to_playlist(&s(0), &ids_of(a(1))).await,
+            "updatePlaylist" => self.update_playlist(&s(0), a(1)).await,
             "renamePlaylist" => self.rename_playlist(&s(0), &s(1)).await,
             "deletePlaylist" => self.delete_playlist(&s(0)).await,
             "getCollectionIds" => self.get_collection_ids().await,
             "getLikedTrackIds" => self.get_liked_track_ids().await,
-            "like" => self.like(&a(0), &s(1), true).await,
-            "unlike" => self.like(&a(0), &s(1), false).await,
+            "getLikedTracks" => self.liked_tracks().await,
+            "getReleaseCredits" => Ok(Value::Array(
+                self.short_list(
+                    "getReleases",
+                    "getReleases",
+                    "id tracks { id artists { id } }",
+                    &ids_of(a(0)),
+                    20,
+                )
+                .await?,
+            )),
+            "popularTop" => self.popular_top().await,
+            "popularShelves" => self.popular_shelves().await,
+            "like" => self.like(a(0), &s(1), true).await,
+            "unlike" => self.like(a(0), &s(1), false).await,
             "hideTrack" => self.hide_track(&s(0)).await,
-            "personalWave" => self.personal_wave(n(0, 10), &a(1)).await,
-            "getWaves" => self.get_waves(&ids_of(&a(0))).await,
+            "personalWave" => self.personal_wave(n(0, 10), a(1)).await,
+            "getWaves" => self.get_waves(&ids_of(a(0))).await,
             "waveContent" => self.wave_content(&s(0)).await,
-            "radio" => self.radio(&a(0), &s(1), n(2, 0), n(3, 25)).await,
-            "recommendations" => self.recommendations(&a(0)).await,
+            "radio" => self.radio(a(0), &s(1), n(2, 0), n(3, 25)).await,
+            "recommendations" => self.recommendations(a(0)).await,
             "synthesisPlaylists" => self.synthesis_playlists().await,
             "popular" => self.popular().await,
-            "listeningHistory" => self.listening_history(n(0, 50)).await,
+            "listeningHistory" => {
+                self.listening_history(n(0, 50), args.get(1).map(|_| n(1, 0).max(0)))
+                    .await
+            }
             "recentlyPlayed" => self.recently_played(n(0, 20)).await,
             "getSubscription" => self.get_subscription().await,
             _ => Err(ApiError::new("BAD_METHOD", method.to_string())),
@@ -1545,6 +1721,26 @@ impl ZvukClient {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn search_recovers_matching_artist() {
+        let hit=json!({"__typename":"Track","id":1,"title":"Песня","artists":[{"id":"7","title":"Кино"},{"id":8,"title":"Гость"}]});
+        let v=catalog_backup("кино",&[hit.clone(),hit],Some(&json!({"popularTracks":[{"id":"2","title":"Трек"}]})),10);
+        assert_eq!(v["artists"].as_array().unwrap().len(),1);
+        assert_eq!(v["tracks"].as_array().unwrap().len(),2);
+        assert_eq!(v["artists"][0]["id"],"7");
+        assert!(v["releases"].as_array().unwrap().is_empty());
+    }
+    #[tokio::test]
+    #[ignore = "explicit guest catalog integration check"]
+    async fn guest_catalog() {
+        let client=ZvukClient::new();
+        client.set_token(client.anonymous_token().await.unwrap());
+        for query in ["atomic heart","Кино","Metallica"] {
+            let v=client.search(query,30).await.unwrap();
+            println!("{query} {:?} {:?}",["tracks","artists","releases","playlists"].map(|k| v[k].as_array().unwrap().len()),v["artists"][0]["title"]);
+            assert!(!v["tracks"].as_array().unwrap().is_empty());
+        }
+    }
     use futures::future::join_all;
     use std::sync::Arc;
 
@@ -1593,6 +1789,30 @@ mod tests {
             .unwrap();
         assert_eq!(calls.load(Ordering::SeqCst), 1);
         assert!(client.pending.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn stream_retry_replaces_the_signed_url_in_the_original_cache_entry() {
+        let client = ZvukClient::new();
+        let args = [json!("42"), json!("flac")];
+        let first = client
+            .call_dispatch("getStream", &args, || async { Ok(json!("first")) })
+            .await
+            .unwrap();
+        assert_eq!(first, "first");
+        let forced = [args[0].clone(), args[1].clone(), json!(true)];
+        let fresh = client
+            .call_dispatch("getStream", &forced, || async { Ok(json!("new")) })
+            .await
+            .unwrap();
+        assert_eq!(fresh, "new");
+        let cached = client
+            .call_dispatch("getStream", &args, || async {
+                panic!("expected cache hit")
+            })
+            .await
+            .unwrap();
+        assert_eq!(cached, "new");
     }
 
     #[tokio::test(flavor = "current_thread")]

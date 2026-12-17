@@ -1,15 +1,21 @@
 /* NOVA: Синхронизация — четыре дорожки на общих аудиочасах. */
 .view.pulse-view { height: 100%; min-height: 0; padding: 16px !important; overflow: hidden; }
-.pulse-shell { --pulse-mint:#ace8d0; --pulse-lilac:#bcb2f4; --pulse-pink:#f3b8cf; --pulse-amber:#f2cf8b; display:grid; grid-template-rows:auto minmax(0,1fr) auto; gap:13px; height:100%; min-height:0; color:var(--text); }
+.pulse-shell { --pulse-mint:var(--accent); --pulse-lilac:#bcb2f4; --pulse-pink:#f3b8cf; --pulse-amber:#f2cf8b; display:grid; grid-template-rows:auto minmax(0,1fr) auto; gap:13px; height:100%; min-height:0; color:var(--text); }
 .pulse-head { display:flex; align-items:center; justify-content:space-between; min-height:61px; padding:0 4px; }
 .pulse-kicker { color:var(--pulse-mint); font-size:8px; font-weight:650; letter-spacing:1.35px; }
 .pulse-head h1 { margin:5px 0 0; font-size:29px; line-height:1; font-weight:520; letter-spacing:-1.1px; }
 .pulse-head-status { display:flex; align-items:center; gap:8px; color:var(--text-3); font-size:9px; }
-.pulse-head-status i { width:5px; height:5px; border-radius:50%; background:var(--pulse-mint); box-shadow:0 0 0 5px rgba(172,232,208,.06),0 0 18px rgba(172,232,208,.3); }
+.pulse-head-status i { width:5px; height:5px; border-radius:50%; background:var(--pulse-mint); box-shadow:0 0 0 5px rgb(from var(--accent) r g b /.06),0 0 18px rgb(from var(--accent) r g b /.3); }
 .pulse-layout { display:grid; grid-template-columns:minmax(0,1fr) 292px; gap:13px; min-height:0; }
-.pulse-stage { position:relative; min-width:0; min-height:0; overflow:hidden; border-radius:22px; background:#080b17; box-shadow:inset 0 0 0 1px rgba(172,232,208,.1),0 18px 55px rgba(0,0,0,.18); isolation:isolate; }
+.pulse-stage { position:relative; min-width:0; min-height:0; overflow:hidden; border-radius:22px; background:#080b17; box-shadow:inset 0 0 0 1px rgb(from var(--accent) r g b /.1),0 18px 55px rgba(0,0,0,.18); isolation:isolate; }
 .pulse-canvas { position:absolute; z-index:1; inset:0; display:block; width:100%; height:100%; outline:0; cursor:default; touch-action:none; }
-.pulse-canvas:focus-visible { box-shadow:inset 0 0 0 2px rgba(172,232,208,.5); }
+/* WebGL-холст 3D-сцены лежит под панелью и появляется только после компиляции шейдеров. */
+.pulse-stage3d { position:absolute; z-index:0; inset:0; display:block; width:100%; height:100%; opacity:0; transition:opacity .22s ease; }
+.pulse-stage.has-stage3d .pulse-stage3d { opacity:1; }
+.pulse-canvas:focus-visible { box-shadow:inset 0 0 0 2px rgb(from var(--accent) r g b /.5); }
+/* Пока под панелью рисуется 3D-сцена, холст должен быть прозрачным: иначе он закрывает её. */
+.pulse-shell .pulse-stage.has-stage3d .sync-canvas { background: transparent; }
+body.reduce-motion .pulse-stage3d { transition:none; }
 .pulse-stage::after { content:''; position:absolute; z-index:3; inset:0; pointer-events:none; box-shadow:inset 0 0 85px rgba(0,0,0,.35); }
 .pulse-hud { position:absolute; z-index:5; left:22px; right:22px; top:auto; bottom:16px; display:flex; align-items:flex-end; justify-content:space-between; gap:20px; pointer-events:none; }
 .pulse-hud > div { display:flex; flex-direction:column; gap:4px; padding:8px 12px; border-radius:8px; background:rgba(24,7,65,.78); box-shadow:inset 0 0 0 1px rgba(222,157,255,.2); }
@@ -34,12 +40,28 @@
 .sync-chart-info { position:absolute; z-index:5; left:20px; top:67px; max-width:calc(100% - 40px); padding:5px 8px; border-radius:6px; color:#8798ac; background:rgba(7,11,18,.5); font-size:7px; letter-spacing:.25px; pointer-events:none; }
 .pulse-overlay { position:absolute; z-index:8; inset:0; display:grid; place-items:center; padding:61px 22px 25px; background:linear-gradient(90deg,rgba(4,7,14,.3),rgba(4,7,14,.08),rgba(4,7,14,.3)); pointer-events:none; }
 .pulse-overlay:empty { display:none; }
-.pulse-dialog { display:flex; flex-direction:column; align-items:center; width:min(460px,100%); max-height:100%; overflow:auto; padding:27px 31px; border-radius:20px; text-align:center; background:rgba(10,15,25,.95); box-shadow:inset 0 0 0 1px rgba(172,232,208,.12),0 24px 70px rgba(0,0,0,.42); pointer-events:auto; animation:pulseDialogIn .35s var(--nova-ease); scrollbar-width:thin; }
+/* Переходы между состояниями диалога: карточка 0.3s, затемнение 0.25s, выход 0.16s — одна кривая. */
+.pulse-overlay > * { grid-area:1 / 1; }
+.pulse-overlay-ghost { display:grid; place-items:center; pointer-events:none; }
+.pulse-overlay-ghost .pulse-dialog { pointer-events:none; animation:pulseDialogOut .16s cubic-bezier(.22,1,.36,1) both; }
+.pulse-overlay.is-in { animation:pulseDimIn .25s cubic-bezier(.22,1,.36,1) both; }
+.pulse-overlay.is-out { animation:pulseDimOut .16s cubic-bezier(.22,1,.36,1) both; }
+/* Пауза проявляется растворением, результат вырастает, а звёзды появляются по очереди. */
+.pulse-overlay[data-pg-state="pause"] > .pulse-dialog { animation-name:pulseDialogFade; }
+.pulse-overlay[data-pg-state="result"] > .pulse-dialog { animation-name:pulseResultIn; }
+.pulse-overlay > .pulse-countdown { animation:pulseDialogFade .3s cubic-bezier(.22,1,.36,1) both; }
+.pulse-dialog.result .sync-result-stars span { animation:pulseStarIn .34s cubic-bezier(.22,1,.36,1) both; }
+.pulse-dialog.result .sync-result-stars span:not(.earned) { animation-name:pulseStarFade; }
+.pulse-dialog.result .sync-result-stars span:nth-child(2) { animation-delay:.05s; }
+.pulse-dialog.result .sync-result-stars span:nth-child(3) { animation-delay:.1s; }
+.pulse-dialog.result .sync-result-stars span:nth-child(4) { animation-delay:.15s; }
+.pulse-dialog.result .sync-result-stars span:nth-child(5) { animation-delay:.2s; }
+.pulse-dialog { display:flex; flex-direction:column; align-items:center; width:min(460px,100%); max-height:100%; overflow:auto; padding:27px 31px; border-radius:20px; text-align:center; background:rgba(10,15,25,.95); box-shadow:inset 0 0 0 1px rgb(from var(--accent) r g b /.12),0 24px 70px rgba(0,0,0,.42); pointer-events:auto; animation:pulseDialogIn .3s cubic-bezier(.22,1,.36,1); scrollbar-width:thin; }
 .pulse-dialog h2 { margin:12px 0 13px; font-size:clamp(30px,3vw,43px); line-height:1.03; font-weight:510; letter-spacing:-1.7px; }
 .pulse-dialog p { max-width:380px; margin:0 0 18px; color:#b2bdc7; font-size:11px; line-height:1.65; }
 .pulse-dialog > small { margin-top:14px; color:#85919d; font-size:8px; line-height:1.55; }
 .pulse-primary,.pulse-secondary { min-width:196px; min-height:42px; padding:10px 17px; border-radius:11px; font-size:12px; font-weight:600; cursor:pointer; }
-.pulse-primary { color:#15241e; background:var(--pulse-mint); box-shadow:0 10px 28px rgba(172,232,208,.12); }
+.pulse-primary { color:#15241e; background:var(--pulse-mint); box-shadow:0 10px 28px rgb(from var(--accent) r g b /.12); }
 .pulse-primary:hover { background:#c6f5e3; transform:translateY(-1px); }
 .pulse-secondary { margin-top:4px; color:var(--text-2); background:transparent; }
 .pulse-secondary:hover { color:var(--text); background:rgba(255,255,255,.045); }
@@ -60,13 +82,13 @@
 .pulse-dialog.result .sync-result-stars span { font-size:27px; }
 .pulse-dialog.result .pulse-result-score { font-size:34px; margin-bottom:10px; }
 .pulse-dialog.result .pulse-primary { min-height:38px; }
-.sync-unlocks { margin:-4px 0 14px; padding:9px 13px; border:1px solid rgba(172,232,208,.18); border-radius:10px; color:var(--pulse-mint); background:rgba(172,232,208,.055); font-size:9px; }
+.sync-unlocks { margin:-4px 0 14px; padding:9px 13px; border:1px solid rgb(from var(--accent) r g b /.18); border-radius:10px; color:var(--pulse-mint); background:rgb(from var(--accent) r g b /.055); font-size:9px; }
 .sync-unlocks b { margin-left:5px; }
 .sync-prepare-meter { width:min(260px,90%); height:5px; overflow:hidden; border-radius:5px; background:rgba(255,255,255,.08); }
 .sync-prepare-meter i { display:block; width:4%; height:100%; border-radius:inherit; background:linear-gradient(90deg,var(--pulse-lilac),var(--pulse-mint)); transition:width .25s ease; }
 .pulse-countdown { display:flex; flex-direction:column; align-items:center; max-width:100%; color:var(--text); text-align:center; pointer-events:none; }
 .pulse-countdown small { color:var(--pulse-mint); font-size:8px; letter-spacing:1.4px; }
-.pulse-countdown b { margin:12px 0; font-size:108px; line-height:1; font-weight:300; text-shadow:0 0 55px rgba(172,232,208,.2); animation:pulseCount .9s ease-out; }
+.pulse-countdown b { margin:12px 0; font-size:108px; line-height:1; font-weight:300; text-shadow:0 0 55px rgb(from var(--accent) r g b /.2); animation:pulseCount .9s ease-out; }
 .pulse-countdown span { max-width:420px; padding:8px 12px; border-radius:8px; color:#c0cad2; background:rgba(7,11,16,.8); font-size:9px; line-height:1.5; }
 .pulse-side { display:flex; flex-direction:column; gap:10px; min-width:0; min-height:0; overflow-x:hidden; overflow-y:auto; scrollbar-width:thin; scrollbar-color:rgba(255,255,255,.1) transparent; }
 .pulse-side > section { flex:none; border-radius:15px; background:#151a22; box-shadow:inset 0 0 0 1px rgba(255,255,255,.055); }
@@ -111,13 +133,13 @@
 .pulse-sfx { display:flex; align-items:center; justify-content:space-between; width:100%; min-height:25px; color:var(--text-2); font-size:9px; cursor:pointer; }
 .pulse-sfx i { position:relative; width:28px; height:16px; flex:none; border-radius:10px; background:rgba(255,255,255,.1); }
 .pulse-sfx i::after { content:''; position:absolute; left:3px; top:3px; width:10px; height:10px; border-radius:50%; background:#8c96a2; transition:transform .2s ease,background .2s ease; }
-.pulse-sfx[aria-pressed="true"] i { background:rgba(172,232,208,.2); }
+.pulse-sfx[aria-pressed="true"] i { background:rgb(from var(--accent) r g b /.2); }
 .pulse-sfx[aria-pressed="true"] i::after { transform:translateX(12px); background:var(--pulse-mint); }
 .pulse-diagnostics { margin-top:auto; padding:0 5px; color:#6f7b87; font-size:7px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .pulse-controls { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)) 100px; gap:8px; }
 .pulse-controls button { display:flex; align-items:center; justify-content:center; gap:8px; min-height:49px; border-radius:12px; color:var(--text-2); background:#151a22; box-shadow:inset 0 0 0 1px rgba(255,255,255,.055); transition:transform .12s ease,background .12s ease,opacity .12s ease; cursor:pointer; touch-action:none; user-select:none; }
 .pulse-controls button:hover:not(:disabled),.pulse-controls button.pressed { background:#202a34; }
-.pulse-controls button.pressed { transform:translateY(2px); box-shadow:inset 0 0 0 1px rgba(172,232,208,.25); }
+.pulse-controls button.pressed { transform:translateY(2px); box-shadow:inset 0 0 0 1px rgb(from var(--accent) r g b /.25); }
 .pulse-controls button:disabled { opacity:.38; cursor:default; }
 .pulse-controls kbd { font-family:inherit; font-size:13px; } .pulse-controls button > span { font-size:7px; letter-spacing:1px; }
 .pulse-controls button:nth-child(1) kbd { color:var(--pulse-lilac); }
@@ -129,10 +151,17 @@
 .pulse-loading { min-height:60vh; display:flex; align-items:center; justify-content:center; gap:12px; color:var(--text-2); }
 .pulse-loading span { width:20px; height:20px; border:2px solid var(--line); border-top-color:var(--nova-mint); border-radius:50%; animation:novaSyncSpin 1s linear infinite; }
 @keyframes pulseDialogIn { from { opacity:0; transform:translateY(9px) scale(.98); } to { opacity:1; transform:none; } }
+@keyframes pulseDialogOut { from { opacity:1; transform:none; } to { opacity:0; transform:translateY(5px) scale(.98); } }
+@keyframes pulseDialogFade { from { opacity:0; } to { opacity:1; } }
+@keyframes pulseResultIn { from { opacity:0; transform:scale(.92); } to { opacity:1; transform:none; } }
+@keyframes pulseDimIn { from { opacity:0; } to { opacity:1; } }
+@keyframes pulseDimOut { from { opacity:1; } to { opacity:0; } }
+@keyframes pulseStarIn { from { opacity:0; transform:scale(.35) rotate(-18deg); } to { opacity:1; transform:none; } }
+@keyframes pulseStarFade { from { opacity:0; } to { opacity:1; } }
 @keyframes pulseCount { from { opacity:.2; transform:scale(1.25); } to { opacity:1; transform:scale(1); } }
-body.reduce-motion .pulse-dialog,body.reduce-motion .pulse-countdown b { animation:none !important; }
+body.reduce-motion .pulse-dialog,body.reduce-motion .pulse-countdown b,body.reduce-motion .pulse-overlay,body.reduce-motion .pulse-overlay-ghost { animation:none !important; }
 body.reduce-motion .pulse-energy > span > i,body.reduce-motion .pulse-sfx i::after,body.reduce-motion .sync-prepare-meter i { transition:none; }
-@media (prefers-reduced-motion:reduce) { .pulse-dialog,.pulse-countdown b { animation:none !important; } }
+@media (prefers-reduced-motion:reduce) { .pulse-dialog,.pulse-countdown b,.pulse-overlay,.pulse-overlay-ghost { animation:none !important; } .pulse-stage3d { transition:none; } }
 @media (max-width:1180px) { .pulse-layout { grid-template-columns:minmax(0,1fr) 250px; } .pulse-side { gap:8px; } .pulse-dialog { padding:23px; } }
 @media (max-width:920px) {
   .view.pulse-view { overflow:auto; }
@@ -169,3 +198,42 @@ body.reduce-motion .pulse-energy > span > i,body.reduce-motion .pulse-sfx i::aft
   .pulse-dialog > small { margin-top:9px; } .pulse-primary,.pulse-secondary { min-height:36px; padding:7px 15px; }
   .pulse-result-score { font-size:34px; margin-bottom:10px; } .pulse-controls button { min-height:42px; }
 }
+
+
+/* Повторная калибровка доступна и до игры, и поверх активной сцены. */
+.sync-calibrate-open { position:absolute; z-index:9; top:15px; right:15px; min-height:27px; padding:5px 9px; border:1px solid rgb(from var(--accent) r g b /.16); border-radius:8px; color:#b7c8d2; background:rgba(7,12,19,.68); backdrop-filter:blur(10px); font-size:8px; cursor:pointer; transition:color .16s ease,border-color .16s ease,background .16s ease; }
+.sync-calibrate-open:hover { color:var(--pulse-mint); border-color:rgb(from var(--accent) r g b /.42); background:rgba(12,23,29,.9); }
+.pulse-shell[data-state="calibrate"] .sync-calibrate-open { display:none; }
+.pulse-calibrate-button { display:flex; align-items:center; justify-content:space-between; width:100%; min-height:34px; margin:3px 0 5px; padding:6px 10px; border:1px solid rgb(from var(--accent) r g b /.14); border-radius:9px; color:var(--pulse-mint); background:rgb(from var(--accent) r g b /.055); font-size:9px; cursor:pointer; }
+.pulse-calibrate-button:hover { background:rgb(from var(--accent) r g b /.1); border-color:rgb(from var(--accent) r g b /.32); }
+.pulse-calibrate-button kbd { min-width:19px; padding:2px 4px; border:1px solid rgba(255,255,255,.1); border-radius:4px; color:var(--text-3); background:rgba(0,0,0,.16); font-family:inherit; font-size:7px; text-align:center; }
+.pulse-dialog.pulse-calibration { width:min(510px,100%); padding:25px 29px; }
+.pulse-calibration h2 { margin:9px 0 10px; font-size:clamp(27px,3vw,39px); }
+.pulse-calibration p { margin-bottom:14px; }
+.calibration-orbit { position:relative; display:grid; place-items:center; width:116px; height:116px; margin:6px auto 18px; border:1px solid rgb(from var(--accent) r g b /.25); border-radius:50%; color:var(--pulse-mint); background:radial-gradient(circle,rgb(from var(--accent) r g b /.09),rgb(from var(--accent) r g b /.015) 60%,transparent 61%); box-shadow:0 0 45px rgb(from var(--accent) r g b /.07),inset 0 0 30px rgb(from var(--accent) r g b /.05); }
+.calibration-orbit::before,.calibration-orbit::after { content:''; position:absolute; border:1px solid rgb(from var(--accent) r g b /.1); border-radius:50%; inset:12px; }
+.calibration-orbit::after { inset:-9px; border-style:dashed; opacity:.45; }
+.calibration-orbit b { display:flex; flex-direction:column; font-size:27px; font-weight:550; font-variant-numeric:tabular-nums; }
+.calibration-orbit small { color:var(--text-3); font-size:7px; font-weight:400; }
+.calibration-target { position:relative; display:grid; place-items:center; width:126px; height:126px; margin:4px auto 17px; border:2px solid rgb(from var(--accent) r g b /.55); border-radius:50%; color:#d8fff1; background:radial-gradient(circle,rgb(from var(--accent) r g b /.16),rgba(24,40,43,.65) 65%); box-shadow:0 0 0 10px rgb(from var(--accent) r g b /.035),0 0 45px rgb(from var(--accent) r g b /.12); cursor:pointer; touch-action:manipulation; user-select:none; transition:transform .07s linear,border-color .07s linear,box-shadow .07s linear; }
+.calibration-target::before { content:''; position:absolute; inset:15px; border:1px solid rgb(from var(--accent) r g b /.25); border-radius:50%; }
+.calibration-target i { position:absolute; inset:6px; border:1px dashed rgb(from var(--accent) r g b /.26); border-radius:50%; }
+.calibration-target b { font-size:13px; letter-spacing:2px; }
+.calibration-target.is-beat { transform:scale(.9); border-color:#ecfff8; background:radial-gradient(circle,rgba(218,255,243,.48),rgba(71,155,129,.35) 65%); box-shadow:0 0 0 16px rgb(from var(--accent) r g b /.07),0 0 75px rgb(from var(--accent) r g b /.38); }
+.calibration-progress { display:flex; justify-content:space-between; gap:16px; width:100%; margin:0 0 9px; color:var(--text-3); font-size:9px; font-variant-numeric:tabular-nums; }
+.calibration-progress span:first-child { color:var(--pulse-mint); font-weight:600; }
+.calibration-result { display:flex; flex-direction:column; align-items:center; width:100%; margin:3px 0 17px; padding:16px; border:1px solid rgb(from var(--accent) r g b /.15); border-radius:13px; background:rgb(from var(--accent) r g b /.045); }
+.calibration-result > small { color:var(--text-3); font-size:7px; letter-spacing:1.2px; }
+.calibration-result > b { margin:5px 0; color:var(--pulse-mint); font-size:43px; font-weight:520; font-variant-numeric:tabular-nums; }
+.calibration-result > b i { font-size:15px; font-style:normal; }
+.calibration-result > span { color:var(--text-2); font-size:9px; }
+.pulse-shell.overdrive-ready .pulse-energy small { border-color:#fff19a; color:#fffbd7; box-shadow:0 0 0 4px rgba(104,74,12,.45),0 0 27px rgba(255,218,85,.6); }
+.pulse-shell.overdrive-ready .pulse-energy output { color:#fff19a; }
+.pulse-controls .pulse-overdrive.ready { color:#fff3aa; background:rgba(112,82,17,.24); box-shadow:inset 0 0 0 1px rgba(255,230,118,.38),0 0 19px rgba(255,205,73,.13); animation:overdriveReady 1.25s ease-in-out infinite; }
+@keyframes overdriveReady { 50% { box-shadow:inset 0 0 0 1px rgba(255,230,118,.62),0 0 25px rgba(255,205,73,.28); } }
+body.reduce-motion .sync-calibrate-open,body.reduce-motion .calibration-target { transition:none; }
+body.reduce-motion .calibration-target.is-beat { transform:none; }
+body.reduce-motion .pulse-controls .pulse-overdrive.ready { animation:none; }
+@media (prefers-reduced-motion:reduce) { .sync-calibrate-open,.calibration-target { transition:none; } .calibration-target.is-beat { transform:none; } .pulse-controls .pulse-overdrive.ready { animation:none; } }
+@media (max-width:600px) { .sync-calibrate-open { top:12px; right:12px; font-size:7px; } .pulse-dialog.pulse-calibration { padding:19px; } .calibration-target { width:108px; height:108px; } .calibration-progress { font-size:8px; } }
+@media (max-height:760px) { .pulse-dialog.pulse-calibration { padding:17px 23px; } .calibration-orbit { width:88px; height:88px; margin-bottom:12px; } .calibration-target { width:100px; height:100px; margin-bottom:11px; } }

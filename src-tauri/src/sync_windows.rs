@@ -185,9 +185,8 @@ struct Match {
     rate: f64,
 }
 
-/// Пересчёт признаков клипа на временную шкалу трека: clipTime = trackTime * rate + offset.
-/// Клип со скоростью rate содержит опорный сигнал r[i * rate]. Чтобы совместить его с r,
-/// читаем кадры клипа в обратном направлении: q[i / rate]. FFT повторно не вычисляется.
+/// Растяжение окна на временную шкалу трека без повторного вычисления FFT.
+/// Коэффициент растяжения обратен скорости часов видео относительно трека.
 fn warp_frames(q: &Frames, rate: f64) -> Frames {
     if q.len() < 2 || (rate - 1.0).abs() < 0.0001 {
         return q.clone();
@@ -215,27 +214,49 @@ fn warp_frames(q: &Frames, rate: f64) -> Frames {
 fn refine_matches(q: &Frames, r: &Frames, lo: isize, hi: isize, k: usize) -> Vec<Match> {
     let coarse = matches(q, r, lo, hi, k);
     let mut out = Vec::new();
+    if coarse.is_empty() {
+        return out;
+    }
+    // Семь пересчётов на окно вместо семи на каждый из четырёх пиков.
+    let bank: Vec<_> = (-3..=3)
+        .map(|step| {
+            let stretch = 1.0 + step as f64 * 0.005;
+            (stretch, warp_frames(q, stretch))
+        })
+        .collect();
     for (lag, chroma) in coarse.iter().take(4) {
         let mut candidates: Vec<(Match, f32)> = Vec::new();
-        for step in -3..=3 {
-            let rate = 1.0 + step as f64 * 0.005;
-            let warped = warp_frames(q, rate);
+        for (stretch, warped) in &bank {
+            // Если окно приходится растягивать, часы видео идут медленнее трека.
+            let rate = 1.0 / stretch;
             let center = lag.round() as isize;
-            let Some((flo, fs)) = ncc_scores(&warped, r, center - 100, center + 100, 0..NB) else {
+            let Some((flo, fs)) = ncc_scores(warped, r, center - 100, center + 100, 0..NB) else {
                 continue;
             };
             let Some((fi, fine)) = fs.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)) else {
                 continue;
             };
             let fine_lag = flo + fi as isize;
-            let chroma_at = ncc_scores(&warped, r, fine_lag, fine_lag, NF..NB)
+            let chroma_at = ncc_scores(warped, r, fine_lag, fine_lag, NF..NB)
                 .and_then(|(_, s)| s.first().copied())
                 .unwrap_or(*chroma);
             // Хрома определяет музыкальное место, атаки — точный сдвиг и темп.
             let value = chroma_at * 0.45 + fine * 0.55;
+            // Вершина параболы на трёх соседних отсчётах, максимум полшага.
+            let fractional = if fi > 0 && fi + 1 < fs.len() {
+                let (l, r) = (fs[fi - 1], fs[fi + 1]);
+                let curvature = 2.0 * *fine - l - r;
+                if curvature > 1e-6 {
+                    (0.5 * (r - l) / curvature).clamp(-0.5, 0.5) as f64
+                } else {
+                    0.0
+                }
+            } else {
+                0.0
+            };
             candidates.push((
                 Match {
-                    lag: fine_lag as f64,
+                    lag: fine_lag as f64 + fractional,
                     score: value,
                     fine: *fine,
                     rate,
@@ -257,7 +278,18 @@ fn refine_matches(q: &Frames, r: &Frames, lo: isize, hi: isize, k: usize) -> Vec
         }
     }
     out.sort_by(|a, b| b.score.total_cmp(&a.score));
-    out
+    // Разные грубые пики могут уточниться в один и тот же момент.
+    // Такой дубль не является альтернативным припевом.
+    let mut distinct: Vec<Match> = Vec::new();
+    for candidate in out {
+        if distinct
+            .iter()
+            .all(|m| (m.lag - candidate.lag).abs() >= 12.0)
+        {
+            distinct.push(candidate);
+        }
+    }
+    distinct
 }
 
 /// Нормированная взаимная корреляция записи с треком для каждого сдвига в [lo, hi]
@@ -685,6 +717,15 @@ impl Sync {
         if let Some(r) = self.refs.lock().unwrap().get(track_id) {
             return Ok(json!({ "duration": r.duration }));
         }
+        if track_id.starts_with("https://") {
+            let bytes = crate::originals::reference(track_id)
+                .await
+                .ok_or_else(|| ApiError::new("SYNC", "Не удалось получить выбранную версию"))?;
+            return self.prepare_data(track_id, bytes, false).await;
+        }
+        if track_id.starts_with("nova-") {
+            return Err(ApiError::new("SYNC", "Дождитесь загрузки выбранной версии"));
+        }
         let st = client.get_stream(track_id, "mid").await?;
         let url = st
             .get("url")
@@ -712,10 +753,23 @@ impl Sync {
                 )
             })?
             .to_vec();
+        self.prepare_data(track_id, bytes, false).await
+    }
+
+    pub async fn prepare_data(&self, track_id: &str, bytes: Vec<u8>, pcm: bool) -> ApiResult<Value> {
         let reference =
             tauri::async_runtime::spawn_blocking(move || -> Result<Reference, String> {
-                let (mono, rate) = decode_mono(bytes)?;
-                dump("ref", &mono, rate);
+                let (mono, rate) = if pcm {
+                    let mono = bytes.chunks_exact(2)
+                        .map(|s| i16::from_le_bytes([s[0], s[1]]) as f32 / 32768.0)
+                        .collect();
+                    (mono, 24000)
+                } else {
+                    decode_mono(bytes)?
+                };
+                if !pcm && mono.len() <= rate as usize * 900 {
+                    dump("ref", &mono, rate);
+                }
                 let duration = mono.len() as f64 / rate as f64;
                 Ok(Reference {
                     frames: features(&mono, rate),
@@ -727,11 +781,43 @@ impl Sync {
             .map_err(|e| ApiError::new("DECODE", format!("не удалось разобрать трек: {e}")))?;
         let duration = reference.duration;
         let mut refs = self.refs.lock().unwrap();
-        if refs.len() > 4 {
-            refs.clear();
+        if refs.len() >= 5 && !refs.contains_key(track_id) {
+            if let Some(old) = refs.keys().next().cloned() {
+                refs.remove(&old);
+            }
         }
         refs.insert(track_id.to_string(), Arc::new(reference));
         Ok(json!({ "duration": duration }))
+    }
+
+    pub async fn local(&self, track_id: &str, samples: Vec<i16>) -> ApiResult<Value> {
+        const RATE: usize = 24000;
+        if !(RATE / 2..=4 * RATE).contains(&samples.len()) {
+            return Err(ApiError::new("SYNC", "Недопустимая длина фрагмента"));
+        }
+        let reference = self
+            .refs
+            .lock()
+            .unwrap()
+            .get(track_id)
+            .cloned()
+            .ok_or_else(|| ApiError::new("SYNC", "Трек ещё не подготовлен"))?;
+        tauri::async_runtime::spawn_blocking(move || {
+            let mono: Vec<f32> = samples.into_iter().map(|x| x as f32 / 32768.0).collect();
+            let q = features(&mono, RATE as u32);
+            let found = refine_matches(&q, &reference.frames, 0, isize::MAX, 6);
+            let cands: Vec<_> = found
+                .iter()
+                .map(|m| {
+                    json!({
+                        "pos": m.lag * HOP, "score": m.score, "rate": m.rate, "fine": m.fine
+                    })
+                })
+                .collect();
+            json!({ "cands": cands })
+        })
+        .await
+        .map_err(|e| ApiError::new("SYNC", e.to_string()))
     }
 
     /// Записывает звук приложения и находит, какое место трека в нём звучит.
@@ -852,9 +938,37 @@ mod tests {
         // Синтезируем клип, играющий в 1,01 раза быстрее опорного трека.
         let query = warp_frames(&reference[200..750].to_vec(), 1.0 / 1.01);
         let found = refine_matches(&query, &reference, 0, isize::MAX, 6);
-        assert!((found[0].rate - 1.01).abs() < 0.0001, "{found:?}");
+        assert!((found[0].rate - 1.0 / 1.01).abs() < 0.0001, "{found:?}");
         assert!((found[0].lag * HOP - 2.0).abs() < 0.04, "{found:?}");
         assert!(found[0].score > 0.65, "{found:?}");
+    }
+
+    #[test]
+    fn two_seconds_of_pcm_across_sample_rates() {
+        let music = |start: f64, len: usize, hz: usize| -> Vec<f32> {
+            (0..len * hz)
+                .map(|i| {
+                    let t = start + i as f64 / hz as f64;
+                    let note = (t * 5.7).floor();
+                    let f = 210.0 + (note * 71.0 + note * note * 9.0) % 534.0;
+                    let amp = 1.0 - (t * 5.7).fract() * 0.7;
+                    (amp * ((t * f * std::f64::consts::TAU).sin() * 0.55
+                        + (t * 1397.0 + t * t * 7.0).cos() * 0.24)) as f32
+                })
+                .collect()
+        };
+        let reference = features(&music(0.0, 28, 44100), 44100);
+        for pos in [3.453, 13.328, 23.571] {
+            let q = features(&music(pos, 2, 24000), 24000);
+            let found = refine_matches(&q, &reference, 0, isize::MAX, 6);
+            eprintln!(
+                "PCM expected {pos:.3}, actual {:.4}, score {:.3}",
+                found[0].lag * HOP,
+                found[0].score
+            );
+            assert!((found[0].lag * HOP - pos).abs() < 0.025, "{found:?}");
+            assert!(found[0].score > 0.56, "{found:?}");
+        }
     }
 
     #[test]

@@ -16,10 +16,10 @@
  * Токен GitHub берётся из `gh auth token` и передаётся только дочерним процессам — нигде не печатается.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { prepare } from './prepare-release.mjs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -169,46 +169,12 @@ if (b.status !== 0) fail('Сборка не удалась (см. вывод в�
 
 // ---------- Файлы релиза ----------
 const nsisDir = join(root, 'src-tauri', 'target', 'release', 'bundle', 'nsis');
-const built = join(nsisDir, `Zvuk Nova_${next}_x64-setup.exe`);
-if (!existsSync(built) || !existsSync(built + '.sig')) fail(`Не найден собранный установщик: ${built}`);
-const dist = join(root, 'dist');
-rmSync(dist, { recursive: true, force: true });
-mkdirSync(dist, { recursive: true });
-const setupName = `Zvuk-Glass-Setup-${next}.exe`;
-const setup = join(dist, setupName);
-copyFileSync(built, setup);
-const signature = readFileSync(built + '.sig', 'utf8').trim();
-const url = `https://github.com/${OWNER}/${REPO}/releases/download/${tag}/${setupName}`;
-const pubDate = new Date().toISOString();
-
-// Описание обновления с подписью (Tauri). Версии с 2.2.2 читают update.json.
-const platform = { signature, url };
-const platforms = { 'windows-x86_64': platform, 'windows-x86_64-nsis': platform };
-writeFileSync(join(dist, 'update.json'), JSON.stringify({ version: next, notes, pub_date: pubDate, platforms }, null, 2));
-// Мостик для копий до 2.3.0 включительно (они читают latest.json): после перехода на нумерацию 2.2.x
-// их номер выше нового, поэтому здесь объявляем 2.3.1 — они ставят текущую версию и дальше читают update.json.
-const num = (v) => v.split('.').map(Number).reduce((s, x) => s * 1000 + x, 0);
-const bridgeVersion = num(next) > num('2.3.0') ? next : '2.3.1';
-const bridgeNotes = bridgeVersion === next ? notes : `Переход на новую нумерацию версий: после установки будет версия ${next}.\n\n${notes}`;
-// Модуль обновлений сверяет версию, записанную в подписи, с объявленной — поэтому для мостика тот же
-// установщик подписываем ещё раз своим ключом с привязкой к версии мостика.
-let bridgePlatforms = platforms;
-if (bridgeVersion !== next) bridgePlatforms = signBridge(setup, bridgeVersion, url);
-writeFileSync(join(dist, 'latest.json'), JSON.stringify({ version: bridgeVersion, notes: bridgeNotes, pub_date: pubDate, platforms: bridgePlatforms }, null, 2));
-// для копий 1.x на Electron: они читают latest.yml и сами переходят на новую версию
-const sha512 = createHash('sha512').update(readFileSync(setup)).digest('base64');
-const size = statSync(setup).size;
-writeFileSync(
-  join(dist, 'latest.yml'),
-  `version: ${next}\nfiles:\n  - url: ${setupName}\n    sha512: ${sha512}\n    size: ${size}\npath: ${setupName}\nsha512: ${sha512}\nreleaseDate: '${pubDate}'\n`
-);
-
+const files = prepare(nsisDir, next, notes, signBridge);
 step('Загружаем файлы в релиз');
-const files = [setup, join(dist, 'update.json'), join(dist, 'latest.json'), join(dist, 'latest.yml')];
 if (spawnSync(GH, ['release', 'upload', tag, ...R, '--clobber', ...files], { cwd: root, stdio: 'inherit', ...ghEnv }).status !== 0)
   fail('Не удалось загрузить файлы. Черновик остался — запустите: npm run release -- current');
 const assets = JSON.parse(run(GH, ['release', 'view', tag, ...R, '--json', 'assets'], ghEnv)).assets.map((a) => a.name);
-for (const need of [setupName, 'update.json', 'latest.json', 'latest.yml']) if (!assets.includes(need)) fail(`В черновике ${tag} нет файла ${need}`);
+for (const need of files.map(file=>basename(file))) if (!assets.includes(need)) fail(`В черновике ${tag} нет файла ${need}`);
 
 step('Публикуем релиз');
 run(GH, ['release', 'edit', tag, ...R, '--draft=false', '--latest', '--notes', notes], ghEnv);

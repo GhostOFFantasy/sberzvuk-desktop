@@ -1,0 +1,369 @@
+/* Коллекция и отдельные релизы. Ширина зависит от боковой панели и масштаба. */
+@media (prefers-reduced-motion:no-preference) {
+  body.design-liquid:not(.paused,.reduce-motion,.perf-eco,.np-open,.np-moving,.win-hidden) #view .nc-now .nc-eq i { animation:eq .9s ease-in-out infinite }
+  body.design-liquid:not(.paused) #view .nc-now .nc-eq i:nth-child(2) { animation-delay:-.3s }
+  body.design-liquid:not(.paused) #view .nc-now .nc-eq i:last-child { animation-delay:-.6s }
+}
+body.design-liquid #view:is([data-page=playlist],[data-page=release]) > * { max-width:1180px; margin-inline:auto }
+body.design-liquid #view .nc {
+  --nc-ac:var(--accent,#a7d5ff); --nc-fg:#f4f7ff; --nc-muted:#a8b5cd; --nc-line:#cee2ff1c;
+  --nc-ease:cubic-bezier(.19,.8,.24,1); --nc-h:42px;
+  color:var(--nc-fg); color-scheme:dark; font:460 15px/1.38 var(--font); letter-spacing:0;
+  container:novaCollections/inline-size; margin:0 auto; width:100%; max-width:1180px; isolation:isolate;
+  [hidden] { display:none!important }
+  h1,h2,p { margin:0 }
+  button,select,input { font:inherit; color:inherit; min-width:0; scroll-margin-block:85px 122px }
+  button,select { cursor:pointer }
+  button {
+    border:0; padding:0; background:none; display:inline-flex; align-items:center; justify-content:center;
+    gap:8px; font-weight:550; transition:background .22s,color .2s,box-shadow .25s,transform .28s var(--nc-ease);
+  }
+  :is(button,select):disabled { opacity:.48; cursor:default }
+  button:focus-visible,select:focus-visible { outline:2px solid var(--nc-ac); outline-offset:3px }
+  .i { display:inline-flex; flex:none; align-items:center; justify-content:center; width:19px; height:19px }
+  .i svg { width:100%; height:100% }
+  .nc-status { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+  .nc-top,.nc-tools,.nc-options,.nc-layout,nav,.nc-buttons,.nc-filter,.nc-type,.nc-switch,.nc-search,.nc-sort {
+    display:flex; align-items:center; gap:12px;
+  }
+  .nc-top { min-height:46px; margin-bottom:13px }
+  h1.page-title {
+    display:flex; gap:13px; align-items:center; margin:0 auto 0 0; padding:0;
+    font:720 2.45em/1.2 var(--font-display); letter-spacing:-.036em; color:inherit;
+  }
+  h1.page-title span {
+    display:inline-flex; justify-content:center; min-width:30px; border-radius:12px; padding:4px 10px;
+    background:color-mix(in srgb,var(--nc-ac) 10%,#111827); color:var(--nc-ac); font:570 14px/1.38 var(--font); letter-spacing:0;
+  }
+  .nc-search,.nc-sort,.nc-layout {
+    height:var(--nc-h); color:var(--nc-muted); border:1px solid var(--nc-line);
+    background:#10142194; border-radius:14px; gap:9px; transition:background .22s,border-color .22s,box-shadow .2s;
+  }
+  .nc-search { padding:0 12px; width:clamp(235px,29cqw,345px); min-width:0; cursor:text }
+  .nc-search input { width:100%; background:none; padding:0; outline:none; border:none; font-size:14px; color:var(--nc-fg); height:100% }
+  .nc-search input::placeholder { color:var(--nc-muted) }
+  .nc-search input::-webkit-search-cancel-button { cursor:pointer }
+  .nc-search:focus-within,.nc-sort:focus-within {
+    color:var(--nc-ac); border-color:var(--nc-ac); background:#101929;
+    box-shadow:0 0 0 3px color-mix(in srgb,var(--nc-ac) 10%,transparent);
+  }
+  .nc-tools { justify-content:space-between; margin-bottom:20px; box-shadow:inset 0 -1px var(--nc-line); gap:8px; flex-wrap:wrap }
+  nav { position:relative; gap:clamp(14px,2.4cqw,32px); height:54px }
+  nav button { height:100%; color:var(--nc-muted); font-weight:540 }
+  nav button:hover { color:white }
+  nav button[aria-current] { color:var(--nc-ac) }
+  nav i {
+    position:absolute; bottom:0; left:0; height:3px; border-radius:3px; background:var(--nc-ac);
+    transition:transform .34s var(--nc-ease),width .34s var(--nc-ease);
+  }
+  .nc-options { margin-left:auto; gap:9px; padding-bottom:6px; --nc-h:36px }
+  .nc-sort { position:relative; border-color:transparent; color:#d5deef; border-radius:12px; background:#b9d1ff0b }
+  .nc-sort:hover { background:#bad2ff16 }
+  .nc-sort .i { pointer-events:none; position:absolute; left:11px; width:17px }
+  .nc-sort .i:last-child { right:10px; left:auto; width:14px }
+  .nc-sort select {
+    border-radius:inherit; appearance:none; padding:0 30px 0 36px; width:100%; height:100%;
+    border:none; background:none; font-size:13px; font-weight:530; outline:none;
+  }
+  .nc-sort option { color:#eff6ff; background:#171d30 }
+  .nc-layout { padding:3px; border-radius:12px; gap:2px }
+  .nc-layout button { width:34px; height:100%; border-radius:8px; color:inherit }
+  .nc-layout button:hover { color:white }
+  .nc-layout button[aria-pressed=true] { color:var(--nc-ac); background:color-mix(in srgb,var(--nc-ac) 16%,transparent) }
+  .nc-primary,.nc-btn,.nc-switch button,.nc-tile .nc-play {
+    height:var(--nc-h); border-radius:30px; padding:0 19px; font-weight:630; font-size:14px;
+    box-shadow:inset 0 0 0 1px #ffffff20; background:#ffffff0f; color:var(--nc-fg); white-space:nowrap;
+  }
+  .nc-primary,.nc-tile .nc-play { background:#f4f8ff; color:#11182b; box-shadow:0 4px 18px #090e2021 }
+  .nc-top .nc-primary { background:var(--nc-ac); border-radius:14px }
+  .nc-btn:not(.nc-open,#editPlaylistOrder,.nc-empty .nc-btn,.nc-filter .nc-btn),.nc-switch button { width:var(--nc-h); padding:0 }
+  .nc-btn.liked { color:#ff81ab }
+  .nc-btn:hover:enabled,.nc-switch button:hover { background:#ffffff23; transform:translateY(-2px) }
+  .nc-primary:hover:enabled,.nc-tile .nc-play:hover { background:#fff; transform:translateY(-2px); box-shadow:0 5px 16px #0e10254d }
+  :is(.nc-primary,.nc-btn,.nc-switch button):active:enabled { transform:scale(.94) }
+  .nc-feature { position:relative; margin-bottom:25px }
+  .nc-scene {
+    --nc-size:clamp(149px,16.3cqw,194px);
+    display:flex; align-items:center; position:relative; isolation:isolate; overflow:hidden; border-radius:24px;
+    padding:24px clamp(22px,3cqw,38px); min-height:calc(var(--nc-size) + 60px);
+    box-shadow:inset 0 0 0 1px #ffffff21,inset 0 1px #ffffff0a,0 10px 24px #03071a24;
+    background:
+      radial-gradient(ellipse 42% 165% at 63% 41%,color-mix(in srgb,var(--nc-a) 67%,transparent),transparent),
+      radial-gradient(ellipse 48% 155% at 93% 117%,color-mix(in srgb,var(--nc-b) 56%,transparent),transparent),
+      linear-gradient(118deg,#111626 3%,color-mix(in srgb,var(--nc-a) 29%,#171b34) 61%,#161928);
+  }
+  .nc-waves {
+    position:absolute; inset:0; width:100%; height:100%; fill:none; pointer-events:none; z-index:-1;
+    stroke:color-mix(in srgb,var(--nc-b) 26%,#fff); opacity:.24; stroke-width:.82;
+    mask-image:linear-gradient(95deg,transparent 11%,#0004 27%,#000 48%,#000 97%);
+  }
+  .nc-copy { min-width:0; width:50%; position:relative }
+  .nc-type {
+    font-size:13px; font-weight:580; letter-spacing:.02em; color:#e7edffda;
+    line-height:1.55; gap:7px; margin-bottom:8px;
+  }
+  .nc-type .i { width:17px; height:17px }
+  .nc-copy h1,.nc-copy h2,.nc-title {
+    margin:0; padding:0; text-align:left; font:730 clamp(29px,3.55cqw,44px)/1.1 var(--font-display);
+    color:white; letter-spacing:-.034em; overflow-wrap:anywhere;
+  }
+  .nc-title {
+    width:fit-content; max-width:100%; display:-webkit-box; line-clamp:2; -webkit-line-clamp:2;
+    -webkit-box-orient:vertical; overflow:hidden;
+  }
+  .nc-title:hover { color:var(--nc-ac) }
+  .nc-subtitle { font-size:16px; margin-top:5px; color:#edf3ffdf; overflow-wrap:anywhere }
+  .nc-feature .nc-subtitle { white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
+  .nc-subtitle .lnk { color:inherit }
+  .nc-buttons { gap:9px; margin-top:23px; flex-wrap:wrap }
+  .nc-buttons .nc-open .i { width:15px }
+  .nc-buttons .nc-open { padding:0 14px 0 17px }
+  .nc-switch {
+    position:absolute; bottom:17px; right:19px; gap:9px; --nc-h:31px; border-radius:26px;
+    background:#0b0e1e70; padding:3px; font-size:12px; font-variant-numeric:tabular-nums;
+  }
+  .nc-switch button { box-shadow:none; background:#ffffff0b }
+  .nc-switch .i { width:16px }
+  .nc-display {
+    position:absolute; top:50%; left:64%; translate:-50% -50%; border-radius:18px;
+    width:var(--nc-size); height:var(--nc-size);
+  }
+  .nc-art { display:block; position:relative; width:var(--nc-size); flex:none; aspect-ratio:1; isolation:isolate }
+  .nc-front,.nc-layer,.nc-record,.nc-centre {
+    display:block; position:absolute; inset:0; border-radius:7%; overflow:hidden; background:#1b2234;
+    box-shadow:0 12px 25px #07091466,0 1px 5px #090d1d42; transition:transform .65s var(--nc-ease);
+  }
+  .nc-front::after,.nc-layer::after {
+    content:""; position:absolute; inset:0; border-radius:inherit; box-shadow:inset 0 0 0 1px #ffffff32;
+    background:linear-gradient(115deg,#ffffff17,transparent 42%); pointer-events:none;
+  }
+  .nc-front { transform:rotate(-5deg) }
+  .nc-record {
+    inset:2%; transform:translateX(56%); border-radius:50%;
+    box-shadow:0 10px 22px #090b1980,inset 0 0 0 2px #0a0b11,inset 0 0 0 3px #ffffff35,0 0 0 1px #ffffff26;
+    background:
+      repeating-radial-gradient(circle,#fff1 0 .6px,transparent 1px 2px,#0003 2.5px 3.5px),
+      conic-gradient(from 6deg,#11131d,#454355 9%,#141420 18%,#05060c 25%,#252431 35%,#656370 39%,#0a0b12 48%,#262338 62%,#11111b 78%,#4a4b52 91%,#11131d);
+  }
+  .nc-centre { inset:32%; border-radius:50%; box-shadow:0 0 0 5px #040513,0 0 0 6px #ffffff18 }
+  .nc-centre::after { content:""; position:absolute; inset:44%; border-radius:50%; background:#151624; box-shadow:0 0 0 1px #ffffff93 }
+  .nc-layer:first-child { transform:translateX(57%) scale(.89) rotate(14deg) }
+  .nc-layer:nth-child(2) { transform:translateX(29%) scale(.96) rotate(5deg) }
+  .nc-display:is(:hover,:focus-visible) {
+    .nc-record { transform:translateX(69%) }
+    .nc-front { transform:translateX(-4%) rotate(-7deg) scale(1.035) }
+    .nc-layer:first-child { transform:translateX(66%) scale(.93) rotate(17deg) }
+    .nc-layer:nth-child(2) { transform:translateX(33%) scale(.985) rotate(6deg) }
+  }
+  .nc-centre { animation:ncRotate 6.5s linear paused infinite }
+  &.nc-spin.nc-visible .nc-centre { animation-play-state:running }
+  &.nc-spin.nc-visible .nc-waves { animation:ncSweep 6s ease-in-out infinite alternate }
+  &.nc-spin.nc-visible .nc-stack .nc-layer { animation:ncFloat 3s ease-in-out infinite alternate }
+  &.nc-spin.nc-visible .nc-stack .nc-layer:nth-child(2) { animation-delay:-2.2s }
+  img,.nc-tile.card .cover img { display:block; width:100%; height:100%; object-fit:cover; min-height:0; min-width:0; transform:none }
+  .mosaic { display:grid; width:100%; height:100%; grid-template:repeat(2,minmax(0,1fr))/repeat(2,minmax(0,1fr)); gap:1px }
+  .nc-blank { display:grid; place-items:center; width:100%; height:100%; background:linear-gradient(135deg,var(--nc-a),var(--nc-b)) }
+  .nc-blank .i { width:34%; height:34%; color:#ffffffdb }
+  /* Сетка альбомов и широкие карточки плейлистов. */
+  /* Единый слой для сетки. Градиенты плиток не нужно заново смешивать
+     с фоном страницы в каждом кадре прокрутки. */
+  .nc-grid { transform:translateZ(0); display:grid; grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr)); gap:24px 18px }
+  .nc-tile.card {
+    position:relative; min-width:0; width:100%; padding:0; margin:0; border:0; color:inherit;
+    background:none; box-shadow:none; border-radius:16px; transform:none; transition:background .22s,box-shadow .3s;
+  }
+  .nc-go { width:100%; text-align:left; display:block; font-size:14px; border-radius:inherit }
+  .nc-tile.card .cover {
+    display:block; width:100%; aspect-ratio:1; position:relative; border-radius:16px; margin:0; overflow:hidden;
+    background:#21283b; box-shadow:0 6px 15px #06091547,0 0 0 1px #ffffff12; transform:none; transition:transform .32s var(--nc-ease);
+  }
+  .nc-info { display:flex; flex-direction:column; gap:3px; margin:12px 0 0; min-width:0 }
+  .nc-info b,.nc-info span,.nc-tag { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0 }
+  .nc-info b { font-size:15px; font-weight:630; color:var(--nc-fg) }
+  .nc-info span,.nc-tag { font-weight:460; font-size:13px; color:var(--nc-muted) }
+  .nc-tag { font-size:12px; margin-top:3px; color:#98a6bf }
+  .nc-tile .nc-play,.nc-tile .nc-more {
+    --nc-h:38px; width:var(--nc-h); padding:0; position:absolute; z-index:2; right:10px; bottom:auto;
+    opacity:0; transform:translateY(6px) scale(.93); transition:opacity .2s,transform .33s var(--nc-ease),background .25s;
+    pointer-events:none; border-radius:50%;
+  }
+  .nc-tile .nc-play { top:auto; bottom:86px; background:#f7fbff; color:#12162c; box-shadow:0 4px 12px #08091561 }
+  .nc-tile .nc-play .i { color:inherit; width:19px; height:19px }
+  .nc-tile .nc-more { top:10px; --nc-h:31px; background:#0b0f21cc; color:white; transform:translateY(-4px) }
+  .nc-tile .nc-more:hover:enabled { background:#272e46 }
+  .nc-tile.card:is(:hover,:focus-within) .cover { transform:translateY(-3px) }
+  .nc-tile.card:is(:hover,:focus-within) :is(.nc-play,.nc-more),.nc-tile.card.nc-active .nc-play {
+    opacity:1; transform:none; pointer-events:auto;
+  }
+  .nc-tile.nc-active {
+    .nc-info b { color:var(--nc-ac) }
+    .nc-play { background:var(--nc-ac) }
+    .cover { outline:2px solid var(--nc-ac); outline-offset:2px }
+  }
+  .nc-eq { display:none }
+  .nc-now .nc-eq {
+    display:flex; position:absolute; top:6px; left:6px; z-index:2; width:27px; height:23px;
+    justify-content:center; align-items:end; gap:2px; padding-bottom:5px; background:#0b0c14d9;
+    border-radius:8px; pointer-events:none; color:var(--nc-ac);
+  }
+  .nc-now .nc-info b { color:var(--nc-ac) }
+  .nc-eq i { width:3px; border-radius:2px; height:11px; background:currentColor }
+  .nc-eq i:first-child {height:7px}
+  .nc-eq i:last-child {height:9px}
+  &.nc-playlists .nc-grid { grid-template-columns:repeat(auto-fill,minmax(min(314px,100%),1fr)); gap:15px }
+  &:is(.nc-playlists,.nc-rows) {
+    .nc-tile { --cover:clamp(84px,8.5cqw,100px); --inset:12px }
+    .nc-tile.card {
+      background:linear-gradient(115deg,color-mix(in srgb,var(--nc-a) 28%,#181d31),#151a2aab);
+      box-shadow:inset 0 0 0 1px #dce5ff18; border-radius:20px;
+    }
+    .nc-go {
+      display:grid; grid-template-columns:var(--cover) minmax(0,1fr); column-gap:16px; row-gap:6px;
+      grid-template-rows:auto auto; padding:var(--inset) 44px var(--inset) var(--inset); align-items:end;
+    }
+    .nc-tile.card .cover { grid-row:1/3; height:var(--cover); align-self:center; border-radius:13px; transform:none }
+    .nc-info { margin:0 }
+    .nc-info b { font-size:16px }
+    .nc-tag { align-self:start; margin:0; color:var(--nc-ac) }
+    .nc-tile .nc-play { left:calc(var(--inset) + var(--cover)/2 - var(--nc-h)/2); bottom:calc(50% - var(--nc-h)/2) }
+    .nc-tile .nc-more {
+      opacity:1; transform:none; pointer-events:auto; background:transparent; color:#d5dcf1; box-shadow:none;
+      right:10px; top:calc(50% - var(--nc-h)/2);
+    }
+    .nc-tile .nc-more:hover:enabled { color:white; background:#ffffff1a }
+    .nc-tile.card:is(:hover,:focus-within) { box-shadow:inset 0 0 0 1px #dce5ff36,inset 0 0 0 100vmax #ffffff09 }
+  }
+  &.nc-rows {
+    .nc-grid { grid-template-columns:1fr; gap:5px }
+    .nc-tile { --cover:50px; --inset:8px }
+    .nc-tile.card { background:#c1d3ff07; box-shadow:none; border-radius:14px }
+    .nc-go { grid-template-columns:var(--cover) minmax(0,1fr) max-content; grid-template-rows:auto; align-items:center; padding-right:62px }
+    .nc-tile.card .cover { border-radius:10px; grid-row:auto }
+    .nc-tag { margin:0; align-self:center; font-size:13px; color:var(--nc-muted) }
+    .nc-tile .nc-play { --nc-h:32px }
+  }
+  .nc-empty { text-align:center; padding:clamp(36px,9cqw,96px) 20px; color:var(--nc-muted) }
+  .nc-empty>.i { width:50px; height:50px; color:var(--nc-ac) }
+  .nc-empty h2 { font-size:22px; color:var(--nc-fg); margin:15px 0 5px }
+  .nc-empty button { margin-top:22px }
+  /* Открытая коллекция. Список треков остаётся общим для всех экранов. */
+  &.nc-detail {
+    .nc-scene {
+      --nc-size:clamp(155px,17.8cqw,213px); gap:calc(var(--nc-size)*.8);
+      padding:32px clamp(22px,3.8cqw,48px); overflow:visible;
+      background:radial-gradient(ellipse 52% 190% at 20% 19%,color-mix(in srgb,var(--nc-a) 74%,transparent),transparent),
+        linear-gradient(118deg,color-mix(in srgb,var(--nc-b) 56%,#141727),#15192b 71%,#111522);
+    }
+    .nc-waves { border-radius:inherit; transform:scaleX(-1); opacity:.15 }
+    .nc-copy { flex:1 }
+    .nc-copy h1 { font-size:clamp(28px,3.25cqw,40px); text-wrap:balance }
+    .nc-subtitle { margin-top:9px; line-height:1.55 }
+    .nc-subtitle span:not(.lnk) { display:inline-block; font-size:14px; color:#d2dbee }
+    .nc-subtitle .lnk + span:not(.lnk)::before { content:"·"; padding:0 9px }
+    .nc-desc { margin-top:6px; color:#bdc7dc; font-size:14px; line-height:1.46 }
+    .nc-desc p { margin:0; overflow-wrap:anywhere; white-space:pre-line }
+    .nc-desc p:not(.expanded) { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden }
+    .nc-desc button { color:var(--nc-ac); margin-top:4px }
+    .nc-buttons { margin-top:20px }
+  }
+  .nc-filter { margin:20px 0 12px; flex-wrap:wrap; gap:10px; --nc-h:39px }
+  .nc-filter .nc-sort { margin-left:auto }
+  .nc-filter .nc-btn { font-size:13px; padding:0 14px; border-radius:12px; font-weight:540 }
+  #ncHits { color:var(--nc-muted); font-size:13px }
+  @container novaCollections (max-width:885px) {
+    .nc-display { left:61%; translate:-36% -50% }
+    .nc-feature .nc-copy { width:56% }
+    .nc-scene { padding-block:19px }
+    .nc-switch { bottom:12px; right:12px }
+    .nc-top .nc-search { max-width:32cqw }
+    .nc-top .nc-primary { padding:0 14px }
+    .nc-top .page-title { font-size:2.1em }
+    .nc-buttons { margin-top:18px }
+    &.nc-detail .nc-scene { gap:calc(var(--nc-size)*.74) }
+  }
+  @container novaCollections (max-width:765px) {
+    .nc-display { left:64%; translate:-35% -50% }
+    .nc-feature .nc-scene { --nc-size:clamp(118px,19.5cqw,149px); min-height:215px }
+    .nc-switch { bottom:10px; right:13px; --nc-h:27px }
+    .nc-feature .nc-art { translate:0 -10px }
+    .nc-options { gap:6px }
+    .nc-filter .nc-search { width:clamp(164px,27cqw,230px) }
+    .nc-top { gap:9px }
+    .nc-top .page-title { font-size:1.96em; gap:8px }
+    .nc-top .nc-search { max-width:38cqw }
+    .nc-buttons { gap:7px; --nc-h:39px }
+    .nc-grid { gap:19px 13px }
+    &.nc-playlists:not(.nc-rows) .nc-grid { grid-template-columns:repeat(auto-fill,minmax(min(277px,100%),1fr)); gap:10px }
+    &.nc-detail .nc-scene { --nc-size:clamp(115px,20cqw,155px); padding:24px }
+  }
+  @container novaCollections (max-width:655px) {
+    .nc-top { flex-wrap:wrap; margin-bottom:5px }
+    .nc-top .nc-search { width:auto; flex:1; max-width:50cqw }
+    &.nc-playlists .nc-top .nc-search { order:3; flex-basis:100%; max-width:none }
+    .nc-options { --nc-h:33px }
+    nav { gap:14px; height:43px; font-size:14px }
+    .nc-tools { margin-top:11px; margin-bottom:13px }
+    .nc-tools:has(nav button:nth-child(4)) { flex-direction:column; align-items:start; gap:0 }
+    .nc-tools:has(nav button:nth-child(4)) .nc-options { order:-1 }
+    .nc-sort select { font-size:12px; padding-left:10px; padding-right:27px }
+    .nc-sort .i:first-child { display:none }
+    .nc-feature .nc-scene { padding:18px; --nc-size:21cqw; min-height:197px }
+    .nc-feature .nc-copy { width:60% }
+    .nc-display { left:66% }
+    .nc-copy h2,.nc-title { font-size:26px }
+    .nc-feature .nc-subtitle { font-size:14px }
+    .nc-buttons { --nc-h:35px; gap:6px }
+    .nc-buttons .nc-primary,.nc-buttons .nc-open { padding-inline:12px; font-size:13px; gap:5px }
+    .nc-filter { gap:7px }
+    .nc-filter .nc-btn { padding:0 9px; gap:4px; font-size:12px }
+    .nc-filter .nc-search { flex:1; min-width:159px }
+    .nc-grid { grid-template-columns:repeat(3,minmax(0,1fr)) }
+    &.nc-detail .nc-scene { padding:20px 16px; --nc-size:21cqw }
+    &.nc-detail .nc-copy h1 { font-size:24px }
+    &.nc-detail .nc-subtitle { font-size:14px }
+  }
+  /* В невысоком окне оставляем место для первого ряда под витриной. */
+  @media (max-height:730px) {
+    .nc-top { min-height:39px; margin-bottom:5px; --nc-h:38px }
+    nav { height:43px }
+    .nc-options { padding-bottom:3px; --nc-h:33px }
+    .nc-tools { margin-bottom:13px }
+    .nc-feature { margin-bottom:16px }
+    .nc-feature .nc-scene { --nc-size:clamp(96px,16.3cqw,136px); min-height:165px; padding-block:14px }
+    .nc-feature .nc-type { margin-bottom:4px; font-size:12px }
+    .nc-feature .nc-subtitle { margin-top:3px; font-size:14px }
+    .nc-feature .nc-buttons { --nc-h:36px; margin-top:13px }
+    .nc-feature h2,.nc-title { font-size:clamp(25px,3cqw,32px) }
+    .nc-switch { bottom:9px; right:12px; --nc-h:26px; gap:6px; font-size:11px }
+    &.nc-detail .nc-scene { --nc-size:clamp(105px,16cqw,150px); padding-block:19px }
+    &.nc-detail .nc-buttons { margin-top:13px }
+    .nc-filter { margin:13px 0 6px }
+  }
+  @container novaCollections (max-width:510px) {
+    .nc-top .nc-search { order:3; flex-basis:100%; max-width:none }
+    .nc-grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
+    .nc-tools { flex-direction:column; align-items:start; gap:0 }
+    .nc-options { order:-1; margin:0; width:100%; justify-content:space-between }
+    .nc-buttons .nc-open { display:none }
+    &.nc-rows .nc-go { grid-template-columns:var(--cover) minmax(0,1fr) }
+    &.nc-rows .nc-tag { display:none }
+    .nc-feature .nc-scene { --nc-size:20cqw; min-height:184px }
+    .nc-display { left:68% }
+    .nc-switch { --nc-h:25px; font-size:11px; gap:5px }
+    &.nc-detail .nc-scene { flex-direction:column; gap:21px; --nc-size:110px }
+    &.nc-detail .nc-art { margin-right:62px }
+    &.nc-detail .nc-copy { width:100% }
+    .nc-filter .nc-btn { margin-left:auto }
+  }
+}
+@keyframes ncRotate { to { rotate:360deg } }
+@keyframes ncFloat { to { translate:3% -2% } }
+@keyframes ncSweep { from { opacity:.15 } to { opacity:.36 } }
+body.design-liquid:is(.win-hidden,.doc-hidden,.perf-eco,.reduce-motion) #view .nc :is(.nc-waves,.nc-centre,.nc-layer) { animation-play-state:paused!important }
+body.design-liquid:is(.reduce-motion,.perf-eco) #view .nc * { transition:none!important }
+@media (prefers-reduced-motion:reduce) {
+  body.design-liquid #view .nc * { transition:none!important; animation:none!important }
+}
+@media (hover:none) {
+  body.design-liquid #view .nc .nc-tile.card :is(.nc-play,.nc-more) { opacity:1; transform:none; pointer-events:auto }
+}

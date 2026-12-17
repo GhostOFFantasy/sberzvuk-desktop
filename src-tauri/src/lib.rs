@@ -9,6 +9,53 @@
 #[cfg_attr(not(windows), path = "auth_webview_other.rs")]
 mod auth_webview;
 mod clips;
+mod games;
+#[cfg(windows)]
+mod separator;
+#[cfg(windows)]
+mod verse;
+
+#[tauri::command]
+async fn verse_model(webview: tauri::Webview, app: S<'_>, install: bool) -> Result<bool, String> {
+    if !main_only(webview.label()) { return Err("Доступ запрещён".into()); }
+    #[cfg(windows)]
+    return verse::available(app.store.dir.clone(), install, |percent| {
+        let _ = webview.emit("verse:download", percent);
+    }).await;
+    #[cfg(not(windows))]
+    Ok(false)
+}
+
+#[tauri::command]
+async fn verse_analyze(webview: tauri::Webview, app: S<'_>, request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+    if !main_only(webview.label()) { return Err("Доступ запрещён".into()); }
+    #[cfg(windows)]
+    {
+        let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("Нужен блок PCM".into()); };
+        return verse::process(app.store.dir.clone(), bytes).await.map(tauri::ipc::Response::new);
+    }
+    #[cfg(not(windows))]
+    Err("Для этой модели требуется Windows".into())
+}
+
+#[tauri::command]
+async fn resonance_demix(
+    webview: tauri::Webview,
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
+    if !main_only(webview.label()) {
+        return Err("Доступ запрещён".into());
+    }
+    #[cfg(windows)]
+    {
+        let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+            return Err("Нужен блок PCM".into());
+        };
+        return separator::process(bytes).await.map(tauri::ipc::Response::new);
+    }
+    #[cfg(not(windows))]
+    Err("Для разделения партий требуется Windows".into())
+}
 #[cfg_attr(windows, path = "crypt_windows.rs")]
 #[cfg_attr(not(windows), path = "crypt_other.rs")]
 mod crypt;
@@ -17,6 +64,7 @@ mod media;
 #[cfg(target_os = "android")]
 mod mobile;
 mod net;
+mod originals;
 mod recap;
 mod store;
 #[cfg_attr(windows, path = "sync_windows.rs")]
@@ -108,6 +156,7 @@ struct App {
     auth_ready: watch::Receiver<bool>,
     embedded_auth: auth_webview::EmbeddedAuth,
     clips: clips::Clips,
+    games: games::Games,
     sync: sync::Sync,
     lyrics: lyrics::Lyrics,
     streams: media::Streams,
@@ -133,6 +182,36 @@ fn main_only(label: &str) -> bool {
 
 fn forbidden() -> ApiError {
     err("FORBIDDEN", "Команда доступна только главному окну приложения")
+}
+
+// ---------- Игры ----------
+#[tauri::command]
+async fn games_config(
+    app: S<'_>,
+    webview: tauri::Webview,
+    check: Option<bool>,
+) -> Result<Value, ApiError> {
+    if !main_only(webview.label()) {
+        return Err(forbidden());
+    }
+    Ok(app.games.list(check.unwrap_or(true)))
+}
+#[tauri::command]
+async fn games_download(app: S<'_>, webview: tauri::Webview, id: String) -> Result<(), ApiError> {
+    if !main_only(webview.label()) {
+        return Err(forbidden());
+    }
+    app.games
+        .install(&id)
+        .await
+        .map_err(|e| err("GAMES_DOWNLOAD", e))
+}
+#[tauri::command]
+fn games_remove(app: S<'_>, webview: tauri::Webview, id: String) -> Result<(), ApiError> {
+    if !main_only(webview.label()) {
+        return Err(forbidden());
+    }
+    app.games.remove(&id).map_err(|e| err("GAMES_REMOVE", e))
 }
 
 // ---------- Вход ----------
@@ -253,6 +332,23 @@ async fn zvuk_call(
     if !main_only(webview.label()) {
         return Err(forbidden());
     }
+    if method == "originalAudio" || method == "originalLyrics" {
+        let url = args.first().and_then(Value::as_str).unwrap_or_default();
+        if method == "originalLyrics" {
+            return Ok(json!(originals::lyrics(url).await));
+        }
+        if !originals::permitted(url, false) {
+            return Err(forbidden());
+        }
+        return Ok(json!({ "url": app.streams.register(url), "quality": "original", "original": "catalog" }));
+    }
+    if method == "prepareNextAudio" {
+        let Some(source) = args.first().and_then(Value::as_str) else {
+            return Ok(Value::Bool(false));
+        };
+        let compact = args.get(1).and_then(Value::as_bool) == Some(true);
+        return Ok(Value::Bool(app.streams.prepare(source, compact).await));
+    }
     let mut r = app.client.call(&method, &args).await?;
     // Поток идёт через свой протокол: так Web Audio может его анализировать
     if method == "getStream" {
@@ -305,17 +401,28 @@ const RECAP_PAGE: i64 = 5000;
 /// Страховка от бесконечной пагинации: 40 страниц — это 200 тысяч записей.
 const RECAP_MAX_PAGES: usize = 40;
 
-async fn recap_sync_remote(app: &App) -> Result<Value, ApiError> {
+async fn recap_sync_remote(app: &App, force: bool) -> Result<Value, ApiError> {
     if app.client.token().is_none() {
         return Ok(json!({ "skipped": true, "reason": "unauthorized" }));
     }
-    let _guard = app.recap.remote_sync.lock().await;
+    let mut last = app.recap.remote_sync.lock().await;
+    let session = app.client.session_epoch();
+    // Проверяем под блокировкой: первый переход и фоновый импорт могут совпасть.
+    // Данные из SQLite при этом всегда читаются заново, включая текущий трек.
+    if !force && last.is_some_and(|(epoch, at)| {
+        epoch == session && at.elapsed() < Duration::from_secs(60)
+    }) {
+        return Ok(json!({ "skipped": true, "reason": "recent", "lastSyncMs": app.recap.last_sync() }));
+    }
     let mut offset = 0i64;
     let mut imported = 0usize;
     let mut fetched = 0usize;
     let mut pages = 0usize;
     loop {
         let page = app.client.listening_history_page(RECAP_PAGE, offset).await?;
+        if session != app.client.session_epoch() {
+            return Err(err("STALE", "Сессия изменилась во время синхронизации"));
+        }
         let raw_count = page.get("rawCount").and_then(Value::as_i64).unwrap_or(0);
         // Пустая страница — единственный надёжный признак конца истории.
         if raw_count <= 0 {
@@ -339,6 +446,7 @@ async fn recap_sync_remote(app: &App) -> Result<Value, ApiError> {
     }
     let now = chrono::Utc::now().timestamp_millis();
     app.recap.set_last_sync(now);
+    *last = Some((session, std::time::Instant::now()));
     let (_, remote_total) = app.recap.counts();
     Ok(
         json!({ "imported": imported, "fetched": fetched, "pages": pages, "remoteTotal": remote_total, "lastSyncMs": now }),
@@ -347,7 +455,7 @@ async fn recap_sync_remote(app: &App) -> Result<Value, ApiError> {
 
 #[tauri::command]
 async fn recap_sync(app: S<'_>) -> Result<Value, ApiError> {
-    recap_sync_remote(&app).await
+    recap_sync_remote(&app, false).await
 }
 
 #[tauri::command]
@@ -365,6 +473,48 @@ fn recap_local_upsert(app: S<'_>, event: Value) -> Result<bool, ApiError> {
         .upsert_local(&event)
         .map_err(|e| err("RECAP_DB", e.to_string()))?;
     Ok(true)
+}
+
+/// Открываем только новые файлы в системной папке загрузок. Путь не приходит из WebView.
+#[tauri::command]
+async fn recap_sleeve(
+    handle: AppHandle,
+    webview: tauri::Webview,
+    year: u16,
+    movie: bool,
+    data: String,
+) -> Result<String, ApiError> {
+    use std::io::Write;
+    if !main_only(webview.label()) {
+        return Err(forbidden());
+    }
+    let fail = |message: String| err("RECAP_EXPORT", message);
+    if data.len() > 32 * 1024 * 1024 || !(1990..=2200).contains(&year) {
+        return Err(fail("Проверьте размер выпуска и год".into()));
+    }
+    let bytes = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, data)
+        .map_err(|e| fail(e.to_string()))?;
+    let (ext, magic): (&str, &[u8]) = if movie {
+        ("webm", &[0x1a, 0x45, 0xdf, 0xa3])
+    } else {
+        ("png", b"\x89PNG\r\n\x1a\n")
+    };
+    if !bytes.starts_with(magic) {
+        return Err(fail("Неизвестный формат".into()));
+    }
+    let dir = handle.path().download_dir().map_err(|e| fail(e.to_string()))?;
+    for n in 0..1000 {
+        let suffix = if n == 0 { String::new() } else { format!(" ({n})") };
+        let path = dir.join(format!("Zvuk Nova - {year}{suffix}.{ext}"));
+        let mut file = match std::fs::OpenOptions::new().create_new(true).write(true).open(&path) {
+            Ok(f) => f,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(fail(e.to_string())),
+        };
+        file.write_all(&bytes).map_err(|e| fail(e.to_string()))?;
+        return Ok(path.to_string_lossy().to_string());
+    }
+    Err(fail("Нет свободного имени для файла".into()))
 }
 
 #[tauri::command]
@@ -386,13 +536,17 @@ fn recap_state(app: S<'_>) -> Result<Value, ApiError> {
 }
 
 #[tauri::command]
-async fn recap_build(app: S<'_>, year: u32) -> Result<Value, ApiError> {
+async fn recap_build(
+    app: S<'_>,
+    year: u32,
+    force: Option<bool>,
+) -> Result<Value, ApiError> {
     let (start_ms, end_ms) = recap_period(year)
         .ok_or_else(|| err("RECAP_PERIOD", "Итоги доступны начиная с 2026 года"))?;
     let mut remote = Value::Null;
     let mut warning = None;
     if app.client.token().is_some() {
-        match recap_sync_remote(&app).await {
+        match recap_sync_remote(&app, force.unwrap_or(false)).await {
             Ok(value) => remote = value,
             Err(error) => warning = Some(error.message),
         }
@@ -428,21 +582,21 @@ async fn recap_build(app: S<'_>, year: u32) -> Result<Value, ApiError> {
         .collect::<Vec<_>>();
     release_ids.sort();
     release_ids.dedup();
-    let cached = app.recap.genre_map(&release_ids);
+    let mut genres = app.recap.genre_map(&release_ids);
     let missing = release_ids
         .iter()
-        .filter(|id| !cached.contains_key(*id))
+        .filter(|id| !genres.contains_key(*id))
         .cloned()
         .collect::<Vec<_>>();
     if app.client.token().is_some() && !missing.is_empty() {
         for chunk in missing.chunks(40) {
             match app.client.release_genres(chunk).await {
                 Ok(releases) => {
-                    for release in releases.as_array().cloned().unwrap_or_default() {
+                    for release in releases.as_array().into_iter().flatten() {
                         let Some(id) = release.get("id").and_then(Value::as_str) else {
                             continue;
                         };
-                        let genres = release
+                        let names = release
                             .get("genres")
                             .and_then(Value::as_array)
                             .map(|items| {
@@ -456,16 +610,16 @@ async fn recap_build(app: S<'_>, year: u32) -> Result<Value, ApiError> {
                             .unwrap_or_default();
                         let _ = app.recap.save_genres(
                             id,
-                            &genres,
+                            &names,
                             chrono::Utc::now().timestamp_millis(),
                         );
+                        genres.insert(id.to_owned(), names);
                     }
                 }
                 Err(_) => break,
             }
         }
     }
-    let genres = app.recap.genre_map(&release_ids);
     let actual_start = events
         .iter()
         .filter_map(|event| event.get("playedMs").and_then(Value::as_i64))
@@ -476,7 +630,7 @@ async fn recap_build(app: S<'_>, year: u32) -> Result<Value, ApiError> {
         .max();
     let now = chrono::Utc::now().timestamp_millis();
     let (local_total, remote_total) = app.recap.counts();
-    Ok(json!({
+    let mut result = json!({
         "year": year,
         "period": {
             "startMs": start_ms, "endMs": end_ms,
@@ -485,12 +639,13 @@ async fn recap_build(app: S<'_>, year: u32) -> Result<Value, ApiError> {
             "ready": year == 2026 || now >= end_ms,
             "current": now >= start_ms && now < end_ms,
         },
-        "events": events,
         "genres": genres,
         "stats": { "matched": matched, "localTotal": local_total, "remoteTotal": remote_total },
         "sync": remote,
         "warning": warning,
-    }))
+    });
+    result["events"] = Value::Array(events);
+    Ok(result)
 }
 
 // ---------- Настройки ----------
@@ -518,6 +673,68 @@ fn settings_set(app: S<'_>, webview: tauri::Webview, patch: Value) -> bool {
         });
     }
     true
+}
+
+#[tauri::command]
+async fn originals_catalog(
+    app: S<'_>,
+    webview: tauri::Webview,
+    force: bool,
+) -> Result<Value, ApiError> {
+    if !main_only(webview.label()) {
+        return Err(forbidden());
+    }
+    originals::catalog(&app.store.dir, force)
+        .await
+        .map_err(|message| err("ORIGINALS", message))
+}
+
+// Обложки на CDN могут быть доступны для <img>, но не для пикселей WebGL.
+// Этот резервный путь не передаёт cookies, токены и заголовки плеера.
+fn artwork_url(raw: &str) -> Option<url::Url> {
+    let url = url::Url::parse(raw).ok()?;
+    let host = url.domain()?;
+    let trusted = ["zvuk.com", "zvooq.com"]
+        .iter()
+        .any(|base| host == *base || host.ends_with(&format!(".{base}")));
+    (trusted
+        && url.scheme() == "https"
+        && url.port().is_none()
+        && url.username().is_empty()
+        && url.password().is_none())
+    .then_some(url)
+}
+
+#[tauri::command]
+async fn track_artwork(webview: tauri::Webview, url: String) -> Result<tauri::ipc::Response, ApiError> {
+    if !main_only(webview.label()) {
+        return Err(forbidden());
+    }
+    const LIMIT: usize = 6 * 1024 * 1024;
+    let url = artwork_url(&url).ok_or_else(forbidden)?;
+    let unavailable = || err("ARTWORK", "Обложка недоступна");
+    let client = crate::net::builder()
+        .timeout(Duration::from_secs(8))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|_| unavailable())?;
+    let mut res = client.get(url).send().await.map_err(|_| unavailable())?;
+    let mime = res.headers().get("content-type").and_then(|v| v.to_str().ok())
+        .and_then(|s| s.split(';').next()).unwrap_or_default().trim();
+    if !res.status().is_success()
+        || !matches!(mime, "image/jpeg" | "image/png" | "image/webp" | "image/avif" | "image/gif")
+        || res.content_length().is_some_and(|n| n > LIMIT as u64)
+    {
+        return Err(unavailable());
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = res.chunk().await.map_err(|_| unavailable())? {
+        if chunk.len() > LIMIT - bytes.len() {
+            return Err(unavailable());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(tauri::ipc::Response::new(bytes))
 }
 
 // ---------- Свои файлы ----------
@@ -600,6 +817,21 @@ fn player_state(window: WebviewWindow, st: Value) {
 }
 
 #[tauri::command]
+fn sugar_mark(window: WebviewWindow, mono: bool) -> Result<(), String> {
+    #[cfg(desktop)]
+    {
+        let bytes: &[u8] = if mono {
+            include_bytes!("../icons/sugar-stamp.png")
+        } else {
+            include_bytes!("../icons/128x128@2x.png")
+        };
+        let icon = tauri::image::Image::from_bytes(bytes).map_err(|e| e.to_string())?;
+        window.set_icon(icon).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
 fn thumbar_icons(window: WebviewWindow, icons: Value) {
     winx::set_thumb_icons(&window, &icons);
 }
@@ -619,6 +851,9 @@ fn win_state(_window: WebviewWindow) -> Value {
 #[cfg(mobile)]
 #[tauri::command]
 fn set_zoom(_window: WebviewWindow, _factor: f64) {}
+
+static COVER_BOUNDS: std::sync::Mutex<Option<(tauri::PhysicalPosition<i32>, tauri::PhysicalSize<u32>)>> =
+    std::sync::Mutex::new(None);
 
 #[cfg(desktop)]
 #[tauri::command]
@@ -649,6 +884,45 @@ fn win_action(handle: AppHandle, action: String) -> bool {
         "windowed" => {
             let _ = window.set_fullscreen(false);
         }
+        "cover" => {
+            // Полноэкранный режим без системного перехода: окно на весь монитор и поверх остальных.
+            // В системном полноэкранном режиме курсор замирал, а отключать композитинг нельзя —
+            // визуализатор теряет кадры.
+            if let Ok(Some(monitor)) = window.current_monitor() {
+                if let (Ok(position), Ok(size)) = (window.outer_position(), window.outer_size()) {
+                    if let Ok(mut guard) = COVER_BOUNDS.lock() {
+                        *guard = Some((position, size));
+                    }
+                }
+                let _ = window.unmaximize();
+                // Невидимая рамка окна сдвигает содержимое внутрь — компенсируем, чтобы оно встало
+                // ровно по границам монитора, а не со сдвигом вправо и вниз.
+                let border = match (window.outer_position(), window.inner_position()) {
+                    (Ok(outer), Ok(inner)) => (outer.x - inner.x, outer.y - inner.y),
+                    _ => (0, 0),
+                };
+                let target = monitor.position();
+                let _ = window.set_position(tauri::PhysicalPosition::new(target.x - border.0, target.y - border.1));
+                let _ = window.set_size(*monitor.size());
+                let _ = window.set_always_on_top(true);
+            }
+        }
+        "uncover" => {
+            let _ = window.set_always_on_top(false);
+            if let Ok(mut guard) = COVER_BOUNDS.lock() {
+                if let Some((position, size)) = guard.take() {
+                    let _ = window.set_position(position);
+                    let _ = window.set_size(size);
+                }
+            }
+        }
+        "cursor" => {
+            // В полноэкранном режиме курсор замирал на экране, хотя указатель продолжал двигаться:
+            // повторная установка позиции заставляет систему перерисовать его на том же месте.
+            if let Ok(position) = window.cursor_position() {
+                let _ = window.set_cursor_position(position);
+            }
+        }
         _ => {}
     }
     window.is_maximized().unwrap_or(false)
@@ -656,12 +930,48 @@ fn win_action(handle: AppHandle, action: String) -> bool {
 
 #[cfg(desktop)]
 #[tauri::command]
+fn win_shift(handle: AppHandle, dx: i32, dy: i32) -> bool {
+    let Some(window) = handle.get_window("main") else {
+        return false;
+    };
+    if let Ok(position) = window.outer_position() {
+        let _ = window.set_position(tauri::PhysicalPosition::new(position.x + dx, position.y + dy));
+    }
+    true
+}
+
+#[cfg(desktop)]
+#[tauri::command]
+fn env_flag(name: String) -> bool {
+    std::env::var(name)
+        .map(|value| value == "1" || value.eq_ignore_ascii_case("true"))
+        .unwrap_or(false)
+}
+
+#[cfg(desktop)]
+#[tauri::command]
 fn win_state(handle: AppHandle) -> Value {
-    let maximized = handle
-        .get_window("main")
+    let window = handle.get_window("main");
+    let maximized = window
+        .as_ref()
         .and_then(|window| window.is_maximized().ok())
         .unwrap_or(false);
-    json!({ "maximized": maximized })
+    let fullscreen = window
+        .as_ref()
+        .and_then(|window| window.is_fullscreen().ok())
+        .unwrap_or(false);
+    let monitor = window
+        .as_ref()
+        .and_then(|window| window.current_monitor().ok().flatten())
+        .map(|monitor| {
+            json!({
+                "x": monitor.position().x,
+                "y": monitor.position().y,
+                "width": monitor.size().width,
+                "height": monitor.size().height
+            })
+        });
+    json!({ "maximized": maximized, "fullscreen": fullscreen, "monitor": monitor })
 }
 
 #[cfg(desktop)]
@@ -800,7 +1110,8 @@ async fn yt_find(
     let stale = prev.as_ref().is_some_and(|p| {
         p["pick"].is_null()
             && p["manual"].is_null()
-            && p.get("v").and_then(Value::as_i64) != Some(clips::SEARCH_V)
+            && (p.get("v").and_then(Value::as_i64) != Some(clips::SEARCH_V)
+                || clips::now_ms().saturating_sub(p["at"].as_i64().unwrap_or(0)) >= 86_400_000)
     });
     if let Some(p) = &prev {
         if !force.unwrap_or(false) && !stale {
@@ -820,31 +1131,39 @@ async fn yt_find(
         return Ok(r);
     };
     let cands = app.clips.search(&key, &track).await?;
+    // Ручной поиск возвращает варианты для выбора, не заменяя текущий клип.
+    if track["query"].as_str().is_some_and(|q| !q.trim().is_empty()) {
+        return Ok(json!({"cands": cands}));
+    }
     let pick = clips::pick_index(&cands);
-    let prev = prev.unwrap_or(json!({}));
-    let entry = json!({
-        "cands": cands, "pick": pick,
-        "manual": prev.get("manual").cloned().unwrap_or(Value::Null),
-        "offset": prev.get("offset").cloned().unwrap_or(json!(0)),
-        "auto": prev.get("auto").cloned().unwrap_or(Value::Null),
-        "at": clips::now_ms(),
-        "v": clips::SEARCH_V,
+    let prev = app.clips.get(&id).or(prev).unwrap_or(json!({"offset":0}));
+    let mut patch = json!({
+        "cands": cands, "pick": pick, "at": clips::now_ms(), "v": clips::SEARCH_V
     });
+    if prev["auto"]["locked"] == true && prev["manual"].is_null() {
+        if let Some(i) = prev["pick"].as_u64() {
+            let current = &prev["cands"][i as usize];
+            patch["manual"] = current["id"].clone();
+            patch["selected"] = current.clone();
+        }
+    }
+    let entry = clips::update_entry(prev, &patch);
     Ok(app.clips.set(&id, entry))
 }
 
 #[tauri::command]
 fn yt_update(app: S<'_>, track_id: Value, patch: Value) -> Value {
     let id = zvuk::id_str(&track_id);
-    let mut e = app.clips.get(&id).unwrap_or_else(
+    let e = app.clips.get(&id).unwrap_or_else(
         || json!({ "cands": [], "pick": null, "manual": null, "offset": 0, "at": clips::now_ms() }),
     );
-    for k in ["pick", "manual", "offset", "auto"] {
+    let mut allowed = json!({});
+    for k in ["pick", "manual", "offset", "auto", "selected"] {
         if let Some(v) = patch.get(k) {
-            e[k] = v.clone();
+            allowed[k] = v.clone();
         }
     }
-    app.clips.set(&id, e)
+    app.clips.set(&id, clips::update_entry(e, &allowed))
 }
 
 // ---------- Тексты из LRCLIB ----------
@@ -876,7 +1195,32 @@ async fn lyrics_external(
 
 // ---------- Автосинхронизация клипа ----------
 #[tauri::command]
-async fn sync_prepare(app: S<'_>, track_id: Value) -> Result<Value, ApiError> {
+async fn sync_file(
+    app: S<'_>,
+    webview: tauri::Webview,
+    request: tauri::ipc::Request<'_>,
+) -> Result<Value, ApiError> {
+    if !main_only(webview.label()) {
+        return Err(forbidden());
+    }
+    #[cfg(windows)]
+    {
+        let id = request.headers().get("x-nova-file").and_then(|h| h.to_str().ok()).unwrap_or("");
+        let tauri::ipc::InvokeBody::Raw(data) = request.body() else { return Err(forbidden()) };
+        if !id.starts_with("nova-file-") || id.len() > 60 || !(24000..=43200000).contains(&data.len()) {
+            return Err(forbidden());
+        }
+        app.sync.prepare_data(id, data.clone(), true).await
+    }
+    #[cfg(not(windows))]
+    Err(forbidden())
+}
+
+#[tauri::command]
+async fn sync_prepare(app: S<'_>, webview: tauri::Webview, track_id: Value) -> Result<Value, ApiError> {
+    if !main_only(webview.label()) {
+        return Err(forbidden());
+    }
     app.sync
         .prepare(&app.client, &zvuk::id_str(&track_id))
         .await
@@ -899,6 +1243,26 @@ async fn sync_measure(
     app.sync
         .measure(&zvuk::id_str(&track_id), seconds, lo, hi)
         .await
+}
+
+/// Короткое моно-окно выбранного локального файла. Сеть и захват устройства не нужны.
+#[tauri::command]
+async fn sync_local(
+    app: S<'_>,
+    webview: tauri::Webview,
+    track_id: Value,
+    samples: Vec<i16>,
+) -> Result<Value, ApiError> {
+    if !main_only(webview.label()) {
+        return Err(forbidden());
+    }
+    #[cfg(windows)]
+    return app.sync.local(&zvuk::id_str(&track_id), samples).await;
+    #[cfg(not(windows))]
+    {
+        let _ = (app, track_id, samples);
+        Err(ApiError::new("SYNC", "Сравнение доступно только в Windows"))
+    }
 }
 
 #[tauri::command]
@@ -1151,8 +1515,10 @@ fn navigation_allowed(handle: &AppHandle, url: &url::Url) -> bool {
 
 #[cfg(mobile)]
 fn create_window(handle: &AppHandle, app: &Arc<App>) -> tauri::Result<WebviewWindow> {
+    let packs = app.clone();
     let h = handle.clone();
     WebviewWindowBuilder::new(handle, "main", WebviewUrl::App("index.html".into()))
+        .on_web_resource_request(move |req, res| packs.games.serve(req, res))
         .initialization_script(init_script(&app.args))
         .on_navigation(move |url| navigation_allowed(&h, url))
         .build()
@@ -1163,6 +1529,8 @@ fn create_window(handle: &AppHandle, app: &Arc<App>) -> tauri::Result<WebviewWin
 /// можно показывать сразу, а не ждать, пока YouTube уберёт их сам. Приложению сообщаем, что стиль на месте.
 const YT_FRAME_JS: &str = r#"(function () {
   if (!/(^|\.)youtube(-nocookie)?\.com$/.test(location.hostname) || location.pathname.indexOf('/embed/') !== 0) return;
+  // Просмотр с оригинальным звуком использует стандартный плеер без модификаций.
+  if (location.hash.indexOf('#zgq=') !== 0) return;
   // YouTube читает сохранённое качество ещё до готовности IFrame API. Это только выбор качества,
   // без доступа к аккаунту; обычные команды API продолжают применяться и после запуска.
   var allowed = /^(auto|tiny|small|medium|large|hd720|hd1080|hd1440|hd2160|highres)$/;
@@ -1214,20 +1582,28 @@ const YT_FRAME_JS: &str = r#"(function () {
 
 #[cfg(desktop)]
 fn create_window(handle: &AppHandle, app: &Arc<App>) -> tauri::Result<WebviewWindow> {
+    let packs = app.clone();
     let a = &app.args;
     let shot = a.screenshot.is_some();
     let bounds = app.store.get("bounds");
     let num = |k: &str| bounds.get(k).and_then(Value::as_f64);
 
     // Аргументы движка: без «засыпания» в фоне (музыка, визуализатор), автозапуск звука и видео
-    let mut browser_args = String::from(
-        "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion --autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --disable-renderer-backgrounding",
+    // На Windows первая отрисовка эффектов в Graphite вызывала длительную
+    // компиляцию конвейеров Dawn. Оставляем ускорение D3D и WebGL включёнными.
+    let gfx = if cfg!(windows) { "SkiaGraphite," } else { "" };
+    let mut browser_args = format!(
+        "--disable-features={gfx}msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion --autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --disable-renderer-backgrounding",
     );
     if shot {
         browser_args.push_str(" --disable-backgrounding-occluded-windows");
     }
+    // Очередь представления кадров: с ней в полноэкранном режиме курсор не замирает,
+    // а визуализатор держит 120 кадров в секунду.
+    browser_args.push_str(" --enable-features=BufferQueue");
 
     let mut b = WebviewWindowBuilder::new(handle, "main", WebviewUrl::App("index.html".into()))
+        .on_web_resource_request(move |req, res| packs.games.serve(req, res))
         .title("Zvuk Nova")
         .inner_size(
             if shot {
@@ -1558,6 +1934,9 @@ pub fn run() {
             std::thread::spawn(move || responder.respond(media::serve_file(&a.store, &req)));
         })
         .invoke_handler(tauri::generate_handler![
+            resonance_demix,
+            verse_model,
+            verse_analyze,
             auth_state,
             auth_token,
             auth_logout,
@@ -1565,18 +1944,24 @@ pub fn run() {
             auth_webview::auth_embedded_stop,
             auth_webview::auth_embedded_reload,
             zvuk_call,
+            originals_catalog,
             recap_sync,
             recap_local_upsert,
             recap_state,
+            recap_sleeve,
             recap_build,
             settings_get,
             settings_set,
+            track_artwork,
             media_pick,
             media_clear,
             player_state,
             thumbar_icons,
+            sugar_mark,
             win_action,
             win_state,
+            win_shift,
+            env_flag,
             set_zoom,
             clipboard_write,
             clipboard_read,
@@ -1589,7 +1974,9 @@ pub fn run() {
             yt_clear_cache,
             yt_parse,
             sync_prepare,
+            sync_file,
             sync_measure,
+            sync_local,
             sync_device,
             update_state,
             update_check,
@@ -1603,6 +1990,9 @@ pub fn run() {
             ui_probe,
             lyrics_external,
             lyrics_translate,
+            games_config,
+            games_download,
+            games_remove,
         ])
         .setup(move |tapp| {
             let handle = tapp.handle().clone();
@@ -1612,6 +2002,7 @@ pub fn run() {
             let app = Arc::new(App {
                 updates: Arc::new(updates::Updates::new(shot && args.updtest)),
                 clips: clips::Clips::new(&dir),
+                games: games::Games::new(&dir),
                 sync: sync::Sync::new(),
                 lyrics: lyrics::Lyrics::new(),
                 streams: media::Streams::new(),
@@ -1679,7 +2070,31 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{external_ok, main_only};
+    use super::{current_recap_year, external_ok, main_only, recap_period};
+
+    #[test]
+    fn recap_changes_season_at_local_december_midnight() {
+        use chrono::{Local, TimeZone};
+        let midnight = |year, month| {
+            Local
+                .with_ymd_and_hms(year, month, 1, 0, 0, 0)
+                .single()
+                .unwrap()
+                .timestamp_millis()
+        };
+        assert_eq!(recap_period(2025), None);
+        assert_eq!(
+            recap_period(2026),
+            Some((midnight(2026, 1), midnight(2026, 12)))
+        );
+        for year in 2026..=2029 {
+            let boundary = midnight(year, 12);
+            assert_eq!(current_recap_year(boundary - 1), year as u32);
+            assert_eq!(current_recap_year(boundary), year as u32 + 1);
+            assert_eq!(recap_period(year as u32).unwrap().1, boundary);
+            assert_eq!(recap_period(year as u32 + 1).unwrap().0, boundary);
+        }
+    }
 
     #[test]
     fn telegram_channel_is_allowed_without_opening_lookalikes() {
@@ -1752,6 +2167,22 @@ mod tests {
     }
 
     #[test]
+    fn artwork_only_accepts_zvuk_https() {
+        assert!(super::artwork_url("https://cdn.zvooq.com/cover.jpg").is_some());
+        assert!(super::artwork_url("https://img.zvuk.com/cover?size=640").is_some());
+        for url in [
+            "https://notzvuk.com/x",
+            "https://zvuk.com.example.org/x",
+            "https://zvuk.com@localhost/x",
+            "https://cdn.zvuk.com:8080/x",
+            "http://cdn.zvuk.com/x",
+            "file:///cover.png",
+        ] {
+            assert!(super::artwork_url(url).is_none());
+        }
+    }
+
+    #[test]
     fn sensitive_commands_only_accept_the_main_window() {
         assert!(main_only("main"));
         assert!(!main_only("zvuk-auth"));
@@ -1764,8 +2195,13 @@ mod tests {
             "auth_token",
             "auth_logout",
             "settings_set",
+            "track_artwork",
+            "resonance_demix",
+            "verse_model",
+            "verse_analyze",
             "media_pick",
             "media_clear",
+            "sync_local",
             "clipboard_read",
             "clipboard_write",
             "yt_set_key",

@@ -1,0 +1,25 @@
+Захват движения · Carnegie Mellon University, Motion Capture Database
+https://mocap.cs.cmu.edu/
+https://mocap.cs.cmu.edu/search.php?subjectnumber=60
+
+The data used in this project was obtained from mocap.cs.cmu.edu.
+The database was created with funding from NSF EIA-0196217.
+
+60_01 и 60_02, сальса. Для Sugar использованы только маркеры dancerfemale.
+Записи обработаны, движение пары по залу удалено, шаги привязаны к сетке
+и преобразованы в собственные кривые для постановки с микрофоном.
+Данные CMU можно использовать в приложениях. Прямую перепродажу самих
+данных или данных в преобразованном формате CMU не разрешает.
+
+Импровизации E2-Create Motion Bank Dataset (2022), версия 1.
+Daniel Bisig, Fengan Li, Anton Koch · https://doi.org/10.5281/zenodo.7031672
+Лицензия CC BY 4.0 · https://creativecommons.org/licenses/by/4.0/
+Раздел Music_Improvisation, файлы mocap/mocap_skeleton.bvh
+0 Amber Pansters · 2 Anna Raiola · 3 Cristel De Frankrijker
+5 Madeline Harms · 6 Marija Slavec
+Изменения. Отбор 60 фрагментов, пересчёт координат и времени,
+нормализация и адаптация к скелету Sugar. См. scripts/sugar-bank.py.
+Группы в bank.js определяют характер движений. Jazz Funk и High Heels —
+собственная стилизация поверх захвата и авторская постановка игровых шагов.
+Исходные записи не размечены как исполнения этих стилей.
+

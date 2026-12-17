@@ -20,6 +20,29 @@ const APP_ORIGIN: &str = "http://tauri.localhost";
 
 /// Сколько отдаём за один запрос. Плеер сам дозапрашивает следующие куски.
 const STREAM_CHUNK: u64 = 2 * 1024 * 1024;
+// Первый ответ нужен для старта. Последующие запросы остаются крупными.
+const FIRST_CHUNK: u64 = 384 * 1024;
+const NEXT_HEAD: u64 = 1024 * 1024;
+const HEAD_TTL: Duration = Duration::from_secs(60);
+
+struct PreparedHead {
+    id: u64,
+    at: Instant,
+    response: Response<Vec<u8>>,
+}
+
+fn stream_end(start: u64, requested: Option<u64>) -> u64 {
+    let count = if start == 0 {
+        FIRST_CHUNK
+    } else if start < NEXT_HEAD {
+        NEXT_HEAD
+    } else {
+        STREAM_CHUNK
+    };
+    requested
+        .unwrap_or(u64::MAX)
+        .min(start.saturating_add(count - 1))
+}
 const FILE_CHUNK: u64 = 4 * 1024 * 1024;
 
 pub const MEDIA_KEYS: [&str; 5] = ["avatar", "wallImage", "wallVideo", "vizVideo", "vizImage"];
@@ -43,8 +66,11 @@ pub fn mime_of(ext: &str) -> Option<&'static str> {
 // ---------- Аудиопотоки ----------
 pub struct Streams {
     http: reqwest::Client,
+    catalog: reqwest::Client,
     map: Mutex<HashMap<u64, (String, Instant)>>,
     next: Mutex<u64>,
+    prepared: Mutex<Option<PreparedHead>>,
+    warming: tokio::sync::Mutex<()>,
 }
 
 impl Streams {
@@ -56,8 +82,16 @@ impl Streams {
             .expect("http client");
         Self {
             http,
+            catalog: crate::net::builder()
+                .redirect(crate::originals::media_redirects())
+                .timeout(Duration::from_secs(18))
+                .user_agent("ZvukNova")
+                .build()
+                .expect("catalogue media"),
             map: Mutex::new(HashMap::new()),
             next: Mutex::new(1),
+            prepared: Mutex::new(None),
+            warming: tokio::sync::Mutex::new(()),
         }
     }
 
@@ -75,24 +109,93 @@ impl Streams {
         format!("http://zgs.localhost/s/{id}")
     }
 
+    // Только уже зарегистрированный адрес плеера. В памяти один начальный
+    // фрагмент, без записи на диск и без второго проигрывателя.
+    pub async fn prepare(&self, source: &str, compact: bool) -> bool {
+        let size = if compact { FIRST_CHUNK } else { NEXT_HEAD };
+        let Some(id) = source
+            .strip_prefix("http://zgs.localhost/s/")
+            .and_then(|s| s.parse::<u64>().ok())
+        else {
+            return false;
+        };
+        let Some(url) = self.map.lock().unwrap().get(&id).map(|(u, _)| u.clone()) else {
+            return false;
+        };
+        let Ok(_guard) = self.warming.try_lock() else {
+            return false;
+        };
+        let Ok(response) =
+            tokio::time::timeout(Duration::from_secs(10), self.fetch(&url, 0, size - 1, true))
+                .await
+        else {
+            return false;
+        };
+        if response.status() != StatusCode::PARTIAL_CONTENT || response.body().len() as u64 != size
+        {
+            return false;
+        }
+        let expected = format!("bytes 0-{}/", size - 1);
+        if !response
+            .headers()
+            .get("content-range")
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|s| s.starts_with(&expected))
+        {
+            return false;
+        }
+        *self.prepared.lock().unwrap() = Some(PreparedHead {
+            id,
+            at: Instant::now(),
+            response,
+        });
+        true
+    }
+
+    fn take_head(&self, id: u64, start: u64, end: Option<u64>) -> Option<Response<Vec<u8>>> {
+        let mut slot = self.prepared.lock().unwrap();
+        let head = slot.as_ref()?;
+        if head.at.elapsed() >= HEAD_TTL {
+            *slot = None;
+            return None;
+        }
+        if head.id != id
+            || start != 0
+            || end.is_some_and(|v| v < head.response.body().len() as u64 - 1)
+        {
+            return None;
+        }
+        slot.take().map(|head| head.response)
+    }
+
     pub async fn serve(&self, req: Request<Vec<u8>>) -> Response<Vec<u8>> {
         let id: Option<u64> = req
             .uri()
             .path()
             .strip_prefix("/s/")
             .and_then(|s| s.parse().ok());
-        let url = id.and_then(|id| self.map.lock().unwrap().get(&id).map(|(u, _)| u.clone()));
+        let Some(id) = id else {
+            return plain(StatusCode::NOT_FOUND);
+        };
+        let url = self.map.lock().unwrap().get(&id).map(|(u, _)| u.clone());
         let Some(url) = url else {
             return plain(StatusCode::NOT_FOUND);
         };
         let (start, end) = parse_range(req.headers().get("range").and_then(|v| v.to_str().ok()));
         let start = start.unwrap_or(0);
-        let end = end
-            .map(|e| e.min(start + STREAM_CHUNK - 1))
-            .unwrap_or(start + STREAM_CHUNK - 1);
-        let res = match self
-            .http
-            .get(&url)
+        if req.method() == "GET" {
+            if let Some(head) = self.take_head(id, start, end) {
+                return head;
+            }
+        }
+        self.fetch(&url, start, stream_end(start, end), false).await
+    }
+
+    async fn fetch(&self, url: &str, start: u64, end: u64, warming: bool) -> Response<Vec<u8>> {
+        let catalog = crate::originals::permitted(url, false);
+        let client = if catalog { &self.catalog } else { &self.http };
+        let mut res = match client
+            .get(url)
             .header("Range", format!("bytes={start}-{end}"))
             .send()
             .await
@@ -101,26 +204,66 @@ impl Streams {
             Err(_) => return plain(StatusCode::BAD_GATEWAY),
         };
         let status = res.status();
-        let ctype = res
-            .headers()
-            .get("content-type")
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("audio/mpeg")
-            .to_string();
+        if warming
+            && (status != StatusCode::PARTIAL_CONTENT
+                || res.content_length() != Some(end - start + 1))
+        {
+            return plain(StatusCode::BAD_GATEWAY);
+        }
+        let mut ctype = if catalog {
+            if url.contains("/ymc-replacements/") {"audio/mp4"}
+            else if url.contains("/kotzillac/") {"audio/webm"}
+            else {"audio/mpeg"}.to_owned()
+        } else {
+            res.headers()
+                .get("content-type")
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or("audio/mpeg")
+                .to_string()
+        };
         let crange = res
             .headers()
             .get("content-range")
             .and_then(|v| v.to_str().ok())
             .map(String::from);
-        let body = match res.bytes().await {
-            Ok(b) => b.to_vec(),
-            Err(_) => return plain(StatusCode::BAD_GATEWAY),
+        let body = if catalog {
+            if status != StatusCode::PARTIAL_CONTENT || end < start
+                || !crange.as_deref().is_some_and(|s| s.starts_with(&format!("bytes {start}-")))
+            {
+                return plain(StatusCode::BAD_GATEWAY);
+            }
+            let mut data = Vec::new();
+            loop {
+                match res.chunk().await {
+                    Ok(Some(part)) if (data.len() + part.len()) as u64 <= end - start + 1 => {
+                        data.extend_from_slice(&part);
+                    }
+                    Ok(None) => break,
+                    _ => return plain(StatusCode::BAD_GATEWAY),
+                }
+            }
+            if start==0 {
+                if data.starts_with(b"<") || data.starts_with(b"version https://git-lfs") || data.is_empty(){
+                    return plain(StatusCode::BAD_GATEWAY);
+                }
+                if data.get(4..8)==Some(b"ftyp") {ctype="audio/mp4".to_owned();}
+                else if data.starts_with(&[0x1a,0x45,0xdf,0xa3]) {ctype="audio/webm".to_owned();}
+                else if data.starts_with(b"fLaC"){ctype="audio/flac".to_owned();}
+                else if data.starts_with(b"OggS"){ctype="audio/ogg".to_owned();}
+            }
+            data
+        } else {
+            match res.bytes().await {
+                Ok(b) => b.to_vec(),
+                Err(_) => return plain(StatusCode::BAD_GATEWAY),
+            }
         };
         let mut b = Response::builder()
             .status(status.as_u16())
             .header("Content-Type", ctype)
             .header("Accept-Ranges", "bytes")
             .header("Access-Control-Allow-Origin", APP_ORIGIN)
+            .header("Access-Control-Expose-Headers", "Content-Range")
             .header("Cache-Control", "no-store")
             .header("Content-Length", body.len().to_string());
         if let Some(cr) = crange {
@@ -306,6 +449,38 @@ pub fn serve_file(store: &Store, req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn first_read_is_short_and_explicit_range_is_respected() {
+        assert_eq!(stream_end(0, None), FIRST_CHUNK - 1);
+        assert_eq!(stream_end(0, Some(99)), 99);
+        assert_eq!(stream_end(FIRST_CHUNK, None), FIRST_CHUNK + NEXT_HEAD - 1);
+        assert_eq!(stream_end(NEXT_HEAD, None), NEXT_HEAD + STREAM_CHUNK - 1);
+        assert_eq!(stream_end(u64::MAX - 10, None), u64::MAX);
+    }
+
+    #[test]
+    fn prepared_audio_is_bound_to_one_stream_and_expires() {
+        let streams = Streams::new();
+        let make = |at| PreparedHead {
+            id: 8,
+            at,
+            response: Response::new(vec![1; NEXT_HEAD as usize]),
+        };
+        *streams.prepared.lock().unwrap() = Some(make(Instant::now()));
+        assert!(streams.take_head(9, 0, None).is_none());
+        assert!(streams.take_head(8, 1024, None).is_none());
+        assert!(streams.take_head(8, 0, Some(20)).is_none());
+        assert!(streams.take_head(8, 0, Some(NEXT_HEAD - 1)).is_some());
+        assert!(streams.take_head(8, 0, None).is_none());
+        let mut compact = make(Instant::now());
+        compact.response.body_mut().truncate(FIRST_CHUNK as usize);
+        *streams.prepared.lock().unwrap() = Some(compact);
+        assert!(streams.take_head(8, 0, Some(FIRST_CHUNK - 2)).is_none());
+        assert!(streams.take_head(8, 0, Some(FIRST_CHUNK - 1)).is_some());
+        *streams.prepared.lock().unwrap() = Some(make(Instant::now() - HEAD_TTL));
+        assert!(streams.take_head(8, 0, None).is_none());
+    }
 
     #[test]
     fn failed_replacement_preserves_previous_media_and_success_removes_it_only_after_ready() {

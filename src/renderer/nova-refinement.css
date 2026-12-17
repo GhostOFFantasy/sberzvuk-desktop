@@ -1,5 +1,3 @@
-/* Точечная стабилизация интерфейса: панели, текст, действия и адаптивная геометрия. */
-
 /* Текстовая панель и настройки сцены всегда выше содержимого сцены. */
 body .vz-panel.vz-controls { z-index: 40 !important; }
 .np-lyrics {
@@ -22,13 +20,12 @@ body .vz-panel.vz-controls { z-index: 40 !important; }
 .search-tracks .tr:last-child { margin-bottom: 2px; }
 
 /* Действия не пересекаются с hero: отдельная строка под верхней зоной. */
-body.theme-orbit .hero:not(.artist-hero),
+
 body:not(.design-classic) .hero:not(.artist-hero) { margin-bottom: 24px; padding-bottom: 28px; }
-body.theme-orbit .hero:not(.artist-hero) + .actions,
+
 body:not(.design-classic) .hero:not(.artist-hero) + .actions {
   position: relative; z-index: 6; margin: 0 0 24px; padding-top: 0;
 }
-body.theme-orbit .liked-actions { margin: 0 0 24px !important; padding-left: 0 !important; }
 .liked-search { margin-left: auto; }
 
 /* Симметрия левой и правой частей полноэкранного плеера. */
@@ -41,21 +38,66 @@ body.theme-orbit .liked-actions { margin: 0 0 24px !important; padding-left: 0 !
 .np-eq .ne-presets { overscroll-behavior: contain; }
 
 /* «Пульс кадра»: при клипе движется клип, иначе — видимая обложка трека. */
-.vz-stage .vz-cover,
-.np .cf-item.cur .cf-art,
 .vz-stage .vz-media.clip-box,
 .np .vz-media.clip-box {
   transform-origin: 50% 50%;
   transform: scale(var(--bass-punch, 1));
-  filter: brightness(var(--bass-light, 1));
-  transition: filter 80ms linear;
 }
+/* Картинка внутри кадра едет мягче рамки: двойной зум не нужен. */
+.vz-stage .vz-cover,
+.np .cf-item.cur .cf-art {
+  transform-origin: 50% 50%;
+  transform: scale(var(--bass-zoom, 1));
+  filter: brightness(var(--bass-light, 1));
+  transition: filter 60ms linear;
+}
+
+/* Liquid Glass: кадр реагирует заметнее — масштаб, вспышка и хроматический кант.
+   Кант — внутренняя тень по краю обложки: она остаётся под обрезкой круга. */
+body.design-liquid .vz-stage .vz-cover,
+body.design-liquid .np .cf-item.cur .cf-art {
+  transition: filter 45ms linear;
+}
+/* Дышит весь кадр, а не только картинка: масштаб задаётся отдельным свойством,
+   поэтому не мешает медленному вращению обложки и наклону линзы плеера. */
+body.design-liquid .vz-stage .vz-cover-wrap,
+body.design-liquid .np .lg-cover-lens {
+  scale: var(--bass-punch, 1);
+  transform-origin: 50% 50%;
+}
+/* Внутри кадра картинка едет мягче: рамка уже дышит, двойной зум не нужен. */
+body.design-liquid .vz-stage .vz-cover,
+body.design-liquid .np .lg-cover-lens > img {
+  transform: scale(var(--bass-zoom, 1));
+  filter: brightness(var(--bass-light, 1));
+  transition: filter 45ms linear;
+}
+body.design-liquid .vz-stage .vz-cover-wrap,
+body.design-liquid .np .lg-cover-lens {
+  position: relative;
+}
+body.design-liquid .vz-stage .vz-cover-wrap::after,
+body.design-liquid .np .lg-cover-lens::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  box-shadow:
+    inset var(--bass-split, 0px) 0 0 rgba(255, 116, 158, .55),
+    inset calc(var(--bass-split, 0px) * -1) 0 0 rgba(104, 190, 255, .55),
+    inset 0 var(--bass-split, 0px) 0 rgba(255, 116, 158, .32),
+    inset 0 calc(var(--bass-split, 0px) * -1) 0 rgba(104, 190, 255, .32);
+}
+
 .np-bg { transform: none; filter: none; }
 body.reduce-motion .vz-stage .vz-cover, body.reduce-motion .np .cf-item.cur .cf-art,
 body.reduce-motion .vz-stage .vz-media, body.reduce-motion .np .vz-media { transform: none; filter: none; }
+body.reduce-motion .vz-stage .vz-cover-wrap, body.reduce-motion .np .lg-cover-lens { scale: 1; }
 @media (prefers-reduced-motion: reduce) {
   .vz-stage .vz-cover, .np .cf-item.cur .cf-art,
   .vz-stage .vz-media, .np .vz-media { transform: none; filter: none; }
+  .vz-stage .vz-cover-wrap, .np .lg-cover-lens { scale: 1; }
 }
 
 /* Обложка, название и управление образуют один компактный блок по центру. */
@@ -147,7 +189,7 @@ body:not(.design-classic) .wv-genres .chip { border-radius:11px; }
 .wv-3d-canvas { overscroll-behavior: contain; }
 
 @media (max-width: 900px) {
-  body.theme-orbit .hero:not(.artist-hero),
+
   body:not(.design-classic) .hero:not(.artist-hero) { padding-bottom: 18px; margin-bottom: 18px; }
   .liked-search { margin-left: 0; }
   .np-lyr-src, .np-lyrics { right: 20px; width: min(48vw, 540px); }
@@ -167,8 +209,8 @@ body:not(.design-classic) .wv-genres .chip { border-radius:11px; }
   font-size: 10px; cursor: pointer; transition: border-color .16s ease, background .16s ease, color .16s ease;
 }
 .pulse-difficulty button small { color: var(--text-3); font-size: 8px; }
-.pulse-difficulty button[aria-pressed="true"] { color: var(--nova-mint); border-color: rgba(172,232,208,.42); background: rgba(172,232,208,.075); }
-.pulse-difficulty button:hover { border-color: rgba(172,232,208,.35); }
+.pulse-difficulty button[aria-pressed="true"] { color: var(--nova-mint); border-color: rgb(from var(--accent) r g b /.42); background: rgb(from var(--accent) r g b /.075); }
+.pulse-difficulty button:hover { border-color: rgb(from var(--accent) r g b /.35); }
 .sync-overdrive { display: block; min-height: 11px; margin-top: 2px; color: #f2cf8b; font: 700 8px var(--font-tech); letter-spacing: .45px; }
 .pulse-shell.is-overdrive .pulse-energy { color: #f2cf8b; filter: drop-shadow(0 0 9px rgba(242,207,139,.24)); }
 .pulse-shell[data-difficulty="expert"] .sync-canvas { background: #080b17; }
@@ -241,27 +283,11 @@ body.reduce-motion .np .cf-item.materializing .cf-art { animation: none; }
 /* Чистая спираль в верхних панелях: сцена без карточек и старой орбитальной карты. */
 .home-wave.gravity-orbit .home-orbital-map,
 .wv-hero.gravity-orbit .wv-orbital-map { opacity: 0; visibility: hidden; }
-.home-wave.gravity-orbit .home-wave-cosmos,
-body.theme-orbit:not(.wave-focus) .orbit-observatory.gravity-orbit .wv-cosmos { opacity: 1; }
+.home-wave.gravity-orbit .home-wave-cosmos{ opacity: 1; }
 .home-wave.gravity-orbit .home-scope-caption,
 body:not(.wave-focus) .wv-hero.gravity-orbit .wv-instrument-action,
 body:not(.wave-focus) .wv-hero.gravity-orbit .wv-focus-footer { display: none; }
 .wv-hero.gravity-orbit .wv-ring-seek { display: none; }
-body.theme-orbit .home-wave.gravity-orbit .home-wave-play,
-body.theme-orbit:not(.wave-focus) .wv-hero.gravity-orbit .wv-portal .wv-play {
-  border-radius: 50%; color: var(--nova-mint); border: 1px solid rgba(172,232,208,.32);
-  background: radial-gradient(circle at 38% 30%, rgba(172,232,208,.1), transparent 58%), rgba(7,17,24,.88);
-  box-shadow: 0 0 0 10px rgba(172,232,208,.025), 0 0 48px rgba(172,232,208,.12), inset 0 1px 0 rgba(255,255,255,.1);
-}
-body.theme-orbit .home-wave.gravity-orbit .home-wave-play::before,
-body.theme-orbit:not(.wave-focus) .wv-hero.gravity-orbit .wv-portal .wv-play::before {
-  display: block; inset: -12px; border-color: rgba(172,232,208,.14); border-top-color: rgba(188,178,244,.42); animation: none;
-}
-body.theme-orbit .home-wave.gravity-orbit .home-wave-play > .i,
-body.theme-orbit .home-wave.gravity-orbit .home-wave-play.playing > .i,
-body.theme-orbit:not(.wave-focus) .wv-hero.gravity-orbit .wv-portal .wv-play > .i {
-  color: var(--nova-mint); filter: none;
-}
 
 /* Источник трека центрируется по окну, а не по асимметричной области у кнопок. */
 body .np .np-source { left: 154px; right: 154px; }

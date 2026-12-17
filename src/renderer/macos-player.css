@@ -1,0 +1,376 @@
+/* Zvuk Nova · Liquid Glass — полноэкранный плеер.
+   Сцена (обложка, название, текст) лежит прямо на размытой обложке.
+   Стекло — на управлении: вкладки сцен, единый пульт снизу, очередь и эквалайзер.
+   Кромка тёмная, блик яркий; радиусы концентричны. */
+
+body.design-liquid #nowPlaying {
+  /* Clear-стекло: под пультом лежит размытая обложка, поэтому стекло прозрачнее и без затемнения. */
+  --lg-np-glass: linear-gradient(180deg, rgba(255,255,255,.15), rgba(255,255,255,.03) 62%, transparent), rgba(10,13,20,.44);
+  --lg-np-glass-strong: linear-gradient(180deg, rgba(255,255,255,.17), rgba(255,255,255,.04) 62%, transparent), rgba(8,11,18,.64);
+  --lg-np-edge: rgba(255,255,255,.16);
+  --lg-np-rim: 0 0 0 1px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.26);
+  --lg-np-shadow: var(--lg-np-rim), 0 18px 44px rgba(0,0,0,.4);
+  --lg-np-bf: blur(calc(var(--lg-blur-user, 22px) + 6px)) saturate(1.6) brightness(1.04);
+  background: #0a0f1a;
+}
+body.design-liquid #nowPlaying .np-bg { background: #0a0f1a; }
+body.design-liquid #nowPlaying .np-art { filter: blur(54px) saturate(1.65) brightness(.62); transform: scale(1.18); }
+body.design-liquid #nowPlaying .np-bg::after {
+  background: linear-gradient(90deg, rgba(5,9,16,.38), rgba(5,9,16,.08) 48%, rgba(5,9,16,.2)), linear-gradient(0deg, rgba(4,8,14,.5), transparent 42%, rgba(4,8,14,.12));
+}
+
+/* Общие оптические поверхности управления. В режиме обложки под ними уже размытый фон,
+   поэтому преломление включается только когда сзади сцена или клип. */
+body.design-liquid #nowPlaying :is(.lg-scene-tabs, .lg-queue, .np-close, .lg-track-card),
+body.design-liquid #nowPlaying .lg-bar {
+  --lg-bf: none;
+  border: 1px solid var(--lg-np-edge);
+  background: var(--lg-np-glass);
+  box-shadow: var(--lg-np-shadow);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+body.design-liquid #nowPlaying:is(.liquid-mode-visualizer, .liquid-cinema) :is(.lg-scene-tabs, .lg-queue, .lg-sync, .np-close, .lg-bar, .lg-cinema-chip, .lg-clip-empty) {
+  --lg-bf: var(--lg-np-bf);
+  -webkit-backdrop-filter: var(--lg-np-bf);
+  backdrop-filter: var(--lg-np-bf);
+}
+body.design-liquid #nowPlaying .np-close {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  color: rgba(255,255,255,.88);
+}
+body.design-liquid #nowPlaying .np-close:hover { background: rgba(255,255,255,.24); transform: scale(1.06); }
+body.design-liquid #nowPlaying .np-close:active { transform: scale(.91); }
+/* Кнопка сворачивания остаётся у левого края, но на одном уровне с вкладками и кнопками. */
+body.design-liquid #nowPlaying .lg-top-row .np-close {
+  position: absolute;
+  left: 16px;
+  top: 50%;
+  margin-top: -22px;
+  width: 44px;
+  height: 44px;
+  border-radius: 23px;
+}
+body.design-liquid #nowPlaying .lg-scene-tabs { padding: 4px; border-radius: 24px; }
+body.design-liquid #nowPlaying .lg-scene-tabs > button { min-height: 36px; border-radius: 19px; color: rgba(246,250,255,.68); }
+body.design-liquid #nowPlaying .lg-scene-tabs > button.on {
+  color: #fff;
+  background: linear-gradient(135deg, rgba(255,255,255,.25), rgba(255,255,255,.11));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 4px 14px rgba(0,0,0,.12);
+}
+body.design-liquid #nowPlaying .lg-scene-tabs > button.on .i { color: #fff; }
+body.design-liquid #nowPlaying .lg-queue { min-height: 44px; border-radius: 23px; color: #fff; }
+body.design-liquid #nowPlaying .lg-queue b { border-radius: 50%; color: #fff; background: rgba(255,255,255,.16); }
+body.design-liquid #nowPlaying :is(.lg-sync, .lg-settings, .lg-fullscreen) { border: 1px solid var(--lg-np-edge); background: var(--lg-np-glass); box-shadow: var(--lg-np-rim); -webkit-backdrop-filter: none; backdrop-filter: none; }
+body.design-liquid #nowPlaying .lg-top-actions .lg-fullscreen { display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: rgba(255,255,255,.88); }
+body.design-liquid #nowPlaying .lg-top-actions .lg-settings { display: inline-flex; }
+/* Верхняя строка: все кнопки одной высоты и одного радиуса — как «Очередь». */
+body.design-liquid #nowPlaying .lg-top-actions :is(.lg-queue, .lg-sync, .lg-settings, .lg-fullscreen) {
+  height: 44px;
+  min-height: 44px;
+  border-radius: 23px;
+}
+body.design-liquid #nowPlaying .lg-top-actions :is(.lg-settings, .lg-fullscreen) {
+  width: 44px;
+  min-width: 44px;
+}
+body.design-liquid #nowPlaying:not(.liquid-mode-visualizer):not(.liquid-cinema) .lg-top-actions .lg-settings { display: none; }
+/* В «Клипе» панель показывает только настройки клипа: стиль сцены живёт во вкладке «Визуализатор». */
+body.design-liquid #nowPlaying.liquid-cinema .vz-panel .vz-style-section { display: none; }
+
+/* Открытая очередь: сцена целиком уезжает влево, чтобы панель ничего не обрезала. */
+@media (min-width: 761px) {
+  body.design-liquid #nowPlaying.liquid-queue-open:not(.liquid-cinema) .lg-main { inset-inline-end: calc(min(400px, 100vw - 44px) + 22px + 3vw); }
+}
+
+/* Центральная сцена: никаких лишних карточек за текстом и обложкой. */
+body.design-liquid #nowPlaying:not(.liquid-cinema) .lg-main { inset: 62px 7vw 137px; grid-template-columns: auto auto; justify-content: center; gap: clamp(42px,6vw,94px); }
+body.design-liquid #nowPlaying .lg-cover-lens {
+  border-radius: 38px;
+  background: transparent;
+  box-shadow: 0 34px 74px rgba(0,0,0,.34), 0 0 64px color-mix(in srgb, var(--accent) 13%, transparent);
+}
+body.design-liquid #nowPlaying .lg-cover-lens > img { inset: 0; width: 100%; height: 100%; border-radius: 38px; }
+body.design-liquid #nowPlaying .lg-cover-vignette { inset: 0; border-radius: 38px; background: linear-gradient(180deg, rgba(255,255,255,.04), transparent 32%, transparent 72%, rgba(4,8,14,.24)); }
+body.design-liquid #nowPlaying .lg-cover-rim { border-color: rgba(255,255,255,.34); box-shadow: inset 0 1px 1px rgba(255,255,255,.5), inset 1px 0 1px rgba(255,255,255,.16), inset 0 -1px 1px rgba(0,0,0,.15); }
+body.design-liquid #nowPlaying .lg-cover-glint { opacity: .18; }
+body.design-liquid #nowPlaying .lg-playing-badge {
+  top: 16px;
+  left: 16px;
+  border: 1px solid rgba(255,255,255,.2);
+  border-radius: 999px;
+  background: rgba(10,16,25,.5);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.2);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+body.design-liquid #nowPlaying .lg-playing-badge > i { background: #fff; }
+body.design-liquid #nowPlaying .lg-art-caption { display: none; }
+body.design-liquid #nowPlaying .lg-track-sequence { color: rgba(239,247,255,.68); }
+body.design-liquid #nowPlaying .lg-track-sequence > i { background: rgba(255,255,255,.24); }
+body.design-liquid #nowPlaying #liquidMetaSlot .np-title { color: #fff; text-shadow: 0 4px 28px rgba(0,0,0,.2); }
+body.design-liquid #nowPlaying #liquidMetaSlot .np-artist { color: rgba(244,249,255,.82); }
+body.design-liquid #nowPlaying .lg-lyric-hint { color: rgba(244,249,255,.8); }
+body.design-liquid #nowPlaying .lg-lyric-hint .i { color: #fff; }
+body.design-liquid #nowPlaying .lg-track-browser { gap: 12px; margin-top: 20px; }
+body.design-liquid #nowPlaying .lg-track-card {
+  min-height: 76px;
+  border-radius: 24px;
+  color: #fff;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+body.design-liquid #nowPlaying .lg-track-card:hover:not(:disabled) { background: linear-gradient(135deg, rgba(255,255,255,.28), rgba(255,255,255,.1)); transform: translateY(-3px) scale(1.015); }
+body.design-liquid #nowPlaying .lg-track-card:active { transform: scale(.96); }
+body.design-liquid #nowPlaying .lg-track-card > img { border-radius: 15px; }
+/* Если соседнего трека нет, вместо битой картинки — аккуратная заглушка. */
+body.design-liquid #nowPlaying .lg-track-card > img:not([src]),
+body.design-liquid #nowPlaying .lg-track-card > img[src=""] {
+  content: '';
+  background:
+    radial-gradient(58% 58% at 50% 42%, rgba(255,255,255,.2), transparent 72%),
+    linear-gradient(135deg, rgba(255,255,255,.12), rgba(255,255,255,.03));
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.1);
+}
+body.design-liquid #nowPlaying .lg-track-card small { color: rgba(255,255,255,.66); }
+body.design-liquid #nowPlaying .lg-track-card em { color: rgba(244,249,255,.7); }
+body.design-liquid #nowPlaying .lg-card-arrow { color: #fff; }
+
+/* Единый пульт: одна стеклянная капсула. Сверху полоса времени на всю ширину,
+   снизу три зоны — контекст слева, транспорт по центру, инструменты справа. */
+body.design-liquid #nowPlaying .lg-dock { display: contents; contain: none; overflow: visible; }
+body.design-liquid #nowPlaying .lg-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  z-index: 19;
+  display: grid;
+  gap: 4px;
+  width: min(1120px, 92vw);
+  padding: 10px 12px 12px;
+  box-sizing: border-box;
+  border-radius: 34px;
+  transform: translateX(-50%);
+  pointer-events: auto;
+  transition: width .42s var(--lg-player-ease), padding .3s ease, border-radius .3s ease;
+}
+body.design-liquid #nowPlaying .lg-clip-empty.show ~ .lg-dock .lg-bar { opacity: 1; }
+
+/* Полоса времени — первая строка капсулы, от края до края. */
+body.design-liquid #nowPlaying #liquidSeekSlot { display: block; width: 100%; padding: 0; box-sizing: border-box; }
+body.design-liquid #nowPlaying #liquidSeekSlot .np-seek { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 12px; width: 100%; max-width: none; height: 26px; padding: 0; }
+body.design-liquid #nowPlaying #liquidSeekSlot .np-times { display: contents; margin: 0; }
+body.design-liquid #nowPlaying #liquidSeekSlot #npCur { order: 1; text-align: left; }
+body.design-liquid #nowPlaying #liquidSeekSlot #npSeek { order: 2; }
+body.design-liquid #nowPlaying #liquidSeekSlot #npDur { order: 3; text-align: right; }
+body.design-liquid #nowPlaying #liquidSeekSlot .np-times > span { color: rgba(248,251,255,.74); font-size: 11px; font-variant-numeric: tabular-nums; }
+body.design-liquid #nowPlaying #liquidSeekSlot .slider.seek { height: 26px; --seek-h: 6px; }
+body.design-liquid #nowPlaying #liquidSeekSlot .slider.seek .thumb { width: 16px; height: 16px; margin-left: -8px; background: #fff; transform: scale(1); box-shadow: 0 2px 9px rgba(0,0,0,.24); }
+
+/* Вторая строка: три зоны, каждая со своим выравниванием. */
+body.design-liquid #nowPlaying .lg-dock-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; min-height: 60px; margin: 0; }
+body.design-liquid #nowPlaying :is(.lg-context, .lg-transport, .lg-tools) { position: static; display: flex; align-items: center; gap: 4px; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+body.design-liquid #nowPlaying .lg-context { justify-self: start; }
+body.design-liquid #nowPlaying .lg-transport { justify-self: center; gap: 6px; }
+body.design-liquid #nowPlaying .lg-tools { justify-self: end; }
+body.design-liquid #nowPlaying :is(.lg-context, .lg-transport, .lg-tools) :is(.icon-btn, .chip) {
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 22px;
+  background: transparent;
+  box-shadow: none;
+  color: rgba(248,251,255,.86);
+}
+body.design-liquid #nowPlaying :is(.lg-context, .lg-tools) :is(.chip) { padding: 0 14px; gap: 7px; font-size: 12.5px; }
+/* Справа — только значки: с подписями зона шире своей колонки и наезжает на транспорт. */
+body.design-liquid #nowPlaying :is(.lg-tools) :is(.chip) { width: 44px; padding: 0; justify-content: center; font-size: 0; gap: 0; }
+body.design-liquid #nowPlaying :is(.lg-context, .lg-transport, .lg-tools) :is(.icon-btn, .chip):hover { background: rgba(255,255,255,.16); transform: scale(1.05); box-shadow: none; }
+body.design-liquid #nowPlaying .lg-bar :is(.chip, .icon-btn).on,
+body.design-liquid #nowPlaying .lg-bar :is(.chip, .icon-btn)[aria-pressed="true"] { background: rgba(255,255,255,.24); color: #fff; box-shadow: inset 0 0 0 1px rgba(255,255,255,.28); }
+body.design-liquid #nowPlaying :is(.lg-context, .lg-transport, .lg-tools) :is(.icon-btn, .chip):active { transform: scale(.9); }
+body.design-liquid #nowPlaying .lg-transport .icon-btn.big { width: 48px; height: 48px; }
+body.design-liquid #nowPlaying #npPlay {
+  width: 60px;
+  height: 60px;
+  margin: 0 2px;
+  border: 1px solid rgba(255,255,255,.72);
+  border-radius: 50%;
+  color: #182330;
+  background: rgba(255,255,255,.94);
+  box-shadow: inset 0 1px 1px #fff, 0 8px 24px rgba(0,0,0,.2);
+}
+body.design-liquid #nowPlaying #npPlay:hover { color: #101923; background: #fff; transform: scale(1.07); box-shadow: 0 10px 30px rgba(0,0,0,.24); }
+body.design-liquid #nowPlaying #npPlay:active { transform: scale(.91); }
+body.design-liquid #nowPlaying .lg-tools .np-vol { gap: 6px; margin-left: 6px; padding-left: 12px; border-left: 1px solid rgba(255,255,255,.18); }
+body.design-liquid #nowPlaying .lg-tools .np-vol .slider { width: 84px; flex: 0 0 84px; }
+body.design-liquid #nowPlaying .lg-tools .np-vol-val { min-width: 32px; color: rgba(248,251,255,.72); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+body.design-liquid #nowPlaying .lg-tools .slider .thumb { background: #fff; }
+
+/* Клип использует тот же пульт, что и обложка: те же размеры, подписи и кнопки. */
+body.design-liquid #nowPlaying.liquid-cinema .lg-bar :is(.icon-btn) { min-width: 44px; width: 44px; height: 44px; }
+body.design-liquid #nowPlaying.liquid-cinema .lg-bar .np-controls .icon-btn.big { width: 48px; height: 48px; }
+body.design-liquid #nowPlaying.liquid-cinema .lg-bar #npPlay { width: 60px; height: 60px; }
+body.design-liquid #nowPlaying.liquid-cinema .lg-bar .lg-context .chip { width: auto; min-width: 44px; height: 44px; padding: 0 14px; justify-content: flex-start; font-size: 12.5px; gap: 7px; }
+body.design-liquid #nowPlaying.liquid-cinema .lg-bar .lg-tools .chip { width: 44px; min-width: 44px; height: 44px; padding: 0; justify-content: center; font-size: 0; gap: 0; }
+body.design-liquid #nowPlaying.liquid-cinema .lg-bar .chip .translate-label { display: inline !important; }
+body.design-liquid #nowPlaying.liquid-cinema .lg-bar #npTranslateBtn { max-width: none; }
+body.design-liquid #nowPlaying.liquid-cinema .lg-bar .np-vol .slider { width: 84px; flex: 0 0 84px; }
+body.design-liquid #nowPlaying.liquid-cinema .lg-bar .np-vol-val { display: block; }
+/* Переключение сцен живёт только в верхних вкладках — в пульте его нет. */
+body.design-liquid #nowPlaying .lg-tools #npVizBtn { display: none; }
+body.design-liquid #nowPlaying #sidePanel.liquid-inline-queue { border: 1px solid var(--lg-np-edge); border-radius: 28px; background: var(--lg-np-glass-strong); box-shadow: var(--lg-np-shadow); -webkit-backdrop-filter: var(--lg-np-bf); backdrop-filter: var(--lg-np-bf); }
+body.design-liquid #nowPlaying #npEq { border: 1px solid var(--lg-np-edge); border-radius: 26px; background: var(--lg-np-glass-strong); box-shadow: var(--lg-np-shadow); -webkit-backdrop-filter: var(--lg-np-bf); backdrop-filter: var(--lg-np-bf); }
+
+@media (max-width: 1250px) {
+  body.design-liquid #nowPlaying:not(.liquid-cinema) .lg-main { inset-inline: 4vw; gap: 36px; }
+  body.design-liquid #nowPlaying .lg-tools .np-vol .slider { width: 64px; flex-basis: 64px; }
+}
+@media (max-width: 1100px) {
+  body.design-liquid #nowPlaying:not(.liquid-cinema) .lg-main { gap: 28px; }
+  body.design-liquid #nowPlaying :is(.lg-context) :is(.chip) { width: 44px; padding: 0; justify-content: center; font-size: 0; gap: 0; }
+  body.design-liquid #nowPlaying .lg-tools .np-vol-val { display: none; }
+  body.design-liquid #nowPlaying .lg-tools .np-vol .slider { width: 52px; flex-basis: 52px; }
+}
+@media (max-height: 720px) {
+  body.design-liquid #nowPlaying:not(.liquid-cinema) .lg-main { top: 48px; bottom: 127px; }
+  body.design-liquid #nowPlaying .lg-bar { padding: 8px 12px 10px; }
+  body.design-liquid #nowPlaying .lg-dock-row { min-height: 54px; }
+  body.design-liquid #nowPlaying #npPlay { width: 54px; height: 54px; }
+}
+@media (max-width: 980px) {
+  body.design-liquid #nowPlaying .lg-bar { width: 94vw; padding: 8px 8px 10px; border-radius: 28px; }
+  body.design-liquid #nowPlaying .lg-dock-row { gap: 8px; }
+  body.design-liquid #nowPlaying :is(.lg-context, .lg-transport, .lg-tools) :is(.icon-btn, .chip) { min-width: 40px; height: 40px; border-radius: 20px; }
+  body.design-liquid #nowPlaying .lg-transport .icon-btn.big { width: 44px; height: 44px; }
+  body.design-liquid #nowPlaying #npPlay { width: 52px; height: 52px; }
+}
+@media (max-width: 760px) {
+  body.design-liquid #nowPlaying:not(.liquid-cinema) .lg-main { inset-inline: 3vw; grid-template-columns: minmax(210px,.8fr) minmax(280px,1.2fr); gap: 20px; }
+  body.design-liquid #nowPlaying .lg-tools .np-vol .slider { display: none; }
+  body.design-liquid #nowPlaying .lg-tools .np-vol { margin-left: 2px; padding-left: 8px; }
+  body.design-liquid #nowPlaying #liquidSeekSlot .np-seek { grid-template-columns: 38px minmax(0, 1fr) 38px; gap: 8px; }
+}
+body.design-liquid.reduce-motion #nowPlaying :is(.lg-track-card, .np-close, #npPlay, .lg-bar) { transition-duration: .01ms !important; }
+body.design-liquid.perf-eco #nowPlaying :is(.lg-scene-tabs, .lg-queue, .lg-sync, .np-close, .lg-track-card, .lg-bar, .lg-cinema-chip, .lg-clip-empty, #sidePanel.liquid-inline-queue, #npEq) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+body.design-liquid.window-resizing #nowPlaying :is(.lg-scene-tabs, .lg-queue, .lg-sync, .np-close, .lg-track-card, .lg-bar, .lg-cinema-chip, .lg-clip-empty, #sidePanel.liquid-inline-queue, #npEq) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  body.design-liquid #nowPlaying :is(.lg-track-card, .np-close, #npPlay) { transition-duration: .01ms !important; }
+}
+
+/* ================================================================ Режим клипа: видео и ничего лишнего */
+body.design-liquid #nowPlaying.liquid-cinema .lg-cinema-chip {
+  position: absolute;
+  top: auto;
+  left: 0;
+  right: 0;
+  bottom: 120px;
+  z-index: 16;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 28px;
+  width: auto;
+  padding: 0 32px 20px;
+  border: 0;
+  border-radius: 0;
+  --lg-bf: none;
+  background: none;
+  box-shadow: none;
+  overflow: visible;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+body.design-liquid #nowPlaying.liquid-cinema .lg-cinema-head { display: flex; flex-direction: row; align-items: center; gap: 12px; min-width: 0; }
+body.design-liquid #nowPlaying.liquid-cinema .lg-cinema-head > img { width: 48px; height: 48px; border-radius: 10px; box-shadow: 0 6px 16px rgba(0,0,0,.4); }
+body.design-liquid #nowPlaying.liquid-cinema .lg-cinema-copy { display: flex; flex-direction: column; min-width: 0; }
+body.design-liquid #nowPlaying.liquid-cinema .lg-cinema-copy > span { display: none; }
+body.design-liquid #nowPlaying.liquid-cinema .lg-cinema-copy b { font-size: 15px; font-weight: 650; color: #fff; }
+body.design-liquid #nowPlaying.liquid-cinema .lg-cinema-copy small { font-size: 12.5px; color: rgba(255,255,255,.72); }
+body.design-liquid #nowPlaying.liquid-cinema .lg-cinema-head > em { display: none; }
+body.design-liquid #nowPlaying.liquid-cinema .lg-cinema-toolbar { display: flex; align-items: center; }
+body.design-liquid #nowPlaying.liquid-cinema .lg-cinema-toolbar > span { display: none; }
+body.design-liquid #nowPlaying.liquid-cinema #liquidCinemaLyricsBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid rgba(255,255,255,.24);
+  border-radius: 999px;
+  background: rgba(0,0,0,.34);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+body.design-liquid #nowPlaying.liquid-cinema #liquidCinemaLyricsBtn.on { background: #fff; border-color: #fff; color: #0b0d12; }
+/* Текст в клипе — караоке-строка поверх видео, а не отдельный экран поверх него. */
+body.design-liquid #nowPlaying.liquid-cinema .lg-cinema-lyrics {
+  position: absolute;
+  left: 50%;
+  bottom: 92px;
+  transform: translateX(-50%);
+  width: min(920px, calc(100% - 64px));
+  min-height: 130px;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  overflow: visible;
+  opacity: 0;
+  text-align: center;
+  transition: opacity .25s ease;
+}
+body.design-liquid #nowPlaying.liquid-cinema.lyrics-on .lg-cinema-lyrics { opacity: 1; max-height: none; margin: 0; padding: 0; border: 0; }
+body.design-liquid #nowPlaying.liquid-cinema #liquidClipLyric { display: block; font-size: clamp(22px, 2.3vw, 34px); font-weight: 700; line-height: 1.2; color: #fff; text-shadow: 0 2px 20px rgba(0,0,0,.6); }
+body.design-liquid #nowPlaying.liquid-cinema .lg-cinema-lyrics { min-height: 130px; }
+body.design-liquid #nowPlaying.liquid-cinema .lg-cinema-lyrics [hidden] { display: none; }
+/* В полноэкранном режиме курсор уходит вместе с интерфейсом и возвращается на движение мыши. */
+body.design-liquid.lg-window-fullscreen #nowPlaying:not(.lg-awake),
+body.design-liquid.lg-window-fullscreen #nowPlaying:not(.lg-awake) * { cursor: none !important; }
+/* Кнопка сворачивания в полноэкранном режиме не нужна: выход — по Esc или кнопке полного экрана. */
+body.design-liquid.lg-window-fullscreen #nowPlaying .np-close { display: none; }
+
+/* Уходящая строка текста: держим её на месте, пока остальные подтягиваются снизу. */
+body.design-liquid #nowPlaying.liquid-cinema .lg-cinema-lyrics-ghost {
+  position: absolute; left: 0; right: 0; display: none; pointer-events: none; text-align: center;
+  font-size: clamp(22px, 2.3vw, 34px); font-weight: 700; line-height: 1.2; color: #fff;
+  text-transform: none; letter-spacing: -.015em;
+  text-shadow: 0 2px 20px rgba(0,0,0,.6);
+}
+body.design-liquid #nowPlaying.liquid-cinema .lg-cinema-lyrics small:not([hidden]) { display: block; margin-top: 6px; font-size: 18px; line-height: 1.35; color: rgba(255,255,255,.62); text-shadow: 0 1px 12px rgba(0,0,0,.5); }
+body.design-liquid #nowPlaying.liquid-cinema [data-clip-line="2"]:not([hidden]) { color: rgba(255,255,255,.44); }
+body.design-liquid #nowPlaying.liquid-cinema [data-clip-line="3"]:not([hidden]) { color: rgba(255,255,255,.3); }
+body.design-liquid #nowPlaying.liquid-cinema.lyrics-on #liquidLyricsView { opacity: 0; pointer-events: none; }
+/* Кнопка «Настроить клип» — та же полоса, а не отдельная карточка. */
+/* Карточка «Настроить клип» — в левом верхнем углу, узкой пилюлей. Она видна только когда клип не подключён. */
+body.design-liquid #nowPlaying .lg-clip-empty { top: 64px; bottom: auto; left: 20px; width: auto; max-width: 400px; min-height: 0; padding: 10px 18px 10px 12px; border: 1px solid rgba(255,255,255,.2); border-radius: 999px; background: rgba(0,0,0,.42); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
+/* Карточка выезжает снизу, а полоса клипа в это же время гаснет — согласованная пара. */
+body.design-liquid #nowPlaying .lg-clip-empty.show { animation: lgClipCardIn .28s cubic-bezier(.22,1,.36,1) both; }
+@keyframes lgClipCardIn {
+  from { opacity: 0; transform: translateY(14px) scale(.97); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Переход «Обложка ↔ Текст»: обложка, название и исполнитель — общие элементы, они переезжают, а не исчезают. */
+body.design-liquid #nowPlaying:not(.lyrics-on) .lg-cover-lens { view-transition-name: np-cover; }
+body.design-liquid #nowPlaying:not(.lyrics-on) #liquidMetaSlot .np-title { view-transition-name: np-title; }
+body.design-liquid #nowPlaying:not(.lyrics-on) #liquidMetaSlot .np-artist { view-transition-name: np-artist; }
+body.design-liquid #nowPlaying.lyrics-on .lg-lyrics-cover { view-transition-name: np-cover; }
+body.design-liquid #nowPlaying.lyrics-on .lg-lyrics-overview > h2 { view-transition-name: np-title; }
+body.design-liquid #nowPlaying.lyrics-on .lg-lyrics-overview > p { view-transition-name: np-artist; }
+body.design-liquid ::view-transition-group(*) { animation-duration: .5s; animation-timing-function: cubic-bezier(.22,1,.36,1); }
+body.design-liquid ::view-transition-old(root), body.design-liquid ::view-transition-new(root) { animation-duration: .42s; }
+
+/* Управление прячется, когда мышь замерла. Прозрачность, а не отключение кликов: кнопки остаются на местах. */
+body.design-liquid #nowPlaying :is(.np-close, .lg-scene-tabs, .lg-top-actions > *, .lg-bar, .lg-cinema-head, .lg-cinema-toolbar) { transition: opacity .25s ease; }
+body.design-liquid #nowPlaying:not(.lg-awake) :is(.np-close, .lg-scene-tabs, .lg-top-actions > *, .lg-bar, .lg-cinema-head, .lg-cinema-toolbar) { opacity: 0; transition: opacity .45s ease; }

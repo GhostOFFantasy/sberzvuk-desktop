@@ -1,0 +1,8 @@
+Вокальный детектор Zvuk Nova. Оригинальные веса обучены локально на фрагментах двух наборов данных.
+Исходные записи и аннотации не входят в приложение.
+
+VocalSet: A Singing Voice Dataset. Julia Wilkins, Prem Seetharaman, Alison Wahl, Bryan Pardo.
+https://zenodo.org/records/1442513 · https://creativecommons.org/licenses/by/4.0/
+Annotated-VocalSet: A Singing Voice Dataset. Behnam Faghih, Joseph Timoney.
+https://zenodo.org/records/7061507 · https://creativecommons.org/licenses/by/4.0/
+Преобразования: моно 16 кГц, изменение скорости, расчёт признаков голоса, обучение сети определения границ.

@@ -17,6 +17,39 @@ export async function run(ctx) {
     console.warn('SCREENSHOT_FLOW assets ' + extra);
     if (extra === 'accountrecapaudit') return; // живой CDP-аудит сам выбирает моменты снимков
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    // Проверяем доступность прежних функций без записи настроек и без вывода данных пользователя.
+    if (extra === 'settingsui') {
+      navigate('settings');
+      await wait(650);
+      const root = $('#view .ns');
+      const report = {};
+      const sections = [
+        ['[data-q]', '[data-eq-select]', '#quickColors'],
+        ['[data-field=equalizer]', '[data-field=visualizer]', '[data-seekstyle]'],
+        ['.ns-mini', '[data-field=wall] summary', '[data-field=material] summary', '[data-option=font]'],
+        ['[data-act=lyrics-ext]', '#ytCard'],
+        ['#perfModes', '#aboutCard', '[data-field=keys] summary'],
+        ['#nameInput', '#subInfo', '[data-act=logout]'],
+      ];
+      for (const [i, selectors] of sections.entries()) {
+        root.querySelector('nav [data-tab="' + i + '"]').click();
+        report['tab' + i] = root.querySelectorAll('[data-pane]:not([hidden])').length === 1 &&
+          selectors.every(selector => root.querySelector(selector)?.getClientRects().length > 0);
+      }
+      const field = root.querySelector('#settingsFilter');
+      for (const [text, key] of [['флак','quality'], ['мелко','scale'], ['полос','seek'], ['скругление','radius']]) {
+        field.value = text;
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        const first = root.querySelector('#nsResults [data-find]');
+        const found = first?.dataset.find === key;
+        first?.click();
+        report[key] = found && Boolean(root.querySelector('.ns-target')?.getClientRects().length);
+      }
+      report.pass = Object.values(report).every(Boolean);
+      console.warn('SELFTEST settingsui: ' + JSON.stringify(report));
+      root.querySelector('nav [data-tab="0"]').click();
+      return window.zvuk.screenshotReady(450);
+    }
     if (['homenarrow', 'pulsenarrow', 'likednarrow'].includes(extra)) {
       await window.zvuk.debug.resize(1050, 740);
       await wait(700);
@@ -153,22 +186,19 @@ export async function run(ctx) {
         return finish();
       }
       navigate('pulse');
-      for (let i = 0; i < 150 && !window.__pulseTest; i++) await wait(100);
-      const game = window.__pulseTest;
-      if (!game) { report.reason = 'pulse-not-ready'; return finish(); }
-      for (const difficulty of ['hard', 'expert']) {
+      for (let i = 0; i < 150 && !window.__novaGameTest; i++) await wait(100);
+      const game = window.__novaGameTest;
+      if (!game) { report.reason = 'nova-not-ready'; return finish(); }
+      for (const difficulty of ['easy', 'hard']) {
         game.setDifficulty(difficulty);
         const started = await game.start();
         const m = game.metrics();
-        report[difficulty] = { started, state: game.state, notes: m.chartNotes, lanes: m.laneCount, buttons: document.querySelectorAll('[data-lane]').length, bpm: m.bpm, onsets: m.onsets, method: m.method };
+        report[difficulty] = { started, state: game.state, events: m.eventsTotal, perMinute: m.eventsPerMinute, threshold: m.threshold };
       }
       await wait(3400);
-      const upcoming = game.metrics().nextNote;
-      if (upcoming) { Player.seek(Math.max(0, upcoming.time - .7)); await wait(150); }
-      report.expert.playing = game.state === 'play';
-      report.pass = report.authorized && report.playingFourth && report.hard.started && report.expert.started
-        && report.hard.notes > 0 && report.expert.notes > report.hard.notes && report.hard.lanes === 4
-        && report.expert.lanes === 5 && report.expert.buttons === 5 && report.expert.playing
+      report.hard.playing = game.state === 'play';
+      report.pass = report.authorized && report.playingFourth && report.easy.started && report.hard.started
+        && report.easy.events > 0 && report.hard.events >= report.easy.events && report.hard.playing
         && (!report.translation.available || (report.translation.enabled && report.translation.changed && report.translation.timingsPreserved));
       return finish();
     }
@@ -599,6 +629,9 @@ export async function run(ctx) {
       const back = document.activeElement === parent && !$('.ctx.sub') && parent.getAttribute('aria-expanded') === 'false';
       key('ArrowRight');
       key('Escape');
+      const escapeSub = document.activeElement === parent && !$('.ctx.sub')
+        && parent.getAttribute('aria-expanded') === 'false' && !!$('.ctx');
+      key('Escape');
       const escape = !$('.ctx') && document.activeElement === trigger;
       open();
       key('Tab');
@@ -606,7 +639,7 @@ export async function run(ctx) {
       open();
       $('.mi').click();
       const selection = selected === 1 && !$('.ctx') && document.activeElement === trigger;
-      const report = { initial, down, end, home, submenu, submenuDown, back, escape, tab, selection };
+      const report = { initial, down, end, home, submenu, submenuDown, back, escapeSub, escape, tab, selection };
       report.pass = Object.values(report).every(Boolean);
       console.warn('SELFTEST menufocus: ' + JSON.stringify(report));
       open();
@@ -663,7 +696,7 @@ export async function run(ctx) {
       const initial = document.activeElement?.dataset.ne === 'on' && document.querySelector('#npEqBtn').getAttribute('aria-expanded') === 'true';
       $('[data-ne="full"]').focus();
       key('Tab');
-      const tabCycle = document.activeElement?.dataset.ne === 'on';
+      const tabCycle = document.activeElement?.dataset.ne === 'close';
       key('Tab', { shiftKey: true });
       const shiftCycle = document.activeElement?.dataset.ne === 'full';
       key('Escape');
@@ -862,6 +895,7 @@ export async function run(ctx) {
         entry.pass = !entry.outside && !entry.horizontalOverflow && !entry.overlaps && !entry.labelsOutside && !entry.clippedLabels.length && entry.bands === 10 && entry.focusInside;
         report.equalizer.push(entry);
       }
+      $('#npEq .ne-choice').click();
       $('#npEq [data-eqp="rock"]').click();
       const presetWorks = AudioFX.eq.preset === 'rock' && AudioFX.eq.enabled;
       const enabled = AudioFX.eq.enabled;
@@ -910,6 +944,15 @@ export async function run(ctx) {
       const tabCycle = document.activeElement === focusable[0];
       focusable[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
       const shiftTabCycle = document.activeElement === last;
+      const nested = modal({ title: 'Проверка фокуса', input: '' });
+      await wait(200);
+      const input = $('#modalLayer .modal-back input');
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+      const nestedTab = document.activeElement === input;
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      const nestedEscape = !panel.classList.contains('hidden') && document.activeElement === last && !$('#modalLayer .modal-back');
+      if (!nestedEscape) $('#modalLayer .modal-back [data-x]')?.click();
+      await nested;
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
       await wait(100);
       const escape = panel.classList.contains('hidden') && document.activeElement === gear && !host.classList.contains('vz-panel-open');
@@ -928,7 +971,7 @@ export async function run(ctx) {
       });
       const contentClear = overlaps.every((item) => item.visible && item.clear);
       const withinViewport = rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight;
-      const report = { bottomSheet, initialFocus, focusPreserved, tabCycle, shiftTabCycle, escape, playerStayed, contentClear, withinViewport, overlaps };
+      const report = { bottomSheet, initialFocus, focusPreserved, tabCycle, shiftTabCycle, nestedTab, nestedEscape, escape, playerStayed, contentClear, withinViewport, overlaps };
       report.pass = Object.entries(report).filter(([key]) => key !== 'overlaps').every(([, value]) => value === true);
       console.warn('SELFTEST ' + extra + ': ' + JSON.stringify(report));
       return window.zvuk.screenshotReady(350);
@@ -944,7 +987,9 @@ export async function run(ctx) {
       NP.open();
       await wait(350);
       NP.toggleEq();
+      $('#npEq .ne-choice').click();
       const presets = $('#npEq .ne-presets');
+      presets.scrollTop = 0;
       presets.dispatchEvent(new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true }));
       result.presetWheel = presets.scrollTop > 0 || presets.scrollLeft > 0;
       NP.closeEq();
@@ -963,218 +1008,69 @@ export async function run(ctx) {
       return window.zvuk.screenshotReady(300);
     }
     
-    // NOVA: Синхронизация — спектральный чарт и настоящие аудиочасы плеера.
+    // «Ореол»: события из подъёмов верхней полосы, сторона — из сравнения подъёмов трёх полос.
     if (extra.startsWith('pulse')) {
-      const readyPulse = async () => {
-        for (let i = 0; i < 100 && !window.__pulseTest; i++) await wait(100);
-        return Boolean(window.__pulseTest);
+      const readyGame = async () => {
+        for (let i = 0; i < 100 && !window.__novaGameTest; i++) await wait(100);
+        return Boolean(window.__novaGameTest);
       };
-      if (!await readyPulse()) {
+      if (!await readyGame()) {
         console.warn('SELFTEST pulse: {"pass":false,"reason":"renderer-not-ready"}');
         return window.zvuk.screenshotReady(0);
       }
       if (extra === 'pulse' || extra === 'pulsenarrow') return window.zvuk.screenshotReady(500);
       await silentPlay(0);
       navigate('pulse');
-      if (!await readyPulse()) return window.zvuk.screenshotReady(0);
-      const game = window.__pulseTest;
+      if (!await readyGame()) return window.zvuk.screenshotReady(0);
+      const game = window.__novaGameTest;
       const untilState = async (wanted, timeout = 120000) => {
         const started = performance.now();
         while (performance.now() - started < timeout && game.state !== wanted) await wait(100);
         return game.state === wanted;
       };
-      const untilPlay = () => untilState('play');
+      const started = await game.start();
+      const playing = await untilState('play');
       if (extra === 'pulsestart') {
-        Player.pause();
-        Player.audio.removeAttribute('src');
-        Player.audio.load();
-        await wait(250);
-        const button = $('[data-pg-action="start"]');
-        const pulseRoot = button?.closest('.pulse-shell');
-        const trackId = String(Player.current?.id || '');
-        const stateBefore = game.state;
-        const beforePaused = Player.audio.paused;
-        const events = [];
-        const errors = [];
-        const onError = (event) => errors.push(event.error?.stack || event.message || String(event.reason));
-        window.addEventListener('error', onError);
-        window.addEventListener('unhandledrejection', onError);
-        button?.addEventListener('click', (event) => events.push(`button:${event.target.tagName}:${event.cancelBubble}`));
-        pulseRoot?.addEventListener('click', () => events.push('root'));
-        if (button) {
-          const rect = button.getBoundingClientRect();
-          const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
-          const hit = document.elementFromPoint(x, y);
-          events.push(hit === button || button.contains(hit) ? 'hit-button' : `hit-${hit?.tagName}.${hit?.className}`);
-          await window.zvuk.debug.mouse(x, y);
-          await wait(100);
-          await window.zvuk.debug.mouse(x, y, 'mousePressed');
-          await wait(60);
-          await window.zvuk.debug.mouse(x, y, 'mouseReleased');
-        }
-        const entered = ['prepare', 'countdown'].includes(game.state);
-        await wait(500);
-        const after500 = game.state;
-        const playing = await untilState('play', 20000);
-        const metrics = game.metrics();
-        const report = { button: Boolean(button), disabled: button?.disabled, stateBefore, beforePaused, afterPaused: Player.audio.paused, events, errors, entered, after500, domState: pulseRoot?.dataset.state, playing, state: game.state, notes: metrics.chartNotes, sameTrack: trackId === String(Player.current?.id || ''), sourceRestored: Boolean(Player.audio.src), lifecycle: metrics.lifecycle };
-        window.removeEventListener('error', onError);
-        window.removeEventListener('unhandledrejection', onError);
-        report.pass = report.button && entered && playing && metrics.chartNotes > 0;
+        const m = game.metrics();
+        const report = { started, playing, state: game.state, events: m.eventsTotal, perMinute: m.eventsPerMinute, threshold: m.threshold, directions: m.directions };
+        report.pass = started && playing && m.eventsTotal > 0;
         console.warn('SELFTEST pulsestart: ' + JSON.stringify(report));
         return window.zvuk.screenshotReady(300);
       }
-      const key = (code, down = true) => document.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', {
-        key: code.startsWith('Key') ? code.slice(3).toLowerCase() : code,
-        code, bubbles: true, cancelable: true,
-      }));
-      if (extra === 'pulsetest') {
-        const result = {
-          title: false, sfxDefault: false, prepare: false, countdown: false, play: false, chart: false,
-          keys: true, exact: false, early: false, late: false, expanded: false, miss: false, hold: false, earlyRelease: false,
-          pause: false, resumeHold: false, regrab: false, sfx: false, calibration: false, seek: false, track: false,
-          victory: false, overdrive: false, overdriveMultiplier: false, restart: false, trackDuringAnalysis: false,
-          gameOver: false, titleReturn: false,
-        };
-        game.setDifficulty('normal');
-        result.title = game.state === 'title';
-        result.sfxDefault = game.metrics().sfxEnabled;
-        const starting = game.start();
-        result.prepare = game.state === 'prepare';
-        await starting;
-        result.countdown = game.state === 'countdown' && !Player.playing && game.metrics().trackTime < .15;
-        result.play = await untilPlay();
-        let metrics = game.metrics();
-        result.chart = metrics.chartNotes > 0 && metrics.onsets > 0 && metrics.method === 'spectral-flux' && metrics.bpm > 0;
-        for (let lane = 0; lane < 4; lane++) {
-          Player.seek(0); await wait(45);
-          game.inject(lane, game.metrics().trackTime);
-          const hits = game.metrics().hits;
-          key(['KeyD', 'KeyF', 'KeyJ', 'KeyK'][lane]);
-          key(['KeyD', 'KeyF', 'KeyJ', 'KeyK'][lane], false);
-          await wait(20);
-          result.keys = result.keys && game.metrics().hits === hits + 1 && Math.abs(game.metrics().lastOffset) <= .12;
-        }
-        game.resetFixture(); await wait(35);
-        let noteTime = game.metrics().trackTime + .4;
-        game.inject(0, noteTime); game.hit(0, noteTime);
-        result.exact = game.metrics().lastJudge === 'perfect' && Math.abs(game.metrics().lastOffset) < .001;
-        game.resetFixture(); await wait(35);
-        noteTime = game.metrics().trackTime + .4;
-        game.inject(0, noteTime); game.hit(0, noteTime - .07);
-        result.early = game.metrics().lastJudge === 'great' && game.metrics().lastOffset < 0;
-        game.resetFixture(); await wait(35);
-        noteTime = game.metrics().trackTime + .4;
-        game.inject(0, noteTime); game.hit(0, noteTime + .11);
-        result.late = game.metrics().lastJudge === 'good' && game.metrics().lastOffset > 0;
-        game.resetFixture(); await wait(35);
-        noteTime = game.metrics().trackTime + .4;
-        game.inject(0, noteTime); game.hit(0, noteTime + .14);
-        result.expanded = game.metrics().lastJudge === 'good' && game.metrics().lastOffset > .125;
-        game.resetFixture(); await wait(35);
-        game.inject(2, game.metrics().trackTime + .05);
-        for (let attempt = 0; attempt < 20 && !game.metrics().misses; attempt++) await wait(50);
-        result.miss = game.metrics().misses === 1 && game.metrics().lastJudge === 'miss';
-        game.resetFixture(); await wait(35);
-        noteTime = game.metrics().trackTime;
-        game.inject(1, noteTime, .38); game.hit(1, noteTime); await wait(560);
-        result.hold = game.metrics().holdTicks > 0 && game.metrics().activeHolds === 0 && game.metrics().misses === 0 && game.metrics().lastJudge === 'hold';
-        game.resetFixture(); await wait(35);
-        noteTime = game.metrics().trackTime;
-        game.inject(1, noteTime, 1.5); game.hit(1, noteTime); await wait(180); key('KeyF', false);
-        result.earlyRelease = game.metrics().lastJudge === 'broken' && game.metrics().misses === 1;
-        game.resetFixture(); await wait(35);
-        noteTime = game.metrics().trackTime;
-        game.inject(1, noteTime, 1.2); game.hit(1, noteTime); await wait(120);
+      if (extra === 'pulseplay') {
+        await wait(1200);
+        return window.zvuk.screenshotReady(350);
+      }
+      if (extra === 'pulsepause') {
+        await wait(600);
         game.pause();
-        const pausedAt = game.metrics().trackTime;
-        const pausedTicks = game.metrics().holdTicks;
-        await wait(180);
-        result.pause = game.state === 'pause' && !Player.playing && Math.abs(game.metrics().trackTime - pausedAt) < .04;
-        game.resume(); await wait(180);
-        result.resumeHold = game.state === 'play' && game.metrics().holding === 1 && game.metrics().activeHolds === 0 && game.metrics().holdTicks === pausedTicks;
-        key('KeyF'); await wait(150);
-        result.regrab = game.metrics().activeHolds === 1 && game.metrics().holdTicks > pausedTicks;
-        key('KeyF', false);
-        const sfx = $('[data-pg-action="sfx"]');
-        const sfxBefore = game.metrics().sfxEnabled;
-        sfx.click();
-        const sfxChanged = game.metrics().sfxEnabled !== sfxBefore && localStorage.getItem('zg.pulse.sfx') === (sfxBefore ? '0' : '1');
-        sfx.click();
-        result.sfx = sfxChanged && game.metrics().sfxEnabled === sfxBefore;
-        const calibration = $('[data-pg="calibration"]');
-        calibration.value = '25';
-        calibration.dispatchEvent(new Event('input', { bubbles: true }));
-        calibration.dispatchEvent(new Event('change', { bubbles: true }));
-        result.calibration = game.metrics().calibration === 25 && localStorage.getItem('zg.pulse.offset') === '25';
-        calibration.value = '0';
-        calibration.dispatchEvent(new Event('input', { bubbles: true }));
-        calibration.dispatchEvent(new Event('change', { bubbles: true }));
-        Player.seek(1); await wait(80);
-        result.seek = Math.abs(game.metrics().trackTime - 1) < .25 && game.metrics().activeHolds === 0 && game.metrics().skipped > 0;
-        const oldTrack = String(Player.current?.id);
-        Player.next(); await wait(1400);
-        result.track = String(Player.current?.id) !== oldTrack && game.state === 'title' && game.metrics().chartNotes === 0;
-        await game.start();
-        await untilPlay();
-        game.chargeOverdrive(100);
-        result.overdrive = game.activateOverdrive() && game.metrics().overdriveActivations === 1;
-        result.overdriveMultiplier = game.metrics().multiplier === 2 && game.metrics().baseMultiplier === 1;
-        const progressBefore = game.progress();
-        const completedTrack = String(Player.current?.id);
-        game.finish(true);
-        result.victory = game.state === 'result' && game.metrics().result === 'complete';
-        const restarting = game.restart();
-        result.restart = ['prepare', 'countdown'].includes(game.state);
-        const interruptedTrack = String(Player.current?.id);
-        Player.next();
-        await restarting; await wait(200);
-        result.trackDuringAnalysis = String(Player.current?.id) !== interruptedTrack && game.state === 'title' && game.metrics().chartNotes === 0;
-        await game.start();
-        await untilPlay();
-        game.finish(false);
-        result.gameOver = game.state === 'result' && game.metrics().result === 'interrupted';
-        $('[data-pg-action="title"]')?.click();
-        result.titleReturn = game.state === 'title' && !Player.playing && game.metrics().activeHolds === 0;
-        result.metrics = game.metrics();
-        result.pass = Object.values(result).every((value) => typeof value !== 'boolean' || value);
-        console.warn('SELFTEST pulse: ' + JSON.stringify(result));
+        await wait(200);
+        return window.zvuk.screenshotReady(350);
+      }
+      if (extra === 'pulsecheck') {
+        game.setCheck(true);
+        await wait(500);
+        return window.zvuk.screenshotReady(350);
+      }
+      if (extra === 'pulsestrike' || extra === 'pulsesilence') {
+        const report = {};
+        if (extra === 'pulsestrike') {
+          const event = game.events().find((item) => item.state === 'pending');
+          report.found = Boolean(event);
+          report.hit = event ? game.strike(event.direction, event.time) : false;
+          report.lastJudge = game.metrics().lastJudge;
+          report.pass = report.hit === true && report.lastJudge === 'perfect';
+        } else {
+          const before = game.metrics();
+          game.strike(0, before.gameTime + 7);
+          const after = game.metrics();
+          report.before = before.empty;
+          report.after = after.empty;
+          report.pass = after.empty === before.empty + 1;
+        }
+        console.warn('SELFTEST ' + extra + ': ' + JSON.stringify(report));
         return window.zvuk.screenshotReady(300);
       }
-      if (extra === 'pulsehard') {
-        game.setDifficulty('hard');
-        await game.start();
-        const m = game.metrics();
-        const report = { difficulty: m.difficulty, laneCount: m.laneCount, notes: m.chartNotes, onsets: m.onsets, bpm: m.bpm, method: m.method, buttons: document.querySelectorAll('[data-lane]').length };
-        report.pass = m.difficulty === 'hard' && m.laneCount === 4 && report.buttons === 4 && report.notes > 0 && report.onsets > 0;
-        console.warn('SELFTEST pulsehard: ' + JSON.stringify(report));
-        return window.zvuk.screenshotReady(300);
-      }
-      if (extra === 'pulseexpert') {
-        game.setDifficulty('expert');
-        await game.start();
-        const m = game.metrics();
-        const report = { difficulty: m.difficulty, laneCount: m.laneCount, notes: m.chartNotes, onsets: m.onsets, bpm: m.bpm, method: m.method, buttons: document.querySelectorAll('[data-lane]').length, hitWindows: m.hitWindows };
-        await untilPlay();
-        await game.perfectNext();
-        report.playing = game.state === 'play';
-        report.pass = m.difficulty === 'expert' && m.laneCount === 5 && report.buttons === 5 && report.notes > 0 && report.onsets > 0 && report.playing;
-        console.warn('SELFTEST pulseexpert: ' + JSON.stringify(report));
-        return window.zvuk.screenshotReady(300);
-      }
-      if (extra === 'pulserhythm') {
-        await game.start();
-        const m = game.metrics();
-        const report = { notes: m.chartNotes, onsets: m.onsets, bpm: m.bpm, method: m.method, inferred: m.inferred };
-        report.pass = report.notes > 0 && report.onsets > 0 && report.method === 'spectral-flux';
-        console.warn('SELFTEST pulserhythm: ' + JSON.stringify(report));
-        return window.zvuk.screenshotReady(300);
-      }
-      if (extra === 'pulseperf') AudioFX.setVolume(0);
-      const starting = game.start();
-      if (extra === 'pulsecount') { await untilState('countdown'); return window.zvuk.screenshotReady(350); }
-      await starting;
-      await untilPlay();
       if (extra === 'pulseperf') {
         const deltas = [];
         let previous = performance.now();
@@ -1183,42 +1079,42 @@ export async function run(ctx) {
           const tick = (now) => {
             deltas.push(now - previous);
             previous = now;
-            if (now < end) requestAnimationFrame(tick);
-            else resolve();
+            if (now < end) requestAnimationFrame(tick); else resolve();
           };
           requestAnimationFrame(tick);
         });
         deltas.sort((a, b) => a - b);
         const m = game.metrics();
         const report = {
-          fps: Math.round(deltas.length * 1000 / (previous - end + 3000)),
+          fps: Math.round(deltas.length * 1000 / 3000),
           p95: Math.round((deltas[Math.floor(deltas.length * .95)] || 0) * 10) / 10,
           over25: deltas.filter((value) => value > 25).length,
           drawAvgMs: Math.round((m.drawAvg || 0) * 1000) / 1000,
           drawMaxMs: Math.round((m.drawMax || 0) * 1000) / 1000,
-          frames: m.drawCount || 0, notes: m.chartNotes,
+          frames: m.drawCount || 0,
+          events: m.eventsTotal,
         };
-        report.pass = report.frames > 30 && report.notes > 0;
+        report.pass = report.frames > 30 && report.events > 0;
         console.warn('SELFTEST pulseperf: ' + JSON.stringify(report));
         return window.zvuk.screenshotReady(300);
       }
-      if (extra === 'pulseoverdrive') {
-        game.chargeOverdrive(100);
-        game.activateOverdrive();
-        await game.perfectNext();
-        const m = game.metrics();
-        console.warn('SELFTEST pulseoverdrive: ' + JSON.stringify({ active: m.overdriveUntil > m.trackTime, activations: m.overdriveActivations, multiplier: m.multiplier, pass: m.overdriveUntil > m.trackTime && m.overdriveActivations === 1 && m.multiplier >= 2 }));
-        return window.zvuk.screenshotReady(350);
-      }
-      if (extra === 'pulseplay' || extra === 'pulsepause') {
-        await game.perfectNext();
-        if (extra === 'pulsepause') game.pause();
-        return window.zvuk.screenshotReady(350);
-      }
       if (extra === 'pulsewin' || extra === 'pulselose') {
-        if (extra === 'pulseplay') await game.perfectNext();
         game.finish(extra === 'pulsewin');
+        await wait(300);
+        const report = { state: game.state, result: game.metrics().result };
+        report.pass = report.state === 'result';
+        console.warn('SELFTEST ' + extra + ': ' + JSON.stringify(report));
         return window.zvuk.screenshotReady(400);
+      }
+      if (extra === 'pulsetrack') {
+        const before = game.metrics().state;
+        Player.next();
+        await wait(1500);
+        const after = game.metrics();
+        const report = { before, after: after.state, events: after.eventsTotal, analysisReady: after.analysisReady };
+        report.pass = report.after === 'title' && report.events === 0 && !report.analysisReady;
+        console.warn('SELFTEST pulsetrack: ' + JSON.stringify(report));
+        return window.zvuk.screenshotReady(300);
       }
       return window.zvuk.screenshotReady(0);
     }
@@ -1445,7 +1341,7 @@ export async function run(ctx) {
     if (extra === 'portable') {
       const state = await window.zvuk.update.state();
       const checked = await window.zvuk.update.check();
-      navigate('settings');
+      navigate('settings', { settingsTab: 4 });
       await wait(900);
       $('#aboutCard')?.scrollIntoView({ block: 'center' });
       const line = $('#updLine')?.textContent || '';
@@ -1515,7 +1411,7 @@ export async function run(ctx) {
           ['home', {}, '#homeRing'],
           ['popular', {}, '#topList .tr'],
           ['wave', {}, '#waveCosmos'],
-          ['pulse', {}, '.pulse-shell', () => Boolean(window.__pulseTest)],
+          ['pulse', {}, '.pulse-loading'],
           ['search', {}, '#searchWaves', () => !$('#searchWaves .skel')],
           ['search', { q: 'Imagine' }, '#view .tr'],
           ['artist', { id: '102622' }, '.artist-hero'],
@@ -1526,13 +1422,13 @@ export async function run(ctx) {
           ['artists', {}, '.page-title', () => !$('#view .skel')],
           ['playlists', {}, '.page-title', () => !$('#view .skel')],
           ['history', {}, '.page-title', () => !$('#view .skel')],
-          ['settings', {}, '#aboutCard'],
+          ['settings', { settingsTab: 4 }, '#aboutCard'],
           ['visualizer', {}, '#vizStage canvas'],
           ['equalizer', {}, '#eqCanvas'],
         ];
         for (const c of cases) await visit(...c);
         // Повторный вход использует кэш; подписка не запрашивается при каждом клике.
-        await visit('settings', {}, '#aboutCard');
+        await visit('settings', { settingsTab: 4 }, '#aboutCard');
         await visit('popular', {}, '#topList .tr');
         report.checks.popularChart = $$('#topList .tr').length;
         report.checks.popularPodium = $$('.tp-card').length;
@@ -1655,6 +1551,7 @@ export async function run(ctx) {
     }
     // служебно: карточка «О программе» (и баннер, если обновление уже скачано)
     if (extra.startsWith('about')) {
+      $('#view .ns [data-tab="4"]')?.click();
       const until = Date.now() + (parseInt(extra.slice(5), 10) || 0) * 1000;
       while (Date.now() < until && App.update.state !== 'ready') await wait(500);
       $('#aboutCard')?.scrollIntoView({ block: 'center' });
@@ -2019,6 +1916,7 @@ export async function run(ctx) {
         console.warn(`SELFTEST npvol mirrored: bar=${parseFloat($('#vol .fill').style.width).toFixed(0)}%`);
         $('#npEqBtn').click();
         await wait(500);
+        $('#npEq .ne-choice').click();
         $('#npEq [data-eqp="rock"]').click();
         await wait(300);
         // тянем полосу 64 Гц вниз настоящей мышью
@@ -2041,7 +1939,7 @@ export async function run(ctx) {
       // состояние ключа нужно только для показа общих настроек; mock-mount — для команд плеера.
       const ytStateForPrefs = window.zvuk.yt.state;
       window.zvuk.yt.state = async () => ({ hasKey: true, cached: 0 });
-      navigate('settings');
+      navigate('settings', { settingsTab: 3 });
       await wait(650);
       const settingsStates = {};
       for (const key of ['clipRestart', 'clipKeepPaused', 'inkEnabled']) {
@@ -2683,6 +2581,8 @@ export async function run(ctx) {
       result.pass = Object.entries(result).filter(([key]) => key !== 'pass').every(([, value]) => value === true);
       console.warn(`SELFTEST eqlock: ${JSON.stringify(result)}`);
     } else if (extra === 'headphoneeq' || extra === 'headphoneeqsony') {
+      $('#view [data-nx-tab="2"]').click();
+      for (const b of $$('#eqHeadphones [aria-expanded="true"]')) b.click();
       const initial = structuredClone(AudioFX.eq);
       if (AudioFX.eq.locked) {
         AudioFX.setLocked(false);
@@ -2817,7 +2717,49 @@ export async function run(ctx) {
           await wait(150);
           body.scrollTop = body.scrollHeight;
           await wait(250);
-          const checks = { virtualized: Boolean(body.querySelector('.q-next-list.virtualized')), initialBounded: initialRows < 60, finalReachable, removed, removeFocus, deepPlay, cleared, clearFocus };
+          const send = (key, options = {}) => document.activeElement.dispatchEvent(
+            new KeyboardEvent('keydown', { key, code: key, bubbles: true, cancelable: true, ...options })
+          );
+          const focused = () => document.activeElement.closest('.qi')?.dataset.qi;
+          body.querySelector('.qi[data-qi="999"]')?.focus({ preventScroll: true });
+          send('Home');
+          const firstRow = focused() === '447';
+          send('End');
+          const lastRow = focused() === '999';
+          send('PageUp');
+          const pageUp = Number(focused()) < 999;
+          send('PageDown');
+          const pageDown = focused() === '999';
+          const moved = Player.queue[999];
+          send('ArrowUp', { altKey: true });
+          send('ArrowUp', { altKey: true });
+          await wait(200);
+          const rapidMove = Player.queue[997] === moved && focused() === '997';
+          send('z', { code: 'KeyZ', ctrlKey: true });
+          await wait(200);
+          const undoMove = Player.queue[998] === moved && focused() === '998';
+          // Предыдущая строка ещё на экране, хотя в начало очереди уже вставили повтор.
+          const stale = document.activeElement.querySelector('[data-act="queue-remove"]');
+          Player.playNext(moved);
+          stale?.click();
+          await wait(200);
+          const staleRemoval = !Player.queue.includes(moved) && Player.queue[451]?.id === moved.id && Player.queue.length === 1000;
+          send('z', { code: 'KeyZ', ctrlKey: true });
+          await wait(200);
+          const undoRemoval = Player.queue[999] === moved && focused() === '999';
+          Player.index++;
+          Player.emit('queue');
+          await wait(200);
+          const advance = !Player.canUndoQueue && focused() === '999';
+          Player.cue(tracks, 450, 0, { kind: 'list', title: 'Большая очередь' });
+          await wait(200);
+          body.scrollTop = body.scrollHeight;
+          await wait(250);
+          const checks = {
+            virtualized: Boolean(body.querySelector('.q-next-list.virtualized')), initialBounded: initialRows < 60,
+            finalReachable, removed, removeFocus, deepPlay, cleared, clearFocus, firstRow, lastRow,
+            pageUp, pageDown, rapidMove, undoMove, staleRemoval, undoRemoval, advance,
+          };
           const report = { ...checks, initialRows, finalRows: body.querySelectorAll('.qi').length, queueLength: Player.queue.length, lastVisible: Boolean(body.querySelector('.qi[data-qi="999"]')) };
           report.pass = Object.values(checks).every(Boolean) && report.lastVisible;
           console.warn(`SELFTEST queuebig: ${JSON.stringify(report)}`);
@@ -2904,7 +2846,7 @@ export async function run(ctx) {
       App.setPerformanceMode(App.settings.performanceMode || 'auto');
       const initial = App.settings.performanceMode;
       const result = { buttons: false, saved: false, eco: false, full: false, legacy: false, restored: false };
-      navigate('settings');
+      navigate('settings', { settingsTab: 4 });
       await wait(750);
       result.buttons = $$('[data-act="performance-mode"]').length === 3;
       for (const mode of ['full', 'eco']) {
@@ -2946,7 +2888,7 @@ export async function run(ctx) {
         result.eco = result.full = result.legacy = false;
       }
       App.setPerformanceMode(initial);
-      navigate('settings');
+      navigate('settings', { settingsTab: 4 });
       await wait(500);
       $('#perfModes').scrollIntoView({ block: 'center' });
       result.restored = App.settings.performanceMode === initial && $('[data-act="performance-mode"][data-mode="' + initial + '"]').classList.contains('on');
@@ -3774,22 +3716,15 @@ export async function run(ctx) {
       const panel = $('.wv-copy').getBoundingClientRect();
       console.warn(`SELFTEST wavefocusfx: playing=${playing} full=${Boolean(document.fullscreenElement)} scene=${$('#waveCosmos').dataset.scene} energy=${Viz.level.toFixed(3)} fps=${fps.toFixed(1)} infMs=${(Viz._infMs || 0).toFixed(2)} maxStep=${(Viz._solarMaxStep || 0).toFixed(4)} jumps=${Viz._solarJumps || 0} ring=${fullRing} fullKey=${fullKey} fullClick=${fullClick} panel=${Math.round(panel.width)}x${Math.round(panel.height)}`);
     } else if (extra === 'orbital' || extra === 'orbitalsettings') {
-      // Глобальная тема: настоящий выбор в настройках, сохранение и совпадение на всех страницах.
-      const themeButton = $('[data-cseg="design"][data-val="orbit"]');
-      if (extra === 'orbitalsettings' && themeButton) {
-        themeButton.click();
-        await wait(250);
-        $('[data-cseg="design"][data-val="glass"]').click();
-        await wait(250);
-        themeButton.click();
-      } else Custom.set({ design: 'orbit' });
-      await wait(700);
-      const saved = (await window.zvuk.settings.get()).custom?.design === 'orbit';
-      const selected = extra === 'orbital' || ($$('.design-tile.on').length === 1 && themeButton.classList.contains('on'));
-      const firstTheme = $('.design-tile')?.dataset.val || '-';
-      const defaultOk = Custom.DEFAULTS.design === 'orbit' && (extra !== 'orbitalsettings' || firstTheme === 'orbit');
-      if (extra === 'orbitalsettings') themeButton.scrollIntoView({ block: 'center' });
-      console.warn(`SELFTEST orbital: on=${document.body.classList.contains('theme-orbit')} classic=${document.body.classList.contains('design-classic')} saved=${saved} selected=${selected} default=${Custom.DEFAULTS.design} first=${firstTheme} defaultOk=${defaultOk} accent=${getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()} stars=${getComputedStyle($('#bg'), '::after').animationName} view=${App.route.view}`);
+      // Старый сценарий теперь проверяет совместимость настроек без записи на диск.
+      Custom.set({ design: 'orbit' }, false);
+      const note = $('.style-dev-note');
+      const current = Custom.s.design === 'liquid' && document.body.classList.contains('design-liquid');
+      const settings = extra !== 'orbitalsettings' || (note?.textContent.includes('Другие стили в разработке')
+        && !$('.design-tiles button') && $$('.design-tile.on').length === 1);
+      if (extra === 'orbitalsettings') note?.scrollIntoView({ block: 'center' });
+      if (!current || !settings) throw new Error('Проверка стиля интерфейса не пройдена');
+      console.warn('SELFTEST orbital: migrated=true');
     } else if (extra === 'wavecalm') {
       // Спокойный режим: статический кадр нарисован, затем цикл этой сцены остановлен.
       Custom.set({ reduceMotion: true }, false);

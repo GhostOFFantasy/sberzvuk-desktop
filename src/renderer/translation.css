@@ -5,11 +5,11 @@
 #spTabs #spTranslateBtn { flex:0 0 auto; min-width:0; margin-left:auto; height:30px; padding:0 10px; font-size:11px; white-space:nowrap; }
 #spTabs #spTranslateBtn .i { width:14px; height:14px; }
 #spTabs #spTranslateBtn .translate-label { font-size:11px; }
-#spTabs #spTranslateBtn.on { color:var(--nova-mint,var(--accent)); background:rgba(172,232,208,.08); }
+#spTabs #spTranslateBtn.on { color:var(--nova-mint,var(--accent)); background:rgb(from var(--accent) r g b /.08); }
 #npTranslateBtn { position:relative; min-width:34px; margin-left:2px; }
 #npTranslateBtn .translate-label { font-size:9px; white-space:nowrap; }
 #npTranslateBtn .i { width:15px; height:15px; }
-#npTranslateBtn.on,#spTranslateBtn.on { color:var(--nova-mint,var(--accent)); box-shadow:inset 0 0 0 1px rgba(172,232,208,.2); }
+#npTranslateBtn.on,#spTranslateBtn.on { color:var(--nova-mint,var(--accent)); box-shadow:inset 0 0 0 1px rgb(from var(--accent) r g b /.2); }
 #spBody .lyr-src { position:static; z-index:auto; width:100%; max-width:100%; margin:4px 0 12px; padding:7px 9px; border-radius:10px; background:rgba(255,255,255,.035); box-shadow:inset 0 0 0 1px rgba(255,255,255,.065); backdrop-filter:none; }
 #spBody .lyr-src > span { flex:1 1 auto; min-width:70px; padding:0; white-space:normal; overflow:visible; text-overflow:clip; font-size:10px; line-height:1.35; }
 #spBody .lyr-src > .i { width:13px; height:13px; }

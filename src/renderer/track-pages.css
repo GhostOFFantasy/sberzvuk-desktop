@@ -1,0 +1,328 @@
+/* Шапка и управление используют общие элементы коллекций. Строки остаются в стандартном списке. */
+body.design-liquid #view .nc.nt-panel {
+  --nc-h:41px;
+  .nc-top { margin-bottom:20px }
+  .nc-scene {
+    --nc-a:#b23e80; --nc-b:#6651d9;
+    padding:25px clamp(24px,3.1cqw,38px); min-height:196px; justify-content:space-between;
+    background:radial-gradient(ellipse 38% 160% at 69% 23%,#ed7fad4a,transparent),
+      radial-gradient(ellipse 52% 180% at 98% 119%,#7565e0a1,transparent),
+      linear-gradient(115deg,#201728 1%,#542443 46%,#713560 74%,#312653);
+  }
+  .nc-copy { width:auto; flex:none; animation:ntIn .46s var(--nc-ease) backwards }
+  .nc-copy h2 { text-wrap:balance; font-size:clamp(29px,3.2cqw,40px); letter-spacing:-.032em }
+  .nt-sub { display:flex; align-items:center; min-height:22px; margin-top:7px; color:#f4f3ffde; font-size:15px }
+  .nt-sub .i { margin-right:7px; width:17px; height:17px; color:#fbe3f3 }
+  .nt-sub .i:not(:first-child) { margin-left:17px }
+  .nc-buttons { gap:10px; margin-top:23px }
+  .nc-buttons :is(#likedShuffle,#historyShuffle) { width:auto; padding:0 17px; font-weight:560 }
+  .nc-buttons .i { width:18px }
+  .nt-reel { animation:ntSpin 3.7s linear paused infinite }
+  .nt-tape {
+    position:absolute; top:50%; right:15%; width:clamp(200px,22cqw,251px); translate:0 -50%; rotate:-8deg;
+    overflow:visible; filter:drop-shadow(1px 5px 0 #2d104d47) drop-shadow(0 14px 14px #16082977);
+    animation:ntTape .66s var(--nc-ease) backwards; transition:rotate .5s var(--nc-ease),scale .5s var(--nc-ease);
+  }
+  .nt-tape:hover { scale:1.04; rotate:-4deg }
+  .nc-waves { opacity:.38; stroke:#ffe1f2 }
+  &.nt-playing.nt-visible .nt-reel { animation-play-state:running }
+  &.nt-playing.nt-visible .nc-waves { animation:ntLight 3.5s ease-in-out infinite alternate }
+  .nc-tools,.nc-tools:has(nav button:nth-child(4)) { justify-content:flex-start; --nc-h:37px; margin:0 0 9px; gap:10px; flex-direction:row; align-items:center }
+  .nt-filters { padding-block:16px; flex-wrap:nowrap }
+  .nt-filters .nc-sort { width:clamp(183px,17cqw,203px); min-width:0; flex-shrink:1 }
+  .nt-filters .nc-sort:last-child { margin-left:auto; width:183px }
+  .nc-sort select,#likedOrder {
+    height:100%; min-width:0; width:100%; padding-inline:36px 30px; white-space:nowrap;
+    text-overflow:ellipsis; overflow:hidden; text-align:left; font-size:13px;
+  }
+  .nc-sort .i:first-child { display:inline-flex }
+  .nt-picked { background:color-mix(in srgb,var(--nc-ac) 13%,#131a29); color:var(--nc-ac); border-color:color-mix(in srgb,var(--nc-ac) 25%,transparent) }
+  .nt-reset,.nt-day,.nt-axis button { width:32px; height:32px; flex:none; border-radius:50%; background:#c5d9ff0a; color:#cfdaf3 }
+  .nt-reset:hover,.nt-axis button:hover:enabled,.nt-day:hover { background:#e5efff21; color:white }
+  .nt-reset .i { width:16px; height:16px }
+  /* Гистограмма показывает полную историю из ответа сервиса, независимо от фильтра выдачи. */
+  &.nt-history .nc-scene {
+    flex-direction:row-reverse; gap:22px;
+    background:radial-gradient(ellipse 56% 165% at 67% 140%,#497ae14a,transparent),
+      radial-gradient(ellipse 50% 230% at 106% 27%,#7059c869,transparent),
+      linear-gradient(112deg,#141b30 2%,#1c3457 54%,#202545);
+  }
+  &.nt-history .nc-scene:has(.nt-chart[hidden]) { flex-direction:row }
+  &.nt-history .nc-copy { order:2; max-width:46% }
+  &.nt-history .nt-sub .i { color:#c0dffa }
+  .nt-chart { order:1; width:50%; min-width:0 }
+  .nt-axis { display:flex; align-items:center; gap:10px; line-height:1.3; font-size:13px; color:#dbe6fb; white-space:nowrap }
+  .nt-axis>span { margin-right:auto; color:#c5d3eb; min-width:0; text-overflow:ellipsis; overflow:hidden }
+  .nt-axis b { font-weight:570; min-width:94px; text-align:center }
+  .nt-axis button { width:27px; height:27px; background:#10192d5c; color:#fff }
+  .nt-axis button:disabled { opacity:.38 }
+  .nt-axis .i { width:15px; height:15px }
+  .nt-bars {
+    height:114px; display:grid; grid-template-columns:repeat(14,minmax(0,1fr)); position:relative; margin-top:4px;
+    background:linear-gradient(#c9dfff1a,#c9dfff1a) center calc(100% - 21px)/100% 1px no-repeat;
+  }
+  .nt-bars button {
+    position:relative; height:100%; display:flex; flex-direction:column; gap:3px; justify-content:flex-end; padding-bottom:21px;
+    border-radius:8px; color:#c6d6f5; font-variant-numeric:tabular-nums; font-size:12px; font-weight:500;
+  }
+  .nt-bars button small { position:absolute; bottom:0; font-size:11.5px }
+  .nt-bars button span { line-height:14px; color:#f0f7ff }
+  .nt-bars button i {
+    display:block; width:clamp(8px,1.7cqw,20px); height:calc(var(--level) * .8); min-height:3px;
+    border-radius:6px 6px 2px 2px; background:linear-gradient(180deg,#b8e7ff,#71a7f9 72%,#7997f8);
+    box-shadow:inset 0 1px #ffffff59; transform-origin:center bottom; animation:ntBar .49s var(--nc-ease) var(--delay) backwards;
+    transition:scale .3s var(--nc-ease),filter .2s;
+  }
+  .nt-bars button:disabled i { background:#bbcde766; box-shadow:none }
+  .nt-bars button:hover:enabled,.nt-bars button[aria-pressed=true] { color:white; background:#ffffff10 }
+  .nt-bars button:hover:enabled i { scale:1.12 1; filter:brightness(1.16) }
+  .nt-bars button[aria-pressed=true] i { background:linear-gradient(#fff5d6,#ffb8d6); box-shadow:0 0 15px #ffafc05e }
+  .nt-period { padding-top:5px; min-height:58px }
+  .nt-period nav { gap:clamp(14px,2.35cqw,28px) }
+  .nt-period .nc-sort { display:none }
+  .nt-day { padding:0 11px; width:auto; max-width:100%; font-size:13px; border-radius:11px; color:var(--nc-ac); background:#c4dbff14 }
+  .nt-day .i { width:14px; height:14px }
+  .nt-unique { color:#c8d4e8; font-size:14px; margin-left:auto; gap:9px; flex:none; height:37px; border-radius:10px }
+  .nt-unique span { display:block; width:30px; height:18px; padding:3px; background:#d4e1ff2e; border-radius:12px; transition:background .2s }
+  .nt-unique span::before { content:""; display:block; width:12px; height:12px; border-radius:50%; background:#f7fbff; transition:transform .26s var(--nc-ease) }
+  .nt-unique:hover { color:white }
+  .nt-unique[aria-pressed=true] span { background:var(--nc-ac) }
+  .nt-unique[aria-pressed=true] span::before { transform:translateX(12px); background:#13223c }
+  @container novaCollections (max-width:900px) {
+    .nc-scene { min-height:180px; padding-block:21px }
+    .nt-tape { right:12% }
+    .nt-chart { width:48% }
+    .nt-axis { gap:6px; font-size:12px }
+    .nt-axis b { min-width:84px }
+    &.nt-history .nc-copy h2 { font-size:27px }
+    .nc-buttons { --nc-h:38px; gap:7px; margin-top:19px }
+    .nc-buttons :is(#likedShuffle,#historyShuffle),.nc-buttons .nc-primary { padding-inline:13px; font-size:13px }
+    .nt-bars { height:103px }
+    .nt-period:has(.nt-day:not([hidden])) nav { display:none }
+    .nt-period:has(.nt-day:not([hidden])) .nc-sort { display:flex }
+  }
+  @container novaCollections (max-width:750px) {
+    &.nt-history h1.page-title { font-size:clamp(23px,4.1cqw,30px) }
+    .nc-top .nc-search { max-width:33cqw }
+    .nt-tape { right:10%; width:182px }
+    .nc-top { margin-bottom:14px }
+    .nt-filters { padding-block:12px }
+    .nt-sub { font-size:14px }
+    .nt-filters .nc-sort:last-child { width:171px }
+    .nt-chart { width:49% }
+    .nt-axis button { width:23px; height:23px }
+    .nt-bars button { font-size:11px }
+    .nt-bars button small { font-size:10.5px }
+    .nt-period nav { font-size:14px; height:48px }
+  }
+  @container novaCollections (max-width:650px) {
+    .nt-tape { width:30cqw; right:6% }
+    .nc-scene { padding:17px 18px; min-height:157px }
+    .nc-top .nc-search { max-width:39cqw }
+    &.nt-history .nc-top .nc-search { max-width:36cqw }
+    &.nt-history .nc-scene { align-items:stretch; flex-direction:column; gap:14px }
+    &.nt-history .nc-copy { order:0; max-width:100%; display:grid; grid-template-columns:1fr auto; column-gap:6px; align-items:center }
+    &.nt-history .nc-copy h2 { font-size:clamp(19px,4cqw,25px) }
+    &.nt-history .nc-buttons { grid-row:1/3; grid-column:2; margin:0 }
+    .nt-sub { margin-top:4px; font-size:13px }
+    .nt-chart { width:100%; order:1 }
+    .nt-bars { height:78px }
+    .nt-bars button i { height:calc(var(--level) * .69); border-radius:4px 4px 1px 1px; width:2.8cqw }
+    .nc-tools { gap:7px }
+    .nt-filters .nc-sort,.nt-filters .nc-sort:last-child { flex:1; min-width:0 }
+    .nc-sort select,#likedOrder { padding:0 26px 0 9px; font-size:12px }
+    .nc-sort .i:first-child { display:none }
+    .nc-tools.nt-period:has(nav button:nth-child(4)) { min-height:53px; padding-block:8px; flex-direction:row; gap:8px }
+    .nt-period nav { display:none }
+    .nt-period .nc-sort { display:flex; width:110px }
+    .nt-unique { font-size:13px; gap:6px }
+    .nt-day { font-size:12px; padding-inline:8px }
+  }
+  @container novaCollections (max-width:530px) {
+    .nc-top { flex-wrap:wrap; gap:8px; margin-bottom:12px }
+    .nc-top .nc-search,&.nt-history .nc-top .nc-search { flex-basis:100%; max-width:none; height:36px }
+    &.nt-history .nc-top h1.page-title { font-size:27px }
+    .nt-tape { width:31cqw; right:5% }
+    .nc-copy h2 { font-size:25px }
+    .nc-buttons { --nc-h:35px; gap:6px }
+    .nc-buttons :is(#likedShuffle,#historyShuffle) { font-size:0; gap:0; padding:0; width:var(--nc-h) }
+    .nc-copy .nt-sub { font-size:12px }
+    .nt-sub .i { margin-right:4px; width:14px }
+    .nt-sub .i:not(:first-child) { margin-left:9px }
+    .nt-filters { flex-wrap:wrap }
+    .nt-filters .nc-sort { flex:1 1 40% }
+    .nt-filters .nc-sort:last-child { order:2; flex:1 1 66% }
+    .nt-reset { order:3 }
+    .nt-period .nc-sort { width:105px }
+    .nt-day { order:3 }
+    .nt-unique { order:2 }
+  }
+  @container novaCollections (max-width:450px) {
+    .nt-tape { width:26cqw; right:4% }
+    .nt-sub { flex-wrap:wrap }
+    &.nt-history .nc-copy { column-gap:12px }
+    &.nt-history .nc-copy h2 { font-size:18px }
+    .nt-axis { font-size:11px }
+  }
+  @media (max-height:730px) {
+    .nc-top { min-height:39px; margin-bottom:12px; --nc-h:38px }
+    .nc-scene { min-height:151px; padding-block:15px }
+    .nt-tape { width:min(29cqw,179px) }
+    .nc-copy h2 { font-size:clamp(23px,3.2cqw,29px) }
+    .nc-buttons { margin-top:13px; --nc-h:36px }
+    .nt-sub { font-size:13px; margin-top:4px }
+    .nt-axis button { width:23px; height:23px }
+    .nt-bars { height:91px }
+    .nt-bars button i { height:calc(var(--level) * .72) }
+    .nc-tools { --nc-h:34px; margin-bottom:4px }
+    .nc-tools.nt-period:has(nav button:nth-child(4)) { min-height:46px; padding-top:1px }
+    .nt-filters { padding-block:9px }
+  }
+  @media (max-height:570px) {
+    @container novaCollections (max-width:650px) {
+      .nc-top { min-height:32px; margin-bottom:9px }
+      .nc-top h1.page-title,&.nt-history .nc-top h1.page-title { font-size:23px }
+      .nc-top .nc-search,&.nt-history .nc-top .nc-search { flex:1 1 132px; max-width:43%; height:32px }
+      .nc-top .nc-search input { font-size:12px }
+      .nc-scene { min-height:122px; padding:12px 16px }
+      .nt-tape { width:25cqw; right:6% }
+      .nt-bars { height:68px }
+      .nt-bars button i { height:calc(var(--level) * .63) }
+      .nt-chart { position:relative }
+      &.nt-history .nc-scene { gap:7px }
+      .nt-filters .nc-sort,.nt-filters .nc-sort:last-child { flex:1; min-width:0 }
+      .nc-tools.nt-period:has(nav button:nth-child(4)) { padding-block:2px; min-height:40px }
+    }
+  }
+}
+body.design-liquid #view .nt-results {
+  margin:0 auto; max-width:1180px; width:100%;
+  [hidden] { display:none!important }
+  .nt-date {
+    margin:0; min-height:45px; display:flex; align-items:center; gap:13px;
+    color:#eff5ff; padding:7px 10px; font:620 18px/1.25 var(--font-display); letter-spacing:-.02em;
+  }
+  .nt-date:not(:first-child) { margin-top:12px }
+  .tracks.virtualized > .nt-date { position:absolute; inset-inline:0 }
+  .nt-date span { color:#a9bad4; font:460 12px/1.3 var(--font); letter-spacing:0 }
+  .nt-date::after { content:""; height:1px; background:linear-gradient(to right,#d5e2ff1a,transparent); flex:1 }
+  .liked-filter-empty { min-height:136px; padding:14px; gap:10px; display:flex; justify-content:center; align-items:center; flex-direction:column }
+  .liked-filter-empty>.i { width:30px; height:30px }
+  .tr .pa { text-align:center; font-size:13px }
+  .tracks.dated .tr { grid-template-columns:36px minmax(0,1fr) minmax(0,.63fr) 58px 40px 56px 40px }
+  .tr :is(.n,.like-btn,.lnk,.more-btn) { scroll-margin-block:80px 120px }
+  @container track-view (max-width:845px) {
+    .tracks.dated .tr { grid-template-columns:30px minmax(0,1fr) 48px 38px 47px 36px; gap:9px; padding-inline:8px }
+    .tracks.dated .tr .al { display:none }
+    .tracks.dated .tr .pa { display:block }
+    .tracks.dated .tr .like-btn { display:inline-flex }
+    .tracks.dated .tr .n,.tracks.dated .tr .du { display:grid }
+  }
+  @container track-view (max-width:510px) {
+    .tracks.dated .tr { grid-template-columns:minmax(0,1fr) 43px 32px 32px; gap:6px }
+    .tracks.dated .tr .du,.tracks.dated .tr .n { display:none }
+  }
+}
+@keyframes ntIn { from { opacity:0; translate:-15px 0 } }
+@keyframes ntTape { from { opacity:0; translate:15% -42%; rotate:6deg; scale:.88 } }
+@keyframes ntSpin { to { transform:rotate(360deg) } }
+@keyframes ntLight { from { opacity:.21 } to { opacity:.54 } }
+@keyframes ntBar { from { transform:scaleY(.03); opacity:.25 } }
+body.design-liquid:is(.win-hidden,.doc-hidden) #view .nt-panel .nt-reel,
+body.design-liquid:is(.win-hidden,.doc-hidden) #view .nt-panel .nc-waves { animation-play-state:paused!important }
+body.design-liquid:is(.reduce-motion,.perf-eco) #view .nt-panel * { animation:none!important; transition:none!important }
+@media (prefers-reduced-motion:reduce) {
+  body.design-liquid #view .nt-panel * { animation:none!important; transition:none!important }
+}
+
+/* В невысоком окне освобождаем место под строки, сохраняя их реальную
+   высоту при переключении между обычным списком и виртуальным. */
+body.design-liquid #view .nt-scope, body.design-liquid #view .nova-more {
+  display:flex; align-items:center; justify-content:space-between; gap:8px;
+  min-height:34px; color:#b8c6df; font-size:13px; flex-wrap:wrap;
+}
+body.design-liquid #view .nova-more { margin:18px 0; justify-content:center; gap:18px }
+body.design-liquid #view :is(.nt-scope,.nova-more) button,body.design-liquid #toasts .toast-action {
+  color:var(--accent,#ace8d0); background:#ace8d013; font:600 13px var(--font); padding:7px 12px;
+  border-radius:12px; white-space:nowrap; min-height:30px; cursor:pointer;
+}
+body.design-liquid #view :is(.nt-scope,.nova-more) button:hover,body.design-liquid #toasts .toast-action:hover { background:#ace8d029 }
+body.design-liquid #view :is(.nt-scope,.nova-more) button[hidden] {display:none}
+body.design-liquid :is(#player,#nowPlaying) .ns-found-control {outline:2px solid #ace8d0!important;outline-offset:3px}
+body.design-liquid #view .nt-history .nt-bars button:disabled span {color:#b4c5df}
+
+/* За пределами прокрутки остаётся только верхний поиск. Высота строки
+   виртуального списка и видимая область берутся из этого же контейнера. */
+body.design-liquid:not(.mobile):is([data-route=liked],[data-route=history],[data-route=playlist],[data-route=release],
+    [data-route=search],[data-route=settings],[data-route=albums],[data-route=playlists],[data-route=popular],
+    [data-route=archive],[data-route=equalizer]) #main #scroller {
+  top:54px; height:calc(100% - 54px); scroll-padding-block:10px;
+  & #view[data-page] { padding-block:22px; }
+  @media (max-height:730px) { & #view[data-page] { padding-block:7px 16px; } }
+}
+body.design-liquid.has-track-selection:not(.mobile)[data-route] #main #scroller #view[data-page] {padding-bottom:90px}
+@media (max-height:730px) {
+  body.design-liquid:not(.mobile) #view .nc.nt-panel {
+    .nc-top { min-height:36px; margin-bottom:5px; --nc-h:34px }
+    .nc-top h1.page-title {font-size:clamp(21px,3.8cqw,26px)}
+    .nc-tools.nt-filters { padding-block:5px; --nc-h:32px; margin-bottom:1px }
+    &.nt-liked .nc-scene { min-height:63px; padding:7px 15px; border-radius:16px }
+    &.nt-liked .nc-copy { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:1px 14px; width:100% }
+    &.nt-liked .nc-copy h2 { font-size:21px; line-height:1.13 }
+    &.nt-liked .nt-sub { font-size:12px; min-height:17px; margin:0 }
+    &.nt-liked .nc-buttons {grid-row:1/3; grid-column:2; margin:0; gap:6px; --nc-h:34px}
+    &.nt-liked .nt-tape {display:none}
+    &.nt-history .nc-scene { min-height:100px; padding-block:8px }
+    &.nt-history .nc-buttons {margin-top:5px}
+    &.nt-history .nt-bars {height:68px}
+    &.nt-history .nt-period:has(nav button:nth-child(4)) {min-height:38px; margin-bottom:2px}
+    @container novaCollections (min-width:660px) {
+      &.nt-liked .nt-tape {display:block; width:98px; right:50%; translate:50% -50%; rotate:-7deg}
+    }
+    @container novaCollections (max-width:530px) {
+      &.nt-liked .nt-sub .i:not(:first-child) {margin-left:7px}
+      &.nt-liked .nc-copy {column-gap:4px}
+      &.nt-liked .nt-sub {font-size:11px; flex-wrap:wrap}
+    }
+  }
+  body.design-liquid:not(.mobile) #view .nc.nc-detail {
+    .nc-scene { --nc-size:68px; min-height:90px; padding:10px 15px; gap:57px; border-radius:16px;flex-direction:row }
+    .nc-art {margin-right:0}
+    .nc-copy {display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;align-items:center;min-width:0}
+    .nc-copy h1 {font-size:22px; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; min-width:0; line-height:1.25}
+    .nc-type {font-size:12px}
+    .nc-subtitle {margin:0; font-size:13px; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+    .nc-subtitle span:not(.lnk) {font-size:12px}
+    .nc-buttons {grid-column:2; grid-row:1/4; margin:0; --nc-h:34px; gap:5px}
+    .nc-desc {grid-column:1/-1}
+    .nc-filter {margin:6px 0 2px; --nc-h:34px}
+    @container novaCollections (max-width:610px) {
+      .nc-scene {--nc-size:54px;gap:47px;padding-inline:10px}
+      .nc-copy {column-gap:7px}
+      .nc-copy h1 {font-size:18px}
+      .nc-buttons .nc-primary {font-size:0;gap:0; width:34px; padding:0}
+    }
+    @container novaCollections (max-width:440px) {
+      .nc-copy {display:block}
+      .nc-buttons {margin-top:6px}
+    }
+  }
+  body.design-liquid:not(.mobile) #view:is([data-page=playlist],[data-page=release]) .tracks-head {display:none}
+  body.design-liquid:not(.mobile) #view .nt-results .nt-date {min-height:31px;padding-block:3px}
+}
+
+body.design-liquid #view .nt-restart[hidden],body.design-liquid #view .nt-scope .nt-chart-toggle {display:none}
+body.design-liquid #view .nc.nt-panel .nc-buttons .nt-restart {padding:0; width:var(--nc-h); min-width:var(--nc-h)}
+body.design-liquid #view .nc.nt-panel .nt-scope span {margin-right:auto}
+@media (max-height:730px) {
+  @container novaCollections (max-width:740px) {
+    body.design-liquid #view .nc.nt-panel .nc-buttons:has(.nt-restart:not([hidden])) :is(#likedShuffle,#historyShuffle) {font-size:0;gap:0; width:var(--nc-h);padding:0}
+  }
+}
+@media (max-height:590px) {
+  body.design-liquid:not(.mobile) #view .nc.nt-history:not(.nt-show-chart) .nt-chart {display:none}
+  body.design-liquid:not(.mobile) #view .nc.nt-history:not(.nt-show-chart) .nc-scene {min-height:64px;gap:0;justify-content:center}
+  body.design-liquid:not(.mobile) #view .nt-scope .nt-chart-toggle:not([hidden]) {display:inline-flex}
+  body.design-liquid:not(.mobile) #view .nt-scope {font-size:12px}
+  body.design-liquid:not(.mobile) #view .nt-scope button {padding:5px 8px; font-size:12px}
+}

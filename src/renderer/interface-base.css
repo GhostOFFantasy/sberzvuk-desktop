@@ -1,5 +1,5 @@
 /* ==========================================================================
-   ZVUK GLASS / OBSERVATORY
+   ZVUK NOVA / ОБЩИЕ СТИЛИ
    Единая система интерфейса: открытая сцена, приборная навигация, живое стекло.
    Движение — композитное; Canvas остаётся только в музыкальных сценах.
    ========================================================================== */
@@ -21,48 +21,7 @@ body:not(.design-classic) {
   --stroke-2: var(--line-bright);
   --shadow: 0 24px 80px rgba(0, 3, 12, 0.38);
 }
-
-body.theme-orbit {
-  --bg: #040811;
-  --glass: rgba(121, 174, 218, 0.065);
-  --glass-2: rgba(139, 190, 233, 0.1);
-  --glass-3: rgba(174, 214, 247, 0.16);
-  --panel: rgba(8, 16, 28, 0.9);
-  --panel-2: rgba(13, 24, 40, 0.92);
-  --panel-3: rgba(25, 42, 63, 0.95);
-}
-body.theme-orbit #bg {
-  background:
-    radial-gradient(90% 75% at 84% -8%, rgba(52, 108, 161, 0.24), transparent 62%),
-    radial-gradient(70% 70% at 0% 110%, rgba(74, 49, 119, 0.18), transparent 68%),
-    linear-gradient(142deg, #080f1c, #040811 52%, #070b16);
-}
-body.theme-orbit #bg::before {
-  content: ''; position: absolute; pointer-events: none;
-  width: 112vmax; height: 39vmax; right: -66vmax; top: 9vh;
-  border: 1px solid rgba(155, 204, 244, 0.09); border-radius: 50%;
-  transform: rotate(-23deg);
-  box-shadow: 0 0 0 7vmax rgba(136, 181, 231, 0.018), 0 0 0 16vmax rgba(168, 153, 222, 0.012);
-}
-body.theme-orbit #bg::after {
-  content: ''; position: absolute; inset: -40px; pointer-events: none; opacity: 0.38;
-  background-image:
-    radial-gradient(circle, rgba(224, 241, 255, 0.72) 0 0.7px, transparent 1.1px),
-    radial-gradient(circle, rgba(158, 201, 255, 0.62) 0 0.9px, transparent 1.4px),
-    radial-gradient(circle, rgba(219, 198, 255, 0.5) 0 0.7px, transparent 1.2px);
-  background-size: 173px 181px, 257px 239px, 389px 347px;
-  background-position: 19px 37px, 101px 83px, 53px 149px;
-  animation: observatoryStars 150s linear infinite alternate;
-  will-change: transform;
-}
 @keyframes observatoryStars { to { transform: translate3d(-30px, 16px, 0); } }
-body.theme-orbit .bg-art { filter: blur(58px) saturate(0.8) brightness(0.4); }
-body.theme-orbit .bg-art.on { opacity: 0.15; }
-body.theme-orbit .bg-grain { opacity: 0.018; }
-body.theme-orbit .blob { opacity: 0.17; }
-body.theme-orbit .blob.b2 { opacity: 0.12; }
-body.theme-orbit .blob.b3 { opacity: 0.1; }
-body.theme-orbit .bg-vignette { background: radial-gradient(120% 100% at 52% 6%, transparent 20%, rgba(1, 5, 13, 0.56) 100%); }
 
 /* ---------- Каркас: навигация отделена от музыкальной сцены ---------- */
 body:not(.design-classic) #app {
@@ -184,7 +143,7 @@ body:not(.design-classic) .main {
 }
 body:not(.design-classic) .view:not(.full) { padding: 31px 38px 62px; }
 .view { scrollbar-gutter: stable; }
-body:not(.design-classic) .view.enter { animation: observatoryViewIn 0.48s var(--ease-out); }
+body:not(.design-classic) .view.enter { animation: observatoryViewIn 0.3s cubic-bezier(.22, 1, .36, 1); }
 @keyframes observatoryViewIn { from { opacity: 0; transform: translate3d(0, 12px, 0); } to { opacity: 1; transform: none; } }
 .page-kicker { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; color: color-mix(in srgb, var(--accent) 53%, var(--text-3)); font: 550 9px/1.2 var(--font-tech); letter-spacing: 1.9px; text-transform: uppercase; }
 .signal-dot { width: 5px; height: 5px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 75%, #fff); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 8%, transparent); }
@@ -351,7 +310,7 @@ body.mini-viz-on:not(.design-classic) .player > .mini-viz { opacity: 0.2; }
 
 /* ---------- Очередь, тексты, поиск ---------- */
 body:not(.design-classic) .side-panel { border-radius: 8px 25px 8px 25px; background: rgba(8,17,29,0.94); box-shadow: inset 0 0 0 1px rgba(180,216,244,0.09), 0 24px 70px rgba(0,2,10,0.4); }
-body:not(.design-classic) .side-panel.open { width: 344px; }
+body:not(.design-classic) { --sp-w: 344px; }
 body:not(.design-classic) .sp-tabs { border-bottom: 1px solid var(--line); }
 body:not(.design-classic) .sp-head { font: 550 9px var(--font-tech); letter-spacing: 1.3px; }
 body:not(.design-classic) .qi { position: relative; padding: 7px 8px; border-radius: 5px 13px 5px 13px; }
@@ -535,7 +494,6 @@ body:not(.design-classic) #bg::after {
   background-size: 173px 181px, 257px 239px, 389px 347px;
   background-position: 19px 37px, 101px 83px, 53px 149px;
 }
-body.theme-orbit #bg::after { opacity: 0.32; }
 body:not(.design-classic) .bg-art.on { opacity: 0.15; }
 body:not(.design-classic) .main {
   background: linear-gradient(150deg, rgba(18, 31, 49, 0.65), rgba(8, 16, 28, 0.42) 44%, rgba(6, 13, 24, 0.59));
@@ -655,12 +613,6 @@ body:not(.design-classic) .view.enter > .section:nth-of-type(2) { animation-dela
   .login-setup { padding: 25px 28px; }
 }
 
-/* ---------- Меню выбора темы ---------- */
-.design-tile .pv.orbit { position: relative; display: block; background: radial-gradient(circle at 50% 48%, rgba(60,120,180,0.3), transparent 32%), linear-gradient(145deg,#101e36,#080d1c); }
-.design-tile .pv.orbit i { position: absolute; display: block; }
-.design-tile .pv.orbit i:nth-child(1) { left: 50%; top: 50%; width: 36px; height: 36px; margin: -18px; border-radius: 50%; background: radial-gradient(circle at 32% 28%,#d9efff,#70a8d9 32%,#344879 67%,#0d152a); box-shadow: 0 0 24px rgba(106,177,237,0.38); }
-.design-tile .pv.orbit i:nth-child(2) { left: 50%; top: 50%; width: 104px; height: 32px; margin: -16px -52px; border-radius: 50%; border: 1px solid rgba(172,214,255,0.62); transform: rotate(-20deg); box-shadow: 0 0 0 7px rgba(133,174,229,0.07), 0 0 0 15px rgba(160,143,211,0.045); }
-.design-tile .pv.orbit i:nth-child(3) { left: calc(50% + 43px); top: calc(50% - 17px); width: 4px; height: 4px; border-radius: 50%; background: #d8efff; box-shadow: 0 0 10px #86c9ff, -68px 38px 0 -1px #e2c892, -82px -18px 0 -1px #d5eaff; }
 
 body.reduce-motion #bg::after, body.reduce-motion #plPlay::before, body.reduce-motion #npPlay::before, body.reduce-motion .np-flow::before { animation: none !important; will-change: auto; }
 @media (prefers-reduced-motion: reduce) {

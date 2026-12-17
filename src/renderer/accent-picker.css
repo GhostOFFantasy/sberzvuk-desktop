@@ -1,0 +1,15 @@
+/* Выбор акцента: спокойные светлые пресеты, читаемые на тёмной орбитальной теме. */
+.accent-row { display:block; }
+.accent-panel { width:100%; }
+.accent-presets { display:grid; grid-template-columns:repeat(auto-fit,minmax(100px,1fr)); gap:8px; width:100%; }
+.accent-preset { position:relative; display:flex; align-items:center; justify-content:center; gap:7px; min-width:0; min-height:48px; padding:8px 7px; border:1px solid var(--line); border-radius:12px; color:var(--text-2); background:rgba(255,255,255,.022); font-size:10px; white-space:nowrap; cursor:pointer; transition:transform .2s var(--nova-ease),border-color .2s ease,background .2s ease,color .2s ease; }
+.accent-preset-dot { flex:none; width:17px; height:17px; border-radius:50%; background:linear-gradient(135deg,var(--swatch-secondary),var(--swatch)); box-shadow:0 0 0 3px color-mix(in srgb,var(--swatch) 9%,transparent),0 3px 9px rgba(0,0,0,.25); }
+.accent-preset:hover { transform:translateY(-1px); border-color:color-mix(in srgb,var(--swatch) 40%,transparent); color:var(--text); background:color-mix(in srgb,var(--swatch) 5%,transparent); }
+.accent-preset.on { border-color:color-mix(in srgb,var(--swatch) 60%,transparent); color:var(--text); background:color-mix(in srgb,var(--swatch) 10%,transparent); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--swatch) 8%,transparent); }
+.accent-preset.on::after { content:'✓'; position:absolute; top:3px; right:5px; color:var(--swatch); font-size:8px; font-weight:700; }
+.accent-preset:focus-visible { outline:2px solid var(--swatch); outline-offset:2px; }
+.accent-custom { display:flex; align-items:center; gap:8px; width:max-content; margin-top:10px; color:var(--text-3); font-size:10px; cursor:pointer; }
+.accent-custom:hover { color:var(--text); }
+.accent-custom .color-input { width:28px; height:28px; }
+body.reduce-motion .accent-preset { transition:none; }
+@media (max-width:700px) { .accent-presets { grid-template-columns:repeat(3,minmax(0,1fr)); } .accent-preset { font-size:9px; } }

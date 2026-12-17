@@ -1,0 +1,17 @@
+/* «Стеклянная волна»: сцена поверх общей оболочки страницы. */
+.wave-hud { position:absolute; z-index:5; left:22px; right:22px; bottom:16px; display:flex; align-items:flex-end; justify-content:space-between; gap:18px; pointer-events:none; }
+.wave-hud > div { display:flex; flex-direction:column; gap:4px; padding:8px 12px; border-radius:10px; background:rgba(8,12,24,.62); box-shadow:inset 0 0 0 1px rgba(255,255,255,.08); }
+.wave-hud small { color:rgba(220,232,255,.62); font-size:7px; letter-spacing:1.1px; }
+.wave-hud b { font-size:19px; line-height:1; font-weight:700; font-variant-numeric:tabular-nums; color:#fff; }
+.wave-verdict { position:absolute; z-index:5; left:22px; top:60px; padding:6px 12px; border-radius:9px; font-size:15px; font-weight:700; letter-spacing:.3px; color:#fff; background:rgba(8,12,24,.55); box-shadow:inset 0 0 0 1px rgba(255,255,255,.1); pointer-events:none; opacity:0; }
+.wave-verdict:not(:empty) { opacity:1; }
+.wave-verdict[data-tone="silence"] { color:rgba(220,232,255,.72); }
+.wave-verdict[data-tone="miss"] { color:#ff9fb0; }
+.wave-controls { display:flex; align-items:center; gap:10px; }
+.wave-controls > button { display:flex; align-items:center; gap:9px; min-height:44px; padding:8px 14px; border-radius:12px; border:1px solid rgba(255,255,255,.1); background:rgba(255,255,255,.04); color:var(--text-2); font-size:10px; font-weight:600; letter-spacing:.6px; cursor:pointer; }
+.wave-controls > button kbd { display:grid; place-items:center; min-width:26px; height:26px; padding:0 6px; border-radius:8px; background:rgba(255,255,255,.08); color:var(--text); font-family:inherit; font-size:10px; font-weight:700; }
+.wave-controls > button:disabled { opacity:.45; cursor:default; }
+.wave-controls .wave-strike { color:#fff; background:rgb(from var(--accent) r g b /.16); border-color:rgb(from var(--accent) r g b /.4); }
+body.design-liquid .wave-hud > div { background:var(--lg-glass-strong); box-shadow:var(--lg-shadow); }
+body.design-liquid .wave-verdict { background:var(--lg-glass-strong); }
+body.design-liquid .wave-controls > button { border-color:var(--lg-edge); background:var(--lg-glass); color:var(--lg-text-2); }

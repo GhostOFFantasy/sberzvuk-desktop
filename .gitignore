@@ -1,4 +1,7 @@
 node_modules/
+__pycache__/
+*.pyc
+games-packages/
 dist/
 src-tauri/target/
 src-tauri/gen/schemas/
@@ -20,3 +23,14 @@ keystore.properties
 # локальные результаты проверок и сборочные материалы
 verification/
 deliverables/
+
+# Локальные заметки и старые отчёты о профилировании
+/APP-PLAN.md
+/DESIGN-PLAN.md
+/PLAN.md
+/PERFORMANCE-AUDIT-*.md
+
+# Модели, которые сборка восстанавливает из model-parts
+/src-tauri/models/resonance.onnx
+/src/renderer/resonance/sugar.glb
+/src/renderer/resonance/sugar-classic.glb

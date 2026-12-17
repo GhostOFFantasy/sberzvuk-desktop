@@ -32,7 +32,7 @@ static VIDEO_ID: LazyLock<Regex> = LazyLock::new(|| {
 static BARE_ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[\w-]{11}$").unwrap());
 
 /// Версия подбора: записи кэша без клипа, найденные прежним подбором, ищутся заново.
-pub const SEARCH_V: i64 = 3;
+pub const SEARCH_V: i64 = 4;
 
 /// Порядок поисковой выдачи сохраняем только до оценки; повторы не отправляем в details.
 fn merge_ids(ids: &mut Vec<String>, found: Vec<String>) {
@@ -169,7 +169,9 @@ fn translit(s: &str) -> String {
 
 /// Есть ли фраза в тексте (оба уже нормализованы): напрямую или в транслите.
 fn has(text: &str, phrase: &str) -> bool {
-    !phrase.is_empty() && (text.contains(phrase) || translit(text).contains(&translit(phrase)))
+    let latin = translit(phrase);
+    !phrase.is_empty()
+        && (has_word(text, phrase) || (!latin.is_empty() && has_word(&translit(text), &latin)))
 }
 
 fn has_word(text: &str, w: &str) -> bool {
@@ -196,6 +198,47 @@ fn short_title(track: &Value) -> String {
     } else {
         c
     }
+}
+
+// Версию сверяем отдельно от названия. Например, Live в названии «Live Forever»
+// само по себе не означает концертную запись.
+fn versions(text: &str) -> Vec<&'static str> {
+    let kinds: &[(&str, &[&str])] = &[
+        ("Live", &["live", "concert", "концерт", "лайв"]),
+        ("Remix", &["remix", "ремикс"]),
+        ("Acoustic", &["acoustic", "акустика", "акустическая"]),
+        ("Cover", &["cover", "кавер"]),
+        ("Slowed", &["slowed"]),
+        ("Sped up", &["sped up", "speed up", "nightcore"]),
+        ("Instrumental", &["instrumental", "минус", "минусовка"]),
+        ("Radio edit", &["radio edit"]),
+        ("Extended", &["extended"]),
+    ];
+    kinds
+        .iter()
+        .filter(|(_, names)| names.iter().any(|w| has_word(text, w)))
+        .map(|(name, _)| *name)
+        .collect()
+}
+
+fn version_tail(text: &str, base: &str) -> String {
+    text.replacen(base, " ", 1)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn strong_result(cands: &[Value]) -> bool {
+    let Some(top) = cands.first() else {
+        return false;
+    };
+    let score = top["score"].as_i64().unwrap_or(0);
+    top["ok"] == true
+        && score >= 11
+        && !cands
+            .iter()
+            .skip(1)
+            .any(|c| c["ok"] == true && c["score"].as_i64().unwrap_or(0) > score - 2)
 }
 
 /// Оценка «насколько это официальный клип именно этого трека» и есть ли в ролике название трека.
@@ -227,7 +270,29 @@ fn score(
     if title_ok {
         s += 4;
     }
-    if artists.iter().any(|a| has(&t, a) || has(&ch, a)) {
+    let full = norm(track["title"].as_str().unwrap_or(""));
+    let requested = versions(&version_tail(&full, &tt));
+    let tail = version_tail(&t, &tt);
+    let offered = versions(&tail);
+    let compatible = requested == offered;
+    if !compatible {
+        s -= 6;
+    } else if !requested.is_empty() {
+        s += 4;
+        if has(&t, &full) {
+            s += 3;
+        }
+    }
+    let compact = ch.replace(' ', "");
+    let artist_ok = artists.iter().any(|a| {
+        let name = a.replace(' ', "");
+        has(&t, a)
+            || has(&ch, a)
+            || compact == name
+            || compact == format!("{name}vevo")
+            || compact == format!("{name}official")
+    });
+    if artist_ok {
         s += 3;
     }
     let ch_base = CH_SUFFIX.replace(&ch, "").to_string();
@@ -247,24 +312,30 @@ fn score(
     }
     let mut bad = 0;
     for w in BAD_SUB {
-        if t.contains(w) && !tt.contains(w) {
+        if t.contains(w) && !full.contains(w) && !(compatible && !versions(w).is_empty()) {
             bad += 4;
         }
     }
     for w in BAD_WORD {
-        if has_word(&t, w) && !has_word(&tt, w) {
+        if has_word(&t, w) && !has_word(&full, w) && !(compatible && !versions(w).is_empty()) {
             bad += 4;
         }
     }
     s -= bad.min(8);
-    let td = track.get("duration").and_then(Value::as_i64).unwrap_or(0);
+    let td = track["duration"].as_f64().unwrap_or(0.0).round() as i64;
+    let mut length_ok = true;
     if td > 0 && dur > 0 {
-        if (dur - td).abs() <= 15 {
+        if (dur - td).abs() <= 4 {
+            s += 2;
+        } else if (dur - td).abs() <= 15 {
             s += 1;
         }
         // часовые подборки и короткие нарезки
         if dur as f64 > td as f64 * 2.0 + 60.0 || (dur as f64) < td as f64 * 0.5 {
-            s -= 3;
+            length_ok = false;
+            s -= 6;
+        } else if (dur - td).abs() > 45 {
+            s -= 2;
         }
     }
     // у оригинального клипа просмотров обычно больше, чем у перезаливов, переводов и нарезок
@@ -272,7 +343,22 @@ fn score(
         let rel = (views as f64 / max_views as f64).log10();
         s += ((rel + 1.5) * 2.0).round().clamp(0.0, 3.0) as i64;
     }
-    (s, title_ok)
+    let preview = [
+        "teaser",
+        "тизер",
+        "trailer",
+        "snippet",
+        "shorts",
+        "reaction",
+        "karaoke",
+        "караоке",
+    ]
+    .iter()
+    .any(|w| has_word(&tail, w) && !has_word(&full, w));
+    (
+        s,
+        title_ok && artist_ok && length_ok && compatible && !preview,
+    )
 }
 
 /// Номер подходящего клипа в списке кандидатов (или null — подходящего нет).
@@ -391,6 +477,7 @@ impl Clips {
                     ("part", "snippet"),
                     ("type", "video"),
                     ("videoEmbeddable", "true"),
+                    ("videoSyndicated", "true"),
                     ("maxResults", &limit.to_string()),
                     ("q", q),
                     ("key", key),
@@ -433,6 +520,11 @@ impl Clips {
                 a.iter()
                     .filter(|v| {
                         v.pointer("/status/embeddable").and_then(Value::as_bool) != Some(false)
+                            && !matches!(
+                                v.pointer("/snippet/liveBroadcastContent")
+                                    .and_then(Value::as_str),
+                                Some("live" | "upcoming")
+                            )
                     })
                     .collect()
             })
@@ -452,50 +544,60 @@ impl Clips {
                 let dur = iso_dur(v.pointer("/contentDetails/duration").and_then(Value::as_str).unwrap_or(""));
                 let vw = views(v);
                 let (sc, ok) = score(title, channel, dur, vw, max_views, track);
-                (ok, sc, json!({ "id": v.get("id"), "title": title, "channel": channel, "dur": dur, "views": vw, "score": sc, "ok": ok }))
+                let kind = versions(&version_tail(&norm(title), &norm(&short_title(track)))).join(" · ");
+                (ok, sc, json!({ "version": kind, "id": v.get("id"), "title": title, "channel": channel, "dur": dur, "views": vw, "score": sc, "ok": ok }))
             })
             .collect();
         cands.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
         Ok(cands.into_iter().map(|c| c.2).collect())
     }
 
-    /// Два независимых запроса идут параллельно, подробности объединённого списка загружаются один раз.
-    /// Это не последовательный «сначала рейтинг, потом второй поиск» и не повторный расход квоты на details.
+    /// Второй поиск нужен лишь для неоднозначной выдачи. Уже полученные карточки
+    /// остаются доступны при сбое резервного запроса.
     pub async fn search(&self, key: &str, track: &Value) -> ApiResult<Vec<Value>> {
         let artist = track
             .pointer("/artists/0")
             .and_then(Value::as_str)
             .unwrap_or("");
         let title = short_title(track);
-        let cyr = format!("{title}{artist}")
+        let full = track["title"].as_str().unwrap_or(&title);
+        let suffix = versions(&version_tail(&norm(full), &norm(&title)));
+        let name = if suffix.is_empty() { &title } else { full };
+        let broad = format!("{artist} {title} {}", suffix.join(" "))
+            .trim()
+            .to_string();
+        let cyr = broad
             .to_lowercase()
             .chars()
             .any(|c| ('а'..='я').contains(&c) || c == 'ё');
-        let q = format!(
-            "{artist} {title} {}",
-            if cyr {
-                "клип"
-            } else {
-                "official music video"
-            }
-        )
-        .trim()
-        .to_string();
-        let broad = format!("{artist} {title}").trim().to_string();
-        let (specific, broad) =
-            futures::join!(self.search_ids(key, &q), self.search_ids(key, &broad));
-        let mut ids = Vec::new();
-        let mut errors = Vec::new();
-        for result in [specific, broad] {
-            match result {
-                Ok(found) => merge_ids(&mut ids, found),
-                Err(e) => errors.push(e),
-            }
-        }
-        if ids.is_empty() && !errors.is_empty() {
-            return Err(errors.remove(0));
-        }
+        let hint = if cyr {
+            "клип"
+        } else {
+            "official music video"
+        };
+        let custom = track["query"].as_str().unwrap_or("").trim();
+        let q = if custom.is_empty() {
+            format!("{artist} {name} {hint}")
+        } else {
+            custom.chars().take(160).collect()
+        };
+        let mut ids = self.search_ids(key, &q).await?;
         let mut cands = self.rate(key, &ids, track).await?;
+        if custom.is_empty() && !strong_result(&cands) && !broad.is_empty() {
+            let first = ids.len();
+            match self.search_ids(key, &broad).await {
+                Ok(extra) => merge_ids(&mut ids, extra),
+                Err(err) if cands.is_empty() => return Err(err),
+                Err(_) => return Ok(cands),
+            }
+            if ids.len() > first {
+                match self.rate(key, &ids, track).await {
+                    Ok(all) => cands = all,
+                    Err(err) if cands.is_empty() => return Err(err),
+                    Err(_) => (),
+                }
+            }
+        }
         cands.truncate(12);
         Ok(cands)
     }
@@ -539,6 +641,50 @@ pub fn parse_video_id(text: &str) -> Option<String> {
         .captures(s)
         .and_then(|m| m.get(1))
         .map(|m| m.as_str().to_string())
+}
+
+fn video_id(entry: &Value) -> Option<&str> {
+    entry["manual"].as_str().or_else(|| {
+        let i = entry["pick"].as_u64()? as usize;
+        entry["cands"].get(i)?.get("id")?.as_str()
+    })
+}
+
+/// При смене версии сохраняем её привязку отдельно, включая ручную фиксацию.
+/// Первое переключение также мигрирует старый плоский кэш.
+pub fn update_entry(mut e: Value, patch: &Value) -> Value {
+    let before = video_id(&e).map(String::from);
+    let old = json!({ "offset": e["offset"].as_f64().unwrap_or_default(), "auto": e["auto"] });
+    for k in ["cands", "pick", "manual", "selected", "at", "v"] {
+        if let Some(v) = patch.get(k) {
+            e[k] = v.clone();
+        }
+    }
+    let after = video_id(&e).map(String::from);
+    if before != after {
+        let mut history = e["history"].as_array().cloned().unwrap_or_default();
+        history.retain(|s| s["id"].as_str() != before.as_deref());
+        if let Some(id) = before {
+            history.insert(0, json!({"id":id, "sync":old}));
+        }
+        let saved = history
+            .iter()
+            .find(|s| s["id"].as_str() == after.as_deref());
+        e["offset"] = saved
+            .map(|s| s["sync"]["offset"].clone())
+            .unwrap_or(json!(0));
+        e["auto"] = saved
+            .map(|s| s["sync"]["auto"].clone())
+            .unwrap_or(Value::Null);
+        history.truncate(24);
+        e["history"] = json!(history);
+    }
+    for k in ["offset", "auto"] {
+        if let Some(v) = patch.get(k) {
+            e[k] = v.clone();
+        }
+    }
+    e
 }
 
 pub fn now_ms() -> i64 {
@@ -622,6 +768,50 @@ mod tests {
         );
         assert_eq!(short_title(&json!({ "title": "Song ft. Someone" })), "Song");
         assert_eq!(short_title(&json!({ "title": "(Intro)" })), "(Intro)");
+    }
+
+    #[test]
+    fn versions_short_names_and_duration() {
+        let t = json!({"title":"Go", "artists":["Air"], "duration":210.0});
+        let eligible = |name, dur, track| score(name, "Label", dur, 99, 99, track).1;
+        assert!(!eligible("Chair - Go (official music video)", 210, &t));
+        assert!(!eligible("Air - Gone", 210, &t));
+        assert!(!eligible("Air - Go (live)", 210, &t));
+        assert!(!eligible("Air - Go (official video)", 34, &t));
+        assert!(eligible("Air - Go (official video)", 210, &t));
+        let remix = json!({"title":"Go (Remix)", "artists":["Air"]});
+        assert!(eligible("Air - Go (Ремикс)", 210, &remix));
+        assert!(!eligible("Air - Go (official video)", 210, &remix));
+        assert!(eligible(
+            "Air - Live Forever",
+            210,
+            &json!({"title":"Live Forever","artists":["Air"]})
+        ));
+    }
+
+    #[test]
+    fn fallback_only_for_weak_or_tied_choices() {
+        let top = json!({"score":13,"ok":true});
+        assert!(strong_result(&[top.clone()]));
+        assert!(!strong_result(&[top.clone(), top]));
+        assert!(!strong_result(&[json!({"score":14,"ok":false})]));
+        assert!(!strong_result(&[]));
+    }
+
+    #[test]
+    fn version_switch_restores_lock_and_manual_offset() {
+        let old = json!({"manual":"aaaaaaaaaaa", "offset":2.25, "auto":{"locked":true,"vid":"aaaaaaaaaaa"}});
+        let b = update_entry(old, &json!({"manual":"bbbbbbbbbbb"}));
+        assert_eq!(b["offset"], 0);
+        assert_eq!(b["auto"], Value::Null);
+        let b = update_entry(b, &json!({"offset":-0.25}));
+        let a = update_entry(b, &json!({"manual":"aaaaaaaaaaa"}));
+        assert_eq!(a["offset"], 2.25);
+        assert_eq!(a["auto"]["locked"], true);
+        assert_eq!(
+            update_entry(a, &json!({"manual":"bbbbbbbbbbb"}))["offset"],
+            -0.25
+        );
     }
 
     #[test]

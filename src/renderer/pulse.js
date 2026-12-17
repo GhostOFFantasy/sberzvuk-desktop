@@ -1,4 +1,6 @@
 import { RhythmChart, DIFFICULTIES, HIT_WINDOWS } from './rhythm-chart.js';
+import { createNoteRenderer, drawPulseReceptor } from './pulse-notes.js';
+import { PulseCalibration } from './pulse-calibration.js';
 
 const LANE_SETS = {
   4: { names: ['D', 'F', 'J', 'K'], codes: ['KeyD', 'KeyF', 'KeyJ', 'KeyK'] },
@@ -6,10 +8,45 @@ const LANE_SETS = {
 };
 const DIFFICULTY_ORDER = ['easy', 'normal', 'hard', 'expert'];
 const COLORS = ['#70f28b', '#ff667d', '#ffe066', '#55b9ff', '#ff9f43'];
+const hexToRgb = (hex) => { const value = parseInt(hex.slice(1), 16); return `${value >> 16},${(value >> 8) & 255},${value & 255}`; };
+// Мягкие световые пятна: рисуются готовой картинкой, это дешевле градиента в каждом кадре.
+function makeGlow(rgb) {
+  const sprite = document.createElement('canvas');
+  sprite.width = 128; sprite.height = 64;
+  const painter = sprite.getContext('2d');
+  painter.scale(1, .5);
+  const gradient = painter.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gradient.addColorStop(0, `rgba(${rgb},1)`);
+  gradient.addColorStop(.4, `rgba(${rgb},.42)`);
+  gradient.addColorStop(1, `rgba(${rgb},0)`);
+  painter.fillStyle = gradient;
+  painter.fillRect(0, 0, 128, 128);
+  return sprite;
+}
+const GLOWS = COLORS.map((color) => makeGlow(hexToRgb(color)));
+const GLOW_WHITE = makeGlow('233,251,255');
+const drawNoteSprite = createNoteRenderer(COLORS);
+// Столб света по дорожке: сужается кверху вместе с панелью и гаснет к дальнему концу.
+function drawLaneColumn(context, geo, lane, reach, alpha) {
+  const { laneWidth, left, horizon, hitY, topWidth, laneCount } = geo;
+  const topY = hitY - (hitY - horizon) * reach;
+  const t = (topY - horizon) / (hitY - horizon);
+  const laneTopL = left + (laneWidth - topWidth) / 2 + topWidth * lane / laneCount;
+  const laneBotL = left + laneWidth * lane / laneCount;
+  const laneTopR = laneTopL + topWidth / laneCount;
+  const laneBotR = laneBotL + laneWidth / laneCount;
+  const beam = context.createLinearGradient(0, hitY, 0, topY);
+  beam.addColorStop(0, `${COLORS[lane]}${alpha}`);
+  beam.addColorStop(1, `${COLORS[lane]}00`);
+  context.fillStyle = beam;
+  context.beginPath();
+  context.moveTo(laneBotL, hitY); context.lineTo(laneBotR, hitY);
+  context.lineTo(laneTopR + (laneBotR - laneTopR) * t, topY); context.lineTo(laneTopL + (laneBotL - laneTopL) * t, topY);
+  context.closePath(); context.fill();
+}
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const $ = (root, key) => root.querySelector(`[data-pg="${key}"]`);
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const FRAME_MS = 1000 / 60;
 
 function number(key, fallback, min, max) {
   try {
@@ -69,6 +106,7 @@ export function mountPulse(view) {
   let laneNames = LANE_SETS[4].names;
   let laneCodes = LANE_SETS[4].codes;
   let noteSpeed = number('zg.pulse.speed', 1.1, .7, 1.8);
+  let autoSpeedEnabled = number('zg.pulse.autoSpeed', 1, 0, 1) === 1;
   let lookahead = 2.15 / noteSpeed;
   let overdriveUntil = 0;
   let overdriveCapacity = 0;
@@ -81,6 +119,8 @@ export function mountPulse(view) {
   const pointerLanes = new Map();
   const effects = [];
   const voices = new Set();
+  let comboPulseAt = 0;
+  let comboPulseValue = 0;
   const analyzer = new RhythmChart();
   const reduced = () => document.body.classList.contains('reduce-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches;
   const track = Player.current;
@@ -108,6 +148,7 @@ export function mountPulse(view) {
         </div>
         <div class="sync-judgement" data-pg="judgement" aria-live="polite"></div>
         <div class="sync-chart-info" data-pg="chartInfo">Ноты строятся из атак музыкального потока</div>
+        <button class="sync-calibrate-open" data-pg-action="calibrate" title="Пройти калибровку задержки (C)">Калибровка · C</button>
         <div class="pulse-overlay" data-pg="overlay"></div>
       </section>
       <aside class="pulse-side">
@@ -117,10 +158,12 @@ export function mountPulse(view) {
         <section class="pulse-settings">
           <label><span>Скорость нот <output data-pg="speed">${noteSpeed.toFixed(2)}×</output></span><input data-pg="noteSpeed" aria-label="Скорость движения нот" type="range" min="0.7" max="1.8" step="0.05" value="${noteSpeed}"></label>
           <label><span>Калибровка <output data-pg="offset">${calibration} мс</output></span><input data-pg="calibration" aria-label="Калибровка игрового тайминга" type="range" min="-200" max="200" step="5" value="${calibration}"></label>
+          <button class="pulse-calibrate-button" data-pg-action="calibrate"><span>Пройти калибровку</span><kbd>C</kbd></button>
+          <button class="pulse-sfx" data-pg-action="auto-speed" aria-pressed="${autoSpeedEnabled}"><span>Автоскорость</span><i></i></button>
           <button class="pulse-sfx" data-pg-action="sfx" aria-pressed="${sfxEnabled}"><span>Звук попаданий</span><i></i></button>
-          <small>Скорость и сложность не меняют окна попадания. Звуковая задержка учитывается автоматически.</small>
+          <small>Автоскорость подстраивается под темп и плотность трека. Окна попадания не меняются. Калибровка сохраняется.</small>
         </section>
-        <div class="pulse-diagnostics" data-pg="diagnostics">Аудиочасы · до 60 FPS</div>
+        <div class="pulse-diagnostics" data-pg="diagnostics">Аудиосинхронизация · готово</div>
       </aside>
     </div>
     <footer class="pulse-controls sync-controls"></footer>
@@ -129,13 +172,127 @@ export function mountPulse(view) {
   const root = view.querySelector('.pulse-shell');
   const stage = root.querySelector('.pulse-stage');
   const canvas = root.querySelector('canvas');
-  const context = canvas.getContext('2d', { alpha: false });
+  const context = canvas.getContext('2d', { alpha: true });
+  // 3D-сцена на отдельном WebGL-холсте позади панели. Подключается лениво; при любой ошибке
+  // холст удаляется, и приложение рисует прежний 2D-фон.
+  const stage3dCanvas = document.createElement('canvas');
+  stage3dCanvas.className = 'pulse-stage3d';
+  stage3dCanvas.setAttribute('aria-hidden', 'true');
+  stage.insertBefore(stage3dCanvas, canvas);
+  let stage3d = null;
+  let stage3dInitMs = null;
+  const stage3dStartedAt = performance.now();
+  import('./pulse-stage3d.js').then(async (module) => {
+    if (destroyed) return;
+    let candidate = null;
+    try {
+      candidate = module.createStage3D(stage3dCanvas, { eco: document.body.classList.contains('perf-eco') });
+      // Пока шейдеры компилируются, продолжаем рисовать лёгкий 2D-фон. WebGL появляется
+      // только после готовности, поэтому первый тяжёлый кадр не попадает на экран.
+      await candidate.ready;
+      if (destroyed) { candidate.dispose(); return; }
+      // Даём 2D-фону ещё один кадр, затем скрыто выводим первый WebGL-кадр:
+      // создание буферов и загрузка геометрии не попадают в видимую анимацию.
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      if (destroyed) { candidate.dispose(); return; }
+      candidate.resize(width, height, dpr);
+      candidate.render({ now: performance.now(), bands: scene.bands, bass: 0, mid: 0.5, energy: 0, overdrive: false, reduced: true });
+      if (destroyed) { candidate.dispose(); return; }
+      stage3d = candidate;
+      stage3dInitMs = performance.now() - stage3dStartedAt;
+      resize(true);
+      // Метка нужна стилям: на эксперте холсту задан непрозрачный фон, который закрыл бы 3D-сцену.
+      stage.classList.add('has-stage3d');
+    } catch {
+      candidate?.dispose();
+      stage3d = null;
+      stage3dCanvas.remove();
+    }
+  }).catch(() => { if (!destroyed) stage3dCanvas.remove(); });
   const overlay = $(root, 'overlay');
+  /* Переход между состояниями диалога: старый кадр уходит в призрачный слой и растворяется,
+     новый появляется сразу. Разметка обновляется синхронно — счётчики и прогресс не теряются. */
+  const ghost = document.createElement('div');
+  ghost.className = 'pulse-overlay-ghost';
+  ghost.setAttribute('aria-hidden', 'true');
+  let ghostTimer = 0;
+  let dimTimer = 0;
+  /** Служебные метки уходящего кадра не должны мешать живому: по ним ищутся счётчики и кнопки. */
+  const stripState = (node) => {
+    if (node.nodeType !== 1) return;
+    for (const attr of [...node.attributes]) if (attr.name.startsWith('data-pg')) node.removeAttribute(attr.name);
+    for (const child of node.children) stripState(child);
+  };
+  /** Старый кадр переезжает в призрачный слой и растворяется. */
+  const beginSwap = () => {
+    const live = [...overlay.childNodes].filter((node) => node !== ghost);
+    if (!live.length) return false;
+    clearTimeout(ghostTimer);
+    if (reduced()) { live.forEach((node) => node.remove()); return true; }
+    ghost.replaceChildren(...live);
+    live.forEach(stripState);
+    ghost.classList.remove('is-out');
+    void ghost.offsetWidth;
+    ghost.classList.add('is-out');
+    ghostTimer = setTimeout(() => {
+      ghost.replaceChildren();
+      ghost.classList.remove('is-out');
+      if (![...overlay.childNodes].some((node) => node !== ghost)) { ghost.remove(); overlay.classList.remove('is-in'); }
+    }, 240);
+    return true;
+  };
+  /** Смена состояния диалога: карточка уходит, новая появляется, затемнение гаснет вместе с ними. */
+  const swapOverlay = (html, nextState, render) => {
+    const had = beginSwap();
+    const wasOut = overlay.classList.contains('is-out');
+    if (render) render(); else overlay.innerHTML = html;
+    overlay.insertBefore(ghost, overlay.firstChild);
+    overlay.dataset.pgState = nextState;
+    if (!had || wasOut) {
+      overlay.classList.remove('is-out');
+      overlay.classList.add('is-in');
+      clearTimeout(dimTimer);
+      dimTimer = setTimeout(() => overlay.classList.remove('is-in'), 320);
+    } else overlay.classList.remove('is-out');
+    if (!html && !render) overlay.classList.add('is-out');
+  };
+  let calibrationReturnState = 'title';
+  const calibrator = new PulseCalibration(overlay, {
+    context: () => AudioFX.ctx,
+    current: () => calibration,
+    apply(value) {
+      calibration = clamp(Number(value) || 0, -200, 200);
+      const slider = $(root, 'calibration');
+      if (slider) slider.value = String(calibration);
+      text('offset', `${calibration} мс`);
+      try { localStorage.setItem('zg.pulse.offset', String(calibration)); } catch {}
+    },
+    close: () => closeCalibration(),
+  });
+  function openCalibration() {
+    if (destroyed || state === 'calibrate') return false;
+    if (['play', 'countdown'].includes(state)) {
+      pause();
+      calibrationReturnState = 'pause';
+    } else if (state === 'prepare') {
+      // Старый запуск не должен неожиданно начать игру поверх калибровщика.
+      session++;
+      calibrationReturnState = 'title';
+    } else calibrationReturnState = state;
+    Player.pause();
+    calibrator.open();
+    setState('calibrate');
+    return true;
+  }
+  function closeCalibration() {
+    if (state !== 'calibrate') return;
+    calibrator.close();
+    setState(calibrationReturnState);
+  }
   let width = 1;
   let height = 1;
   let dpr = 1;
   let lastFrame = performance.now();
-  let nextFrameAt = 0;
   let fps = 60;
   let fpsFrames = 0;
   let fpsAt = performance.now();
@@ -245,6 +402,8 @@ export function mountPulse(view) {
     overdriveUntil = 0;
     overdriveCapacity = 0;
     overdriveActivations = 0;
+    comboPulseAt = 0;
+    comboPulseValue = 0;
     pressed.clear();
     activeHolds.clear();
     effects.length = 0;
@@ -254,6 +413,7 @@ export function mountPulse(view) {
   }
 
   function setState(next) {
+    if (state === 'calibrate' && next !== 'calibrate') calibrator.close();
     state = next;
     root.dataset.state = next;
     for (const button of root.querySelectorAll('[data-lane]')) button.disabled = next !== 'play';
@@ -268,15 +428,16 @@ export function mountPulse(view) {
       pause.title = paused ? 'Далее (P)' : 'Пауза (P)';
     }
     if (next === 'title') {
-      overlay.innerHTML = `<div class="pulse-dialog"><span class="pulse-kicker">ВАШ ВЫХОД НА СЦЕНУ</span><h2>Поймайте ритм.<br>Зажгите зал.</h2><p>Нажимайте <b>${laneNames.join(' ')}</b>, когда нота коснётся круглого рецептора. Длинные ноты удерживайте. Светлые фразы заряжают Overdrive.</p>${Player.current ? '<button class="pulse-primary" data-pg-action="start">Начать выступление</button>' : '<button class="pulse-primary" data-pg-action="music">Сначала выбрать музыку</button>'}<small>Сложность выбирается справа · Enter — старт · P — пауза</small></div>`;
+      swapOverlay(`<div class="pulse-dialog"><span class="pulse-kicker">ВАШ ВЫХОД НА СЦЕНУ</span><h2>Поймайте ритм.<br>Зажгите зал.</h2><p>Нажимайте <b>${laneNames.join(' ')}</b>, когда нота коснётся круглого рецептора. Длинные ноты удерживайте. Светлые фразы заряжают Overdrive.</p>${Player.current ? '<button class="pulse-primary" data-pg-action="start">Начать выступление</button>' : '<button class="pulse-primary" data-pg-action="music">Сначала выбрать музыку</button>'}<small>Сложность выбирается справа · Enter — старт · P — пауза</small></div>`, next);
     } else if (next === 'prepare') {
-      overlay.innerHTML = '<div class="pulse-dialog compact"><span class="pulse-kicker">ГОТОВИМ ВАШ ЧАРТ</span><h2>Слушаем трек</h2><p data-pg="prepareText">Читаем аудиопоток</p><div class="sync-prepare-meter"><i data-pg="prepareBar"></i></div><small>Атаки и ритм превращаются в ноты до начала выступления.</small></div>';
+      swapOverlay('<div class="pulse-dialog compact"><span class="pulse-kicker">ГОТОВИМ ВАШ ЧАРТ</span><h2>Слушаем трек</h2><p data-pg="prepareText">Читаем аудиопоток</p><div class="sync-prepare-meter"><i data-pg="prepareBar"></i></div><small>Атаки и ритм превращаются в ноты до начала выступления.</small></div>', next);
     } else if (next === 'countdown') {
       countdownValue = 0;
-      overlay.innerHTML = `<div class="pulse-countdown"><small>ПРИГОТОВЬТЕСЬ</small><b data-pg="count">3</b><span>${laneNames.join(' ')} · длинную ноту удерживайте · Space — Overdrive</span></div>`;
-    } else if (next === 'play') overlay.innerHTML = '';
+      swapOverlay(`<div class="pulse-countdown"><small>ПРИГОТОВЬТЕСЬ</small><b data-pg="count">3</b><span>${laneNames.join(' ')} · длинную ноту удерживайте · Space — Overdrive</span></div>`, next);
+    } else if (next === 'play') swapOverlay('', next);
+    else if (next === 'calibrate') swapOverlay('', next, () => calibrator.render());
     else if (next === 'pause') {
-      overlay.innerHTML = '<div class="pulse-dialog compact"><span class="pulse-kicker">ВЫСТУПЛЕНИЕ ПРИОСТАНОВЛЕНО</span><h2>Пауза</h2><p>Музыка и ноты остановлены в одной точке.</p><button class="pulse-primary" data-pg-action="resume">Продолжить</button><button class="pulse-secondary" data-pg-action="restart">Начать заново</button><button class="pulse-secondary" data-pg-action="title">Сменить сложность</button></div>';
+      swapOverlay('<div class="pulse-dialog compact"><span class="pulse-kicker">ВЫСТУПЛЕНИЕ ПРИОСТАНОВЛЕНО</span><h2>Пауза</h2><p>Музыка и ноты остановлены в одной точке.</p><button class="pulse-primary" data-pg-action="resume">Продолжить</button><button class="pulse-secondary" data-pg-action="calibrate">Калибровать задержку · C</button><button class="pulse-secondary" data-pg-action="restart">Начать заново</button><button class="pulse-secondary" data-pg-action="title">Сменить сложность</button></div>', next);
     } else if (next === 'result') {
       const stars = starCount();
       const total = notes.length;
@@ -284,7 +445,7 @@ export function mountPulse(view) {
       const share = (value) => (total ? Math.round(value / total * 100) : 0);
       const average = offsetCount ? Math.round(offsetSum / offsetCount * 1000) : 0;
       const flawless = judged > 0 && misses === 0;
-      overlay.innerHTML = `<div class="pulse-dialog result"><span class="pulse-kicker">ВЫСТУПЛЕНИЕ ЗАВЕРШЕНО · ${DIFFICULTIES[difficulty].label.toUpperCase()}</span><div class="sync-result-stars">${Array.from({ length: 5 }, (_, index) => `<span class="${index < stars ? 'earned' : ''}">★</span>`).join('')}</div><h2>${stars === 5 ? 'Блестяще!' : stars >= 3 ? 'Отличное шоу' : 'Ещё один дубль'}</h2><div class="pulse-result-score">${Math.round(score).toLocaleString('ru-RU')}<small>ОЧКОВ</small></div>${flawless ? '<div class="sync-result-plate">БЕЗ ПРОМАХОВ</div>' : ''}<div class="sync-result-stats"><div><small>ВСЕГО НОТ</small><b>${total}</b></div><div><small>ИДЕАЛЬНЫХ</small><b>${perfect} · ${share(perfect)}%</b></div><div><small>ХОРОШИХ</small><b>${goodTotal} · ${share(goodTotal)}%</b></div><div><small>ПРОПУЩЕНО</small><b>${misses} · ${share(misses)}%</b></div><div><small>ЛУЧШАЯ СЕРИЯ</small><b>${maxCombo}</b></div><div><small>СРЕДНЕЕ ОТКЛОНЕНИЕ</small><b>${average > 0 ? '+' : ''}${average} мс</b></div></div><button class="pulse-primary" data-pg-action="restart">Сыграть ещё раз</button><button class="pulse-secondary" data-pg-action="title">Сменить сложность</button></div>`;
+      swapOverlay(`<div class="pulse-dialog result"><span class="pulse-kicker">ВЫСТУПЛЕНИЕ ЗАВЕРШЕНО · ${DIFFICULTIES[difficulty].label.toUpperCase()}</span><div class="sync-result-stars">${Array.from({ length: 5 }, (_, index) => `<span class="${index < stars ? 'earned' : ''}">★</span>`).join('')}</div><h2>${stars === 5 ? 'Блестяще!' : stars >= 3 ? 'Отличное шоу' : 'Ещё один дубль'}</h2><div class="pulse-result-score">${Math.round(score).toLocaleString('ru-RU')}<small>ОЧКОВ</small></div>${flawless ? '<div class="sync-result-plate">БЕЗ ПРОМАХОВ</div>' : ''}<div class="sync-result-stats"><div><small>ВСЕГО НОТ</small><b>${total}</b></div><div><small>ИДЕАЛЬНЫХ</small><b>${perfect} · ${share(perfect)}%</b></div><div><small>ХОРОШИХ</small><b>${goodTotal} · ${share(goodTotal)}%</b></div><div><small>ПРОПУЩЕНО</small><b>${misses} · ${share(misses)}%</b></div><div><small>ЛУЧШАЯ СЕРИЯ</small><b>${maxCombo}</b></div><div><small>СРЕДНЕЕ ОТКЛОНЕНИЕ</small><b>${average > 0 ? '+' : ''}${average} мс</b></div></div><button class="pulse-primary" data-pg-action="restart">Сыграть ещё раз</button><button class="pulse-secondary" data-pg-action="title">Сменить сложность</button></div>`, next);
     }
     for (const button of overlay.querySelectorAll('[data-pg-action]')) {
       button.addEventListener('click', (event) => { event.stopPropagation(); onClick(event); });
@@ -312,6 +473,7 @@ export function mountPulse(view) {
         value.key = key;
         chart = value;
         notes = chart.notes.map((note) => ({ ...note, state: 'pending' }));
+        applyAutomaticSpeed();
       }
       return value;
     }).finally(() => { if (chartPromise?.key === key) chartPromise = null; });
@@ -328,9 +490,14 @@ export function mountPulse(view) {
     resetStats();
     setState('prepare');
     try {
-      if (!Player.audio.src) {
-        Player.playAt(Player.index);
-        for (let i = 0; i < 100 && !Player.audio.src; i++) await wait(100);
+      const expectedId = String(Player.current.id);
+      const streamReady = () => Boolean(Player.audio.src) && Player.audio.dataset.trackId === expectedId;
+      if (!streamReady()) {
+        // Старый src во время смены трека не является готовым потоком. Если загрузка уже
+        // идёт, просто ждём; собственный _load сам проверит актуальность запроса.
+        if (!Player.audio.src) Player.playAt(Player.index);
+        for (let i = 0; i < 150 && !streamReady(); i++) await wait(100);
+        if (!streamReady()) throw new Error('Аудиопоток не загрузился. Проверьте соединение и повторите.');
       }
       await prepare();
       if (destroyed || token !== session) return false;
@@ -372,7 +539,6 @@ export function mountPulse(view) {
       Player.play();
     }
     lastFrame = performance.now();
-    nextFrameAt = 0;
     AudioFX.ctx?.resume().catch(() => {});
     startLoop();
     return true;
@@ -421,6 +587,16 @@ export function mountPulse(view) {
     return true;
   }
 
+  function bounceJudgement() {
+    if (reduced() || !judgementEl) return;
+    judgementEl.getAnimations().forEach((animation) => animation.cancel());
+    judgementEl.animate([
+      { opacity: .35, transform: 'translateY(5px) scale(.92)' },
+      { opacity: 1, transform: 'translateY(0) scale(1.06)', offset: .62 },
+      { opacity: 1, transform: 'translateY(0) scale(1)' },
+    ], { duration: 170, easing: 'ease-out' });
+  }
+
   function judge(note, kind, offset) {
     const weight = kind === 'perfect' ? 1 : kind === 'great' ? .85 : .6;
     judged++;
@@ -431,6 +607,7 @@ export function mountPulse(view) {
     else good++;
     combo++;
     maxCombo = Math.max(maxCombo, combo);
+    if (combo > 1 && combo % 10 === 0) { comboPulseAt = performance.now(); comboPulseValue = combo; }
     if (note.overdrive && overdriveUntil <= rawTime()) energy = clamp(energy + 20, 0, 100);
     const base = kind === 'perfect' ? 1000 : kind === 'great' ? 700 : 400;
     score += Math.round(base * baseMultiplier() * (overdriveUntil > rawTime() ? 2 : 1));
@@ -442,7 +619,8 @@ export function mountPulse(view) {
     note.state = note.duration ? 'holding' : 'hit';
     if (note.duration) { activeHolds.set(note.lane, note); holds++; }
     effects.push({ lane: note.lane, at: performance.now(), kind, life: kind === 'perfect' ? 460 : 380 });
-    tone(kind);
+    bounceJudgement();
+    tone(kind, note.lane);
   }
 
   function miss(note, broken = false) {
@@ -457,7 +635,8 @@ export function mountPulse(view) {
     lastJudge = broken ? 'broken' : 'miss';
     lastOffset = 0;
     effects.push({ lane: note.lane, at: performance.now(), kind: 'miss', life: 300 });
-    tone('miss');
+    bounceJudgement();
+    tone('miss', note.lane);
   }
 
   function press(lane, forcedTime = null) {
@@ -495,11 +674,11 @@ export function mountPulse(view) {
     lastJudge = 'empty';
     effects.push({ lane, at: performance.now(), kind: 'empty', life: 300 });
   }
-  function release(lane) {
+  function release(lane, forcedTime = null) {
     pressed.delete(lane);
     const note = activeHolds.get(lane);
     if (!note) return;
-    const offset = clock() - (note.time + note.duration);
+    const offset = (forcedTime == null ? clock() : forcedTime) - (note.time + note.duration);
     if (offset < -HIT_WINDOWS.good) { miss(note, true); return; }
     // Точное отпускание в конце удержания приносит бонус: отсечку видно на полосе.
     if (Math.abs(offset) <= HIT_WINDOWS.perfect) {
@@ -518,8 +697,11 @@ export function mountPulse(view) {
   function update(time) {
     if (state !== 'play') return;
     if (overdriveUntil) {
-      if (time >= overdriveUntil) { overdriveUntil = 0; overdriveCapacity = 0; energy = 0; }
-      else energy = overdriveCapacity * clamp((overdriveUntil - time) / 10, 0, 1);
+      // Таймер эффекта живёт на необработанных аудиочасах, а не на скорректированных
+      // часах попадания: калибровка не должна удлинять или укорачивать Overdrive.
+      const audioTime = rawTime();
+      if (audioTime >= overdriveUntil) { overdriveUntil = 0; overdriveCapacity = 0; energy = 0; }
+      else energy = overdriveCapacity * clamp((overdriveUntil - audioTime) / 10, 0, 1);
     }
     advanceNoteCursor();
     for (let i = noteCursor; i < notes.length; i++) {
@@ -537,6 +719,9 @@ export function mountPulse(view) {
           activeHolds.delete(note.lane);
           score += Math.round((350 + note.duration * 300) * multiplier());
           lastJudge = 'hold';
+          effects.push({ lane: note.lane, at: performance.now(), kind: 'great', life: 380 });
+          bounceJudgement();
+          tone('great', note.lane);
         } else {
           const tick = Math.floor(clamp((time - note.time) / note.duration, 0, 1) * 10);
           if (tick > (note.ticks || 0)) {
@@ -555,28 +740,74 @@ export function mountPulse(view) {
     } else if (last && rawTime() > last.time + last.duration + 1.25) finish(true);
   }
 
-  function tone(kind) {
+  let noiseBuffer = null;
+  function tone(kind, lane = null) {
     if (!sfxEnabled || !AudioFX.ctx || AudioFX.ctx.state !== 'running') return;
     const ctx = AudioFX.ctx;
-    const oscillator = ctx.createOscillator();
-    const gain = ctx.createGain();
-    const at = ctx.currentTime;
+    const output = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : ctx.createGain();
+    if (output.pan) output.pan.value = lane == null ? 0 : clamp(lane / Math.max(1, laneCount - 1) - .5, -.5, .5) * 1.2;
+    output.connect(ctx.destination);
+    let pending = 0;
+    const register = (source, nodes) => {
+      pending++;
+      voices.add(source);
+      source.onended = () => {
+        voices.delete(source);
+        for (const node of nodes) { try { node.disconnect(); } catch {} }
+        if (--pending === 0) output.disconnect();
+      };
+    };
+    const ping = (frequency, endFrequency, peak, duration, type = 'sine', delay = 0) => {
+      const oscillator = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const at = ctx.currentTime + delay;
+      oscillator.type = type;
+      oscillator.frequency.setValueAtTime(frequency, at);
+      if (endFrequency && endFrequency !== frequency) oscillator.frequency.exponentialRampToValueAtTime(endFrequency, at + duration * .8);
+      gain.gain.setValueAtTime(.0001, at);
+      gain.gain.exponentialRampToValueAtTime(peak, at + .006);
+      gain.gain.exponentialRampToValueAtTime(.0001, at + duration);
+      oscillator.connect(gain).connect(output);
+      register(oscillator, [oscillator, gain]);
+      oscillator.start(at);
+      oscillator.stop(at + duration + .02);
+    };
     const frequency = { perfect: 880, great: 660, good: 520, miss: 120, complete: 740, overdrive: 440 }[kind] || 420;
-    oscillator.type = kind === 'miss' ? 'triangle' : 'sine';
-    oscillator.frequency.setValueAtTime(frequency, at);
-    if (kind === 'complete' || kind === 'overdrive') oscillator.frequency.exponentialRampToValueAtTime(kind === 'overdrive' ? 880 : 1100, at + .25);
-    gain.gain.setValueAtTime(.0001, at);
-    gain.gain.exponentialRampToValueAtTime(kind === 'miss' ? .009 : .014, at + .008);
-    gain.gain.exponentialRampToValueAtTime(.0001, at + (kind === 'complete' || kind === 'overdrive' ? .32 : .07));
-    oscillator.connect(gain).connect(ctx.destination);
-    voices.add(oscillator);
-    oscillator.onended = () => { voices.delete(oscillator); oscillator.disconnect(); gain.disconnect(); };
-    oscillator.start(at);
-    oscillator.stop(at + .35);
+    const peak = { perfect: .012, great: .01, good: .007, miss: .008, complete: .012, overdrive: .012 }[kind] || .007;
+    const long = kind === 'complete' || kind === 'overdrive';
+    const target = kind === 'overdrive' ? 880 : kind === 'complete' ? 1100 : kind === 'miss' ? 70 : frequency;
+    ping(frequency, target, peak, long ? .32 : kind === 'miss' ? .12 : .085, kind === 'miss' ? 'triangle' : 'sine');
+    if (kind === 'perfect' || kind === 'great') ping(frequency * 2, frequency * 2, peak * .32, .045, 'triangle', .004);
+    if (long) ping(frequency * 1.5, target * 1.5, peak * .35, .28, 'sine', .035);
+
+    // Очень короткий фильтрованный щелчок добавляет тактильность без громкого писка.
+    if (['perfect', 'great', 'good'].includes(kind)) {
+      if (!noiseBuffer) {
+        noiseBuffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * .06), ctx.sampleRate);
+        const data = noiseBuffer.getChannelData(0);
+        let seed = 17;
+        for (let index = 0; index < data.length; index++) {
+          seed = seed * 16807 % 2147483647;
+          data[index] = (seed / 2147483647 * 2 - 1) * .45;
+        }
+      }
+      const source = ctx.createBufferSource();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+      const at = ctx.currentTime;
+      source.buffer = noiseBuffer;
+      filter.type = 'highpass'; filter.frequency.value = 2800;
+      gain.gain.setValueAtTime(.004, at);
+      gain.gain.exponentialRampToValueAtTime(.0001, at + .035);
+      source.connect(filter).connect(gain).connect(output);
+      register(source, [source, filter, gain]);
+      source.start(at);
+      source.stop(at + .045);
+    }
   }
 
   const staticLayer = document.createElement('canvas');
-  const staticContext = staticLayer.getContext('2d', { alpha: false });
+  const staticContext = staticLayer.getContext('2d', { alpha: true });
   let staticBuilds = 0;
   function geometry() {
     // Панель узкая, как в Festival: около половины сцены внизу и умеренное сужение к горизонту.
@@ -599,44 +830,95 @@ export function mountPulse(view) {
     const target = staticContext;
     target.setTransform(dpr, 0, 0, dpr, 0, 0);
     const { laneWidth, left, horizon, hitY, topWidth } = geometry();
-    // Небо: тёмный градиент, сияние у горизонта и звёзды.
-    const bg = target.createLinearGradient(0, 0, 0, height);
-    bg.addColorStop(0, '#05060d'); bg.addColorStop(.5, '#0a0c18'); bg.addColorStop(1, '#10131f');
-    target.fillStyle = bg; target.fillRect(0, 0, width, height);
-    const light = target.createRadialGradient(width * .5, horizon, 0, width * .5, horizon, width * .62);
-    light.addColorStop(0, 'rgba(188,178,244,.22)'); light.addColorStop(.45, 'rgba(172,232,208,.07)'); light.addColorStop(1, 'rgba(0,0,0,0)');
-    target.fillStyle = light; target.fillRect(0, 0, width, height);
-    for (const star of STARS) {
-      target.fillStyle = `rgba(233,240,255,${star.a})`;
-      target.beginPath(); target.arc(star.x * width, star.y * horizon, star.r, 0, Math.PI * 2); target.fill();
+    target.clearRect(0, 0, width, height);
+    if (!stage3d) {
+      // Небо: тёмный градиент, сияние у горизонта и звёзды.
+      const bg = target.createLinearGradient(0, 0, 0, height);
+      bg.addColorStop(0, '#05060d'); bg.addColorStop(.5, '#0a0c18'); bg.addColorStop(1, '#10131f');
+      target.fillStyle = bg; target.fillRect(0, 0, width, height);
+      const light = target.createRadialGradient(width * .5, horizon, 0, width * .5, horizon, width * .62);
+      light.addColorStop(0, 'rgba(188,178,244,.22)'); light.addColorStop(.45, 'rgba(172,232,208,.07)'); light.addColorStop(1, 'rgba(0,0,0,0)');
+      target.fillStyle = light; target.fillRect(0, 0, width, height);
+      for (const star of STARS) {
+        target.fillStyle = `rgba(233,240,255,${star.a})`;
+        target.beginPath(); target.arc(star.x * width, star.y * horizon, star.r, 0, Math.PI * 2); target.fill();
+      }
+      // Пол сцены: внизу темнее, чтобы толпа читалась силуэтами.
+      const floor = target.createLinearGradient(0, horizon, 0, height);
+      floor.addColorStop(0, 'rgba(4,5,10,0)'); floor.addColorStop(1, 'rgba(4,5,10,.55)');
+      target.fillStyle = floor; target.fillRect(0, horizon, width, height - horizon);
     }
-    // Пол сцены: внизу темнее, чтобы толпа читалась силуэтами.
-    const floor = target.createLinearGradient(0, horizon, 0, height);
-    floor.addColorStop(0, 'rgba(4,5,10,0)'); floor.addColorStop(1, 'rgba(4,5,10,.55)');
-    target.fillStyle = floor; target.fillRect(0, horizon, width, height - horizon);
     // Лучи, колонны, толпа и фейерверк рисуются в draw(): они живут в такт музыке, а не висят картинкой.
     const trackGradient = target.createLinearGradient(0, horizon, 0, height);
     trackGradient.addColorStop(0, 'rgba(5,7,13,.9)'); trackGradient.addColorStop(.62, 'rgba(7,9,16,.94)'); trackGradient.addColorStop(1, '#0a0d17');
     target.fillStyle = trackGradient; target.beginPath();
     target.moveTo(left + (laneWidth - topWidth) / 2, horizon); target.lineTo(left + (laneWidth + topWidth) / 2, horizon);
     target.lineTo(left + laneWidth, height); target.lineTo(left, height); target.closePath(); target.fill();
-    // Мягкое синее свечение у основания панели — как в Festival.
+    // Многослойное покрытие панели: боковая глубина, чередование дорожек и направляющие
+    // перспективы. Статичные детали строятся только при изменении размера сцены.
+    target.save();
+    target.beginPath();
+    target.moveTo(left + (laneWidth - topWidth) / 2, horizon); target.lineTo(left + (laneWidth + topWidth) / 2, horizon);
+    target.lineTo(left + laneWidth, height); target.lineTo(left, height); target.closePath(); target.clip();
+    const sheen = target.createLinearGradient(left, 0, left + laneWidth, 0);
+    sheen.addColorStop(0, 'rgba(130,166,220,.015)'); sheen.addColorStop(.5, 'rgba(190,214,255,.055)'); sheen.addColorStop(1, 'rgba(130,166,220,.015)');
+    target.fillStyle = sheen; target.fillRect(left, horizon, laneWidth, height - horizon);
+    for (let lane = 0; lane < laneCount; lane++) {
+      if (lane % 2) continue;
+      const laneBottom = left + laneWidth * lane / laneCount;
+      const laneTop = left + (laneWidth - topWidth) / 2 + topWidth * lane / laneCount;
+      target.fillStyle = 'rgba(205,224,255,.018)';
+      target.beginPath();
+      target.moveTo(laneTop, horizon); target.lineTo(laneTop + topWidth / laneCount, horizon);
+      target.lineTo(laneBottom + laneWidth / laneCount, height); target.lineTo(laneBottom, height); target.closePath(); target.fill();
+    }
+    for (const depth of [.12, .3, .52, .76, .94]) {
+      const eased = Math.pow(depth, 1.62);
+      const y = horizon + eased * (hitY - horizon);
+      const currentWidth = topWidth + (laneWidth - topWidth) * eased;
+      const currentLeft = left + (laneWidth - currentWidth) / 2;
+      target.strokeStyle = `rgba(195,216,255,${(.025 + depth * .045).toFixed(3)})`;
+      target.lineWidth = 1;
+      target.beginPath(); target.moveTo(currentLeft, y); target.lineTo(currentLeft + currentWidth, y); target.stroke();
+    }
+    const hitDeck = target.createLinearGradient(0, hitY - 32, 0, hitY + 42);
+    hitDeck.addColorStop(0, 'rgba(105,145,210,0)'); hitDeck.addColorStop(.58, 'rgba(105,145,210,.055)'); hitDeck.addColorStop(1, 'rgba(5,8,16,.22)');
+    target.fillStyle = hitDeck; target.fillRect(left, hitY - 32, laneWidth, 74);
+    target.restore();
+    // Дальний край панели: мягкое свечение над кромкой — панель читается объёмной.
+    const farEdge = target.createLinearGradient(0, horizon - 26, 0, horizon);
+    farEdge.addColorStop(0, 'rgba(172,232,208,0)'); farEdge.addColorStop(1, 'rgba(172,232,208,.14)');
+    target.fillStyle = farEdge;
+    target.beginPath();
+    target.moveTo(left + (laneWidth - topWidth) / 2 - 18, horizon - 26); target.lineTo(left + (laneWidth + topWidth) / 2 + 18, horizon - 26);
+    target.lineTo(left + (laneWidth + topWidth) / 2, horizon); target.lineTo(left + (laneWidth - topWidth) / 2, horizon); target.closePath(); target.fill();
+    // Мягкое синее свечение у основания панели — как в Festival. Пульсирующая часть добавляется в draw().
     target.save();
     target.beginPath();
     target.moveTo(left + (laneWidth - topWidth) / 2, horizon); target.lineTo(left + (laneWidth + topWidth) / 2, horizon);
     target.lineTo(left + laneWidth, height); target.lineTo(left, height); target.closePath(); target.clip();
     const baseGlow = target.createRadialGradient(width / 2, height, 0, width / 2, height, laneWidth * .62);
-    baseGlow.addColorStop(0, 'rgba(86,152,255,.3)'); baseGlow.addColorStop(1, 'rgba(86,152,255,0)');
+    baseGlow.addColorStop(0, 'rgba(86,152,255,.24)'); baseGlow.addColorStop(1, 'rgba(86,152,255,0)');
     target.fillStyle = baseGlow; target.fillRect(left, height - laneWidth * .62, laneWidth, laneWidth * .62);
     target.restore();
+    // Разделители дорожек гаснут к горизонту: так панель уходит вглубь, а не выглядит плоской сеткой.
+    const rail = target.createLinearGradient(0, horizon, 0, height);
+    rail.addColorStop(0, 'rgba(206,226,255,.14)'); rail.addColorStop(1, 'rgba(206,226,255,.6)');
+    const divider = target.createLinearGradient(0, horizon, 0, height);
+    divider.addColorStop(0, 'rgba(206,226,255,0)'); divider.addColorStop(1, 'rgba(206,226,255,.14)');
     for (let lane = 0; lane <= laneCount; lane++) {
       const bottom = left + laneWidth * lane / laneCount;
       const top = left + (laneWidth - topWidth) / 2 + topWidth * lane / laneCount;
       const edge = lane === 0 || lane === laneCount;
-      target.strokeStyle = edge ? 'rgba(206,226,255,.5)' : 'rgba(206,226,255,.08)';
+      target.strokeStyle = edge ? rail : divider;
       target.lineWidth = edge ? 1.5 : 1;
       target.beginPath(); target.moveTo(top, horizon); target.lineTo(bottom, height); target.stroke();
     }
+    // Кромка горизонта: тонкая светлая линия, яркая в середине.
+    const horizonLine = target.createLinearGradient(left + (laneWidth - topWidth) / 2, 0, left + (laneWidth + topWidth) / 2, 0);
+    horizonLine.addColorStop(0, 'rgba(206,226,255,0)'); horizonLine.addColorStop(.5, 'rgba(206,226,255,.5)'); horizonLine.addColorStop(1, 'rgba(206,226,255,0)');
+    target.strokeStyle = horizonLine; target.lineWidth = 1.5;
+    target.beginPath(); target.moveTo(left + (laneWidth - topWidth) / 2, horizon + .5); target.lineTo(left + (laneWidth + topWidth) / 2, horizon + .5); target.stroke();
     staticBuilds++;
   }
 
@@ -715,8 +997,23 @@ export function mountPulse(view) {
     context.globalCompositeOperation = 'source-over';
   }
 
-  function drawScene(now, overdriving) {
-    const live = reduced() ? { bass: 0, mid: 0, high: 0, energy: 0, bands: scene.bands } : readSpectrum();
+  // Небо над залом: тёплая заливка и фейерверк в Overdrive. Рисуется и поверх 2D-фона, и поверх 3D-сцены.
+  function drawSkyOverdrive(now, overdriving, horizon, wash = true) {
+    if (overdriving) {
+      if (wash) {
+        const flash = .5 + .5 * Math.sin(now * .012);
+        const glow = context.createRadialGradient(width * .5, horizon, 0, width * .5, horizon, width * .5);
+        glow.addColorStop(0, `rgba(242,207,139,${(.14 + flash * .12).toFixed(3)})`);
+        glow.addColorStop(1, 'rgba(242,207,139,0)');
+        context.fillStyle = glow;
+        context.fillRect(0, 0, width, height);
+      }
+      if (!reduced() && now - lastFirework > 520) { lastFirework = now; spawnFirework(now, horizon); }
+    }
+    drawFireworks(now);
+  }
+
+  function drawScene(now, overdriving, live) {
     const { laneWidth, left, horizon, topWidth } = geometry();
     // Сцена рисуется позади панели: панель — плотный объект, а не стекло.
     context.save();
@@ -771,17 +1068,7 @@ export function mountPulse(view) {
       }
     }
 
-    // Overdrive: тёплая заливка у горизонта и фейерверк в небе.
-    if (overdriving) {
-      const flash = .5 + .5 * Math.sin(now * .012);
-      const wash = context.createRadialGradient(width * .5, horizon, 0, width * .5, horizon, width * .5);
-      wash.addColorStop(0, `rgba(242,207,139,${(.14 + flash * .12).toFixed(3)})`);
-      wash.addColorStop(1, 'rgba(242,207,139,0)');
-      context.fillStyle = wash;
-      context.fillRect(0, 0, width, height);
-      if (!reduced() && now - lastFirework > 520) { lastFirework = now; spawnFirework(now, horizon); }
-    }
-    drawFireworks(now);
+    drawSkyOverdrive(now, overdriving, horizon);
 
     // Толпа: два ряда силуэтов, подпрыгивают от баса, у части подняты руки и светящиеся палочки.
     for (const [baseY, stepX, scale] of [[height * .88, 30, 1], [height * .99, 23, 1.3]]) {
@@ -807,12 +1094,50 @@ export function mountPulse(view) {
   }
 
   function draw(now) {
+    context.setTransform(dpr, 0, 0, dpr, 0, 0);
+    context.clearRect(0, 0, width, height);
     context.drawImage(staticLayer, 0, 0, width, height);
     const overdrivingNow = overdriveUntil > rawTime();
-    drawScene(now, overdrivingNow);
+    const live = reduced() ? { bass: 0, mid: 0, high: 0, energy: 0, bands: scene.bands } : readSpectrum();
     const { laneWidth, left, horizon, hitY, topWidth } = geometry();
+    // Дорожка остаётся неподвижной при попаданиях и Overdrive: отклик дают свет и частицы,
+    // а смещение рецепторов и нот больше не мешает точному чтению тайминга.
+    if (stage3d) {
+      stage3d.render({ now, bands: live.bands, bass: live.bass, mid: live.mid, energy: live.energy, overdrive: overdrivingNow, reduced: reduced() });
+      // Небо остаётся на 2D-холсте: фейерверк и заливка рисуются позади панели, как и на 2D-фоне.
+      context.save();
+      context.beginPath();
+      context.rect(0, 0, width, height);
+      context.moveTo(left + (laneWidth - topWidth) / 2, horizon); context.lineTo(left + (laneWidth + topWidth) / 2, horizon);
+      context.lineTo(left + laneWidth, height); context.lineTo(left, height); context.closePath();
+      context.clip('evenodd');
+      // Заливку не рисуем: у 3D-сцены свой отклик на Overdrive, а пелена поверх неё только мешает.
+      drawSkyOverdrive(now, overdrivingNow, horizon, false);
+      context.restore();
+    } else drawScene(now, overdrivingNow, live);
     const time = state === 'pause' ? pauseDrawTime : clock();
     const overdriving = overdriveUntil > rawTime();
+    // Пульс панели: основание и рельсы светятся в такт басу.
+    if (!reduced() && live.bass > .02) {
+      const pulse = Math.min(1, live.bass * 1.2);
+      const glow = context.createRadialGradient(width / 2, height, 0, width / 2, height, laneWidth * .62);
+      glow.addColorStop(0, `rgba(86,152,255,${(.2 * pulse).toFixed(3)})`);
+      glow.addColorStop(1, 'rgba(86,152,255,0)');
+      context.save();
+      context.beginPath();
+      context.moveTo(left + (laneWidth - topWidth) / 2, horizon); context.lineTo(left + (laneWidth + topWidth) / 2, horizon);
+      context.lineTo(left + laneWidth, height); context.lineTo(left, height); context.closePath(); context.clip();
+      context.fillStyle = glow;
+      context.fillRect(left, height - laneWidth * .62, laneWidth, laneWidth * .62);
+      context.restore();
+      context.strokeStyle = `rgba(206,226,255,${(.24 * pulse).toFixed(3)})`;
+      context.lineWidth = 2;
+      for (const side of [0, 1]) {
+        const bottom = side ? left + laneWidth : left;
+        const top = side ? left + (laneWidth + topWidth) / 2 : left + (laneWidth - topWidth) / 2;
+        context.beginPath(); context.moveTo(top, horizon); context.lineTo(bottom, height); context.stroke();
+      }
+    }
     for (let lane = 0; lane < laneCount; lane++) {
       const bottomL = left + laneWidth * lane / laneCount;
       const bottomR = left + laneWidth * (lane + 1) / laneCount;
@@ -850,38 +1175,128 @@ export function mountPulse(view) {
       context.beginPath();
       context.moveTo(left + (laneWidth - topWidth) / 2, horizon); context.lineTo(left + (laneWidth + topWidth) / 2, horizon);
       context.lineTo(left + laneWidth, hitY + 40); context.lineTo(left, hitY + 40); context.closePath(); context.fill();
+      // Молнии идут по наклонным краям панели: панель сужается кверху, и прямые линии у её
+      // нижних углов оказывались бы снаружи.
       const boltSeed = Math.floor(now / 70);
-      for (let side = 0; side < 2; side++) {
-        const edge = side ? left + laneWidth + 5 : left - 5;
+      const span = hitY + 40 - horizon;
+      // Молнии мигают, поэтому при уменьшении движения их не рисуем — как и остальные эффекты.
+      if (!reduced()) for (let side = 0; side < 2; side++) {
         context.strokeStyle = side ? 'rgba(150,215,255,.9)' : 'rgba(255,214,90,.9)';
         context.lineWidth = 2.5;
-        context.beginPath(); context.moveTo(edge, horizon);
+        context.beginPath();
         const segments = 9;
-        for (let i = 1; i <= segments; i++) {
+        for (let i = 0; i <= segments; i++) {
           const y = horizon + (hitY + 25 - horizon) * (i / segments);
+          const currentWidth = topWidth + (laneWidth - topWidth) * clamp((y - horizon) / span, 0, 1);
+          const edge = side ? left + (laneWidth + currentWidth) / 2 + 5 : left + (laneWidth - currentWidth) / 2 - 5;
           const noise = Math.sin((boltSeed + i * 7 + side * 13) * 12.9898) * 43758.5453;
-          context.lineTo(edge + (noise - Math.floor(noise) - .5) * 26, y);
+          const x = edge + (i === 0 ? 0 : (noise - Math.floor(noise) - .5) * 26);
+          if (i === 0) context.moveTo(x, y); else context.lineTo(x, y);
         }
         context.stroke();
       }
     }
-    // Линии попадания нет: её роль играет сам ряд рецепторов, как в Festival.
+    // Тонкая световая ось связывает рецепторы и помогает поймать момент пересечения,
+    // но остаётся под нотами и не превращается в отвлекающую полосу.
+    const hitLine = context.createLinearGradient(left, 0, left + laneWidth, 0);
+    hitLine.addColorStop(0, 'rgba(220,244,255,0)');
+    hitLine.addColorStop(.18, overdriving ? 'rgba(255,222,150,.32)' : 'rgba(220,244,255,.2)');
+    hitLine.addColorStop(.5, overdriving ? 'rgba(255,239,194,.68)' : 'rgba(235,250,255,.52)');
+    hitLine.addColorStop(.82, overdriving ? 'rgba(255,222,150,.32)' : 'rgba(220,244,255,.2)');
+    hitLine.addColorStop(1, 'rgba(220,244,255,0)');
+    context.fillStyle = hitLine;
+    context.fillRect(left, hitY - 1, laneWidth, 2);
     const keyRadiusX = laneWidth / laneCount * .34;
     const keyWidth = laneWidth / laneCount * .82;
     const keyHeight = Math.max(8, keyWidth * .23);
+    // Ожидание: рецептор разгорается, когда нота уже близко, — попадание читается заранее.
+    const approach = new Array(laneCount).fill(0);
+    if (state === 'play' || state === 'pause') {
+      for (let i = noteCursor; i < notes.length; i++) {
+        const note = notes[i];
+        if (note.state !== 'pending') continue;
+        const until = note.time - time;
+        if (until > lookahead) break;
+        if (until < -.05) continue;
+        const value = clamp(1 - until / .3, 0, 1);
+        if (value > approach[note.lane]) approach[note.lane] = value;
+      }
+    }
+    // Отклик: рецептор на мгновение вырастает после попадания.
+    const bump = new Array(laneCount).fill(0);
+    for (let index = effects.length - 1; index >= 0; index--) {
+      const effect = effects[index];
+      if (effect.lane < 0 || effect.kind === 'miss' || effect.kind === 'empty') continue;
+      const value = clamp(1 - (now - effect.at) / 200, 0, 1);
+      if (value > bump[effect.lane]) bump[effect.lane] = value;
+    }
     for (let lane = 0; lane < laneCount; lane++) {
       const keyX = left + laneWidth * (lane + .5) / laneCount;
       const down = pressed.has(lane);
-      context.fillStyle = down ? COLORS[lane] : 'rgba(8,10,18,.86)';
-      context.strokeStyle = down ? '#ffffff' : COLORS[lane];
-      context.lineWidth = down ? 2.5 : 2;
-      context.beginPath(); context.roundRect(keyX - keyWidth / 2, hitY - keyHeight / 2, keyWidth, keyHeight, keyHeight / 2); context.fill(); context.stroke();
-      // Подпись клавиши внутри рецептора: подсказка остаётся, а под панелью ничего не мешает множителю.
-      context.fillStyle = down ? 'rgba(10,12,20,.8)' : 'rgba(226,236,255,.55)';
-      context.font = '700 11px Inter, sans-serif'; context.textAlign = 'center'; context.textBaseline = 'middle';
-      context.fillText(laneNames[lane], keyX, hitY + .5);
+      const ready = approach[lane];
+      const glowWidth = keyWidth * (1 + bump[lane] * .11 + ready * .025);
+      const glowHeight = keyHeight * (1 + bump[lane] * .07 + ready * .015);
+      if (ready > 0 && !reduced()) {
+        context.globalAlpha = ready * .55;
+        context.drawImage(GLOWS[lane], keyX - glowWidth * .95, hitY - glowHeight * 1.6, glowWidth * 1.9, glowHeight * 3.2);
+        context.globalAlpha = 1;
+      }
+      drawPulseReceptor(context, {
+        x: keyX, y: hitY, width: keyWidth, height: keyHeight, color: COLORS[lane], label: laneNames[lane],
+        down, ready, bump: reduced() ? 0 : bump[lane], overdriving,
+      });
+    }
+    // Столбы света и вспышки на линии попадания рисуются до нот: попадание зажигает дорожку,
+    // но не закрывает ноты, которые идут следом.
+    if (!reduced() && effects.length) {
+      const geo = { laneWidth, left, horizon, hitY, topWidth, laneCount };
+      for (let index = effects.length - 1; index >= 0; index--) {
+        const effect = effects[index];
+        if (effect.lane < 0 || effect.kind === 'miss' || effect.kind === 'empty') continue;
+        const age = now - effect.at;
+        const column = clamp(1 - age / 240, 0, 1);
+        if (column > 0) {
+          context.globalAlpha = column;
+          drawLaneColumn(context, geo, effect.lane, .5, '66');
+          context.globalAlpha = 1;
+        }
+        const streak = clamp(1 - age / 130, 0, 1);
+        if (streak > 0) {
+          const laneX = left + laneWidth * (effect.lane + .5) / laneCount;
+          const reach = laneWidth / laneCount * (.5 + (1 - streak) * .4);
+          context.globalAlpha = streak * .9;
+          context.fillStyle = '#ffffff';
+          context.beginPath(); context.roundRect(laneX - reach, hitY - 1.5, reach * 2, 3, 1.5); context.fill();
+          context.globalAlpha = 1;
+        }
+      }
+      if (state === 'play' && activeHolds.size) {
+        for (const lane of activeHolds.keys()) drawLaneColumn(context, geo, lane, .45, '30');
+      }
     }
     if (state === 'play' || state === 'pause') {
+      // Ореолы нот — первым проходом, чтобы не ложиться поверх ближних нот.
+      if (!reduced()) {
+        for (let i = noteCursor; i < notes.length; i++) {
+          const note = notes[i];
+          if (['hit', 'miss', 'skipped'].includes(note.state)) continue;
+          const until = note.time - time;
+          if (until > lookahead) break;
+          const holding = note.state === 'holding';
+          if (holding ? time > note.time + note.duration + .2 : until < -.2) continue;
+          const p = holding ? 1 : clamp(1 - until / lookahead, 0, 1);
+          const eased = Math.pow(p, 1.62);
+          const y = horizon + eased * (hitY - horizon);
+          const currentWidth = topWidth + (laneWidth - topWidth) * eased;
+          const x = left + (laneWidth - currentWidth) / 2 + currentWidth * (note.lane + .5) / laneCount;
+          const noteWidth = currentWidth / laneCount * .82;
+          const noteHeight = Math.max(5, noteWidth * .23);
+          const strength = note.overdrive || overdriving ? .5 : .28;
+          context.globalAlpha = strength * (.5 + eased * .5);
+          context.drawImage(note.overdrive ? GLOW_WHITE : GLOWS[note.lane], x - noteWidth * .95, y - noteHeight * 1.9, noteWidth * 1.9, noteHeight * 3.8);
+          context.globalAlpha = 1;
+        }
+      }
       for (let i = noteCursor; i < notes.length; i++) {
         const note = notes[i];
         if (['hit', 'miss', 'skipped'].includes(note.state)) continue;
@@ -898,9 +1313,6 @@ export function mountPulse(view) {
         const noteWidth = currentWidth / laneCount * .82;
         const noteHeight = Math.max(5, noteWidth * .23);
         const laneColor = note.overdrive ? '#e9fbff' : COLORS[note.lane];
-        // Светящиеся ноты: фразы Overdrive и все ноты, пока Overdrive активен.
-        const glowing = !reduced() && (note.overdrive || overdriving);
-        if (glowing) { context.shadowColor = note.overdrive ? 'rgba(190,240,255,.95)' : laneColor; context.shadowBlur = 10 + eased * 8; }
         if (note.duration) {
           // Хвост удержания идёт точно по оси дорожки: обе точки считаются одной проекцией,
           // поэтому дальний конец сам сходится в перспективу и не вылезает из дорожки.
@@ -930,23 +1342,38 @@ export function mountPulse(view) {
             context.closePath(); context.fill();
           }
           // Отсечка отпускания: маленькая метка на дальнем конце, по размеру своей глубины.
-          const markWidth = endWidth / laneCount * .46;
-          const markHeight = 3 + endEased * 3;
-          context.fillStyle = note.overdrive ? '#ffffff' : laneColor;
-          context.beginPath(); context.roundRect(endX - markWidth / 2, endY - markHeight / 2, markWidth, markHeight, markHeight / 2); context.fill();
+          // Пока конец удержания дальше видимой зоны, метки нет: иначе она висела бы на горизонте.
+          const markAlpha = clamp(endP * 8, 0, 1);
+          if (markAlpha > 0) {
+            const markWidth = endWidth / laneCount * .82 * .22;
+            const markHeight = 3 + endEased * 3;
+            context.globalAlpha = markAlpha;
+            context.fillStyle = note.overdrive ? '#ffffff' : laneColor;
+            context.beginPath(); context.roundRect(endX - markWidth / 2, endY - markHeight / 2, markWidth, markHeight, markHeight / 2); context.fill();
+            context.globalAlpha = 1;
+          }
         }
-        // Тень под нотой отделяет её от заливки дорожки.
-        context.fillStyle = 'rgba(2,3,15,.45)';
-        context.beginPath(); context.roundRect(x - noteWidth / 2 - 1, y - noteHeight / 2 + 2, noteWidth + 2, noteHeight, noteHeight / 2); context.fill();
-        // Нота — яркая залитая капсула цвета дорожки со светлым бликом сверху.
-        context.fillStyle = laneColor;
-        context.beginPath(); context.roundRect(x - noteWidth / 2, y - noteHeight / 2, noteWidth, noteHeight, noteHeight / 2); context.fill();
-        context.fillStyle = 'rgba(255,255,255,.32)';
-        context.beginPath(); context.roundRect(x - noteWidth / 2, y - noteHeight / 2, noteWidth, noteHeight * .5, [noteHeight / 2, noteHeight / 2, 0, 0]); context.fill();
-        context.strokeStyle = note.overdrive ? '#ffffff' : 'rgba(255,255,255,.4)'; context.lineWidth = 1;
-        context.beginPath(); context.roundRect(x - noteWidth / 2, y - noteHeight / 2, noteWidth, noteHeight, noteHeight / 2); context.stroke();
-        if (glowing) context.shadowBlur = 0;
+        // Объёмная нота из кэшированного спрайта: цветной контур, светлое ядро,
+        // отдельные маркеры удержания и Overdrive. Дорогое свечение уже запечено.
+        drawNoteSprite(context, { lane: note.lane, x, y, width: noteWidth, height: noteHeight, hold: Boolean(note.duration), special: note.overdrive });
       }
+    }
+    // Каждая десятая связка даёт короткий упругий отклик всей панели, не закрывая ноты.
+    const comboAge = now - comboPulseAt;
+    if (comboAge >= 0 && comboAge < 420 && !reduced()) {
+      const progress = comboAge / 420;
+      const alpha = (1 - progress) * .75;
+      context.globalAlpha = alpha;
+      context.strokeStyle = overdriving ? '#ffe3a3' : '#e9fbff';
+      context.lineWidth = 2 * (1 - progress) + .5;
+      context.beginPath();
+      context.ellipse(width / 2, hitY, laneWidth * (.18 + progress * .34), keyHeight * (1 + progress * 1.8), 0, 0, Math.PI * 2);
+      context.stroke();
+      context.fillStyle = '#f3f8ff';
+      context.font = '700 12px Inter, sans-serif';
+      context.textAlign = 'center'; context.textBaseline = 'middle';
+      context.fillText(`СЕРИЯ ${comboPulseValue}`, width / 2, hitY - keyHeight * 2.4 - progress * 12);
+      context.globalAlpha = 1;
     }
     // Передышка: до следующей ноты далеко — подсказываем, что это пауза в музыке, а не сбой.
     if (state === 'play') {
@@ -972,10 +1399,17 @@ export function mountPulse(view) {
       if (reduced()) continue;
       const fade = 1 - age / life;
       if (effect.lane < 0) {
-        // Активация Overdrive: короткая вспышка всего зала.
-        context.globalAlpha = fade * .34;
+        // Overdrive: не ослепительная вспышка, а быстрая упругая волна по панели.
+        const progress = clamp(age / life, 0, 1);
+        context.globalAlpha = fade * .18;
         context.fillStyle = '#fff3cf';
         context.fillRect(0, 0, width, height);
+        context.globalAlpha = (1 - progress) * .85;
+        context.strokeStyle = '#ffe3a3';
+        context.lineWidth = 3 * (1 - progress) + .6;
+        context.beginPath();
+        context.ellipse(width / 2, hitY, laneWidth * (.12 + progress * .85), keyHeight * (1 + progress * 5), 0, 0, Math.PI * 2);
+        context.stroke();
         context.globalAlpha = 1;
         continue;
       }
@@ -1001,12 +1435,9 @@ export function mountPulse(view) {
       const color = COLORS[effect.lane];
       const flash = clamp(1 - age / 170, 0, 1);
       if (flash > 0) {
-        const gradient = context.createRadialGradient(x, hitY, 0, x, hitY, keyRadiusX * 2.2);
-        gradient.addColorStop(0, color);
-        gradient.addColorStop(1, 'rgba(0,0,0,0)');
-        context.globalAlpha = flash * .62;
-        context.fillStyle = gradient;
-        context.beginPath(); context.ellipse(x, hitY, keyRadiusX * 2.2, keyRadiusX, 0, 0, Math.PI * 2); context.fill();
+        context.globalAlpha = flash * .7;
+        context.drawImage(GLOWS[effect.lane], x - keyRadiusX * 2.4, hitY - keyRadiusX * 1.1, keyRadiusX * 4.8, keyRadiusX * 2.2);
+        context.globalAlpha = 1;
       }
       const ring = clamp(age / 330, 0, 1);
       if (ring < 1) {
@@ -1014,14 +1445,29 @@ export function mountPulse(view) {
         context.strokeStyle = color; context.lineWidth = 2;
         context.beginPath(); context.ellipse(x, hitY, keyRadiusX * (1 + ring * 1.7), keyRadiusX * (1 + ring * 1.7) * .44, 0, 0, Math.PI * 2); context.stroke();
       }
-      const sparks = effect.kind === 'perfect' ? 14 : 9;
-      context.globalAlpha = fade;
-      context.fillStyle = color;
+      if (effect.kind === 'perfect') {
+        // Идеальное попадание: быстрое белое кольцо вдогонку цветному.
+        const fast = clamp(age / 200, 0, 1);
+        if (fast < 1) {
+          context.globalAlpha = (1 - fast) * .75;
+          context.strokeStyle = '#ffffff'; context.lineWidth = 1.5;
+          context.beginPath(); context.ellipse(x, hitY, keyRadiusX * (1 + fast * 2.6), keyRadiusX * (1 + fast * 2.6) * .44, 0, 0, Math.PI * 2); context.stroke();
+        }
+      }
+      // Короткие направленные искры читаются как энергия удара, а не как конфетти.
+      const sparks = effect.kind === 'perfect' ? 16 : effect.kind === 'great' ? 11 : 8;
       for (let spark = 0; spark < sparks; spark++) {
-        const angle = spark * (Math.PI * 2 / sparks) + effect.lane;
-        const distance = keyRadiusX * .6 + age * .1 + (spark % 3) * 3;
-        const size = 2 + (spark % 3);
-        context.fillRect(x + Math.cos(angle) * distance, hitY - Math.abs(Math.sin(angle)) * distance * .85, size, size);
+        const angle = spark * (Math.PI * 2 / sparks) + effect.lane * 1.3;
+        const distance = keyRadiusX * .55 + age * (.09 + (spark % 4) * .028) * 1.6 + (spark % 3) * 3;
+        const size = 1.6 + (spark % 3) * .9;
+        const px = x + Math.cos(angle) * distance;
+        const py = hitY - Math.abs(Math.sin(angle)) * distance * .85 + age * .018 * (spark % 3);
+        context.globalAlpha = fade * (spark % 4 === 0 ? 1 : .8);
+        context.fillStyle = spark % 5 === 0 ? '#ffffff' : color;
+        context.save();
+        context.translate(px, py); context.rotate(angle);
+        context.fillRect(-size * 1.6, -size * .32, size * 3.2, Math.max(1, size * .64));
+        context.restore();
       }
       context.globalAlpha = 1;
     }
@@ -1050,6 +1496,8 @@ export function mountPulse(view) {
       if (judgementEl.textContent !== value) judgementEl.textContent = value;
       if (judgementEl.dataset.kind !== lastJudge) { judgementEl.style.color = colors[lastJudge] || '#fff'; judgementEl.dataset.kind = lastJudge; }
     } else if (judgementEl.textContent) judgementEl.textContent = '';
+    // Смещение тряски снимаем в конце кадра, иначе оно накопилось бы.
+    context.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
   let resizeRaf = 0;
@@ -1067,6 +1515,7 @@ export function mountPulse(view) {
     dpr = window.ZgResize?.active ? Math.min(fullDpr, .65) : fullDpr;
     canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr);
     context.setTransform(dpr, 0, 0, dpr, 0, 0);
+    stage3d?.resize(width, height, dpr);
     renderStatic();
   }
   const resizeObserver = new ResizeObserver(() => resize());
@@ -1075,14 +1524,23 @@ export function mountPulse(view) {
   window.addEventListener('zg:window-resizing', onWindowResizing);
 
   let pauseDrawTime = 0;
+  function targetFrameRate() {
+    if (state === 'play' || state === 'countdown') {
+      // Экономия и уменьшение движения не меняют игровые часы или окна попадания.
+      return document.body.classList.contains('perf-eco') || reduced() ? 60 : 0;
+    }
+    // На экранах ожидания нет причины нагружать GPU частотой дисплея.
+    return 30;
+  }
   function frame(now) {
     raf = 0;
     if (destroyed || document.hidden || state === 'pause') return;
-    const idleView = ['title', 'prepare', 'result'].includes(state);
-    const interval = idleView ? 100 : FRAME_MS;
-    if (nextFrameAt && now + .35 < nextFrameAt) { raf = requestAnimationFrame(frame); return; }
-    if (!nextFrameAt || now - nextFrameAt > 250) nextFrameAt = now;
-    do { nextFrameAt += interval; } while (nextFrameAt <= now);
+    const target = targetFrameRate();
+    const interval = target ? 1000 / target : 0;
+    if (interval && now - lastFrame < interval - 0.5) {
+      raf = requestAnimationFrame(frame);
+      return;
+    }
     const dt = Math.min(.05, (now - lastFrame) / 1000);
     lastFrame = now;
     fpsFrames++;
@@ -1099,7 +1557,9 @@ export function mountPulse(view) {
     const drawElapsed = performance.now() - drawStarted;
     drawTotal += drawElapsed; drawCount++; drawMax = Math.max(drawMax, drawElapsed);
     if (now - (frame.lastHud || 0) > 100) { updateHud(); frame.lastHud = now; }
-    if (state !== 'pause') raf = requestAnimationFrame(frame);
+    // Второй цикл не запускаем: если startLoop() уже назначил кадр прямо во время этого кадра,
+    // новый запрос создал бы параллельную цепочку и сцена рисовалась бы дважды за кадр дисплея.
+    if (state !== 'pause' && !raf) raf = requestAnimationFrame(frame);
   }
   function startLoop() {
     if (!raf && !destroyed && !document.hidden && state !== 'pause') {
@@ -1117,6 +1577,29 @@ export function mountPulse(view) {
     if (!sfxEnabled) for (const voice of voices) { try { voice.stop(); } catch {} }
     else tone('good');
   }
+  function updateAutoSpeedButton() {
+    root.querySelector('[data-pg-action="auto-speed"]')?.setAttribute('aria-pressed', String(autoSpeedEnabled));
+  }
+  function applyAutomaticSpeed() {
+    if (!autoSpeedEnabled || !Number.isFinite(chart?.recommendedSpeed)) return;
+    // Значение согласовано с шагом ползунка: подпись, контрол и реальный тайминг не расходятся.
+    noteSpeed = clamp(Math.round(chart.recommendedSpeed / .05) * .05, .7, 1.8);
+    lookahead = 2.15 / noteSpeed;
+    const slider = $(root, 'noteSpeed');
+    if (slider) slider.value = String(noteSpeed);
+    text('speed', `${noteSpeed.toFixed(2)}×`);
+    updateHud();
+  }
+  function toggleAutoSpeed(button) {
+    autoSpeedEnabled = !autoSpeedEnabled;
+    button.setAttribute('aria-pressed', String(autoSpeedEnabled));
+    try { localStorage.setItem('zg.pulse.autoSpeed', autoSpeedEnabled ? '1' : '0'); } catch {}
+    if (autoSpeedEnabled) applyAutomaticSpeed();
+    else {
+      try { localStorage.setItem('zg.pulse.speed', String(noteSpeed)); } catch {}
+      updateHud();
+    }
+  }
 
   function onClick(event) {
     const difficultyButton = event.target.closest('button[data-difficulty]');
@@ -1131,16 +1614,39 @@ export function mountPulse(view) {
     else if (action === 'overdrive') activateOverdrive();
     else if (action === 'title') showTitle();
     else if (action === 'music') App.navigate('wave');
+    else if (action === 'calibrate') openCalibration();
+    else if (action.startsWith('calibration-') && action !== 'calibration-tap') calibrator.handle(action);
+    else if (action === 'auto-speed') toggleAutoSpeed(button);
     else if (action === 'sfx') toggleSfx(button);
+  }
+
+  function eventClock(event) {
+    const current = clock();
+    const stamp = Number(event?.timeStamp);
+    const queued = (performance.now() - stamp) / 1000;
+    // Событие возникло раньше обработчика: возвращаем его на аудиочасы, если задержка
+    // реальна и коротка. Синтетические события с нулевым временем остаются на текущем времени.
+    return Number.isFinite(queued) && queued > 0 && queued < .25 ? current - queued : current;
+  }
+  function onCalibrationPointer(event) {
+    if (state !== 'calibrate' || !event.target.closest('[data-pg-action="calibration-tap"]')) return;
+    event.preventDefault(); event.stopImmediatePropagation();
+    calibrator.tap(event.timeStamp);
   }
 
   function onKeyDown(event) {
     if (event.target instanceof Element && event.target.closest('input, textarea, [contenteditable]')) return;
     if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (state === 'calibrate') {
+      event.preventDefault(); event.stopImmediatePropagation();
+      calibrator.keyDown(event);
+      return;
+    }
     const lane = laneCodes.indexOf(event.code);
-    if (lane < 0 && !['KeyP', 'Escape', 'Enter', 'Space'].includes(event.code)) return;
+    if (lane < 0 && !['KeyC', 'KeyP', 'Escape', 'Enter', 'Space'].includes(event.code)) return;
     event.preventDefault(); event.stopImmediatePropagation();
     if (event.repeat) return;
+    if (event.code === 'KeyC') { openCalibration(); return; }
     if (event.code === 'KeyP' || event.code === 'Escape') { state === 'pause' ? resume() : pause(); return; }
     if (event.code === 'Enter') {
       if (state === 'title') begin(); else if (state === 'pause') resume(); else if (state === 'result') restart();
@@ -1151,13 +1657,13 @@ export function mountPulse(view) {
       else if (state === 'title') begin(); else if (state === 'pause') resume(); else if (state === 'result') restart();
       return;
     }
-    if (lane >= 0) { root.querySelector(`[data-lane="${lane}"]`)?.classList.add('pressed'); press(lane); }
+    if (lane >= 0) { root.querySelector(`[data-lane="${lane}"]`)?.classList.add('pressed'); press(lane, eventClock(event)); }
   }
   function onKeyUp(event) {
     const lane = laneCodes.indexOf(event.code);
     if (lane < 0) return;
     event.preventDefault(); event.stopImmediatePropagation();
-    root.querySelector(`[data-lane="${lane}"]`)?.classList.remove('pressed'); release(lane);
+    root.querySelector(`[data-lane="${lane}"]`)?.classList.remove('pressed'); release(lane, eventClock(event));
   }
 
   let laneCleanups = [];
@@ -1168,8 +1674,8 @@ export function mountPulse(view) {
     root.querySelector('.sync-controls').innerHTML = `${laneNames.map((key, i) => `<button data-lane="${i}" style="--lane-color:${COLORS[i]}" aria-label="Дорожка ${key}"><kbd>${key}</kbd><span>ДОРОЖКА ${i + 1}</span></button>`).join('')}<button class="pulse-overdrive" data-pg-action="overdrive" title="Активировать Overdrive (Пробел)"><kbd>SPACE</kbd><span>OVERDRIVE</span></button><button class="pulse-pause" data-pg-action="pause" title="Пауза (P)">${icon('pause')}<span class="pulse-pause-label">Пауза</span></button>`;
     for (const button of root.querySelectorAll('[data-lane]')) {
       const lane = Number(button.dataset.lane);
-      const down = (event) => { if (state !== 'play') return; event.preventDefault(); button.setPointerCapture(event.pointerId); pointerLanes.set(event.pointerId, lane); button.classList.add('pressed'); press(lane); };
-      const up = (event) => { if (pointerLanes.get(event.pointerId) !== lane) return; pointerLanes.delete(event.pointerId); button.classList.remove('pressed'); release(lane); };
+      const down = (event) => { if (state !== 'play') return; event.preventDefault(); button.setPointerCapture(event.pointerId); pointerLanes.set(event.pointerId, lane); button.classList.add('pressed'); press(lane, eventClock(event)); };
+      const up = (event) => { if (pointerLanes.get(event.pointerId) !== lane) return; pointerLanes.delete(event.pointerId); button.classList.remove('pressed'); release(lane, eventClock(event)); };
       button.addEventListener('pointerdown', down); button.addEventListener('pointerup', up); button.addEventListener('pointercancel', up);
       laneCleanups.push(() => { button.removeEventListener('pointerdown', down); button.removeEventListener('pointerup', up); button.removeEventListener('pointercancel', up); });
     }
@@ -1213,18 +1719,26 @@ export function mountPulse(view) {
     if (document.hidden) {
       if (['play', 'countdown'].includes(state)) pause(true);
       cancelAnimationFrame(raf); raf = 0;
-    } else { nextFrameAt = 0; startLoop(); }
+    } else { startLoop(); }
   }
   function onCalibrationInput(event) { calibration = clamp(Number(event.target.value) || 0, -200, 200); text('offset', `${calibration} мс`); }
   function onCalibrationChange() { try { localStorage.setItem('zg.pulse.offset', String(calibration)); } catch {} }
   function onSpeedInput(event) {
+    // Любая ручная настройка важнее рекомендации и запоминается как ручной режим.
+    if (autoSpeedEnabled) {
+      autoSpeedEnabled = false;
+      updateAutoSpeedButton();
+      try { localStorage.setItem('zg.pulse.autoSpeed', '0'); } catch {}
+    }
     noteSpeed = clamp(Number(event.target.value) || 1.1, .7, 1.8);
     lookahead = 2.15 / noteSpeed;
     text('speed', `${noteSpeed.toFixed(2)}×`);
+    updateHud();
   }
   function onSpeedChange() { try { localStorage.setItem('zg.pulse.speed', String(noteSpeed)); } catch {} }
 
   root.addEventListener('click', onClick);
+  overlay.addEventListener('pointerdown', onCalibrationPointer);
   window.addEventListener('keydown', onKeyDown, true); window.addEventListener('keyup', onKeyUp, true);
   document.addEventListener('visibilitychange', onVisibility);
   Player.events.addEventListener('track', onTrackEvent); Player.events.addEventListener('state', onStateEvent); Player.events.addEventListener('seek', onSeekEvent);
@@ -1241,6 +1755,9 @@ export function mountPulse(view) {
     hit: (lane, time) => press(Number(lane), time),
     release,
     activateOverdrive,
+    openCalibration,
+    calibrationTap: (time) => calibrator.tap(Number(time)),
+    finishCalibration: () => calibrator.finish(),
     async perfectNext() {
       const note = nextNote();
       if (!note) return false;
@@ -1261,11 +1778,12 @@ export function mountPulse(view) {
       pending: notes.filter((n) => n.state === 'pending').length, holding: notes.filter((n) => n.state === 'holding').length, skipped: notes.filter((n) => n.state === 'skipped').length,
       activeHolds: activeHolds.size, chartNotes: notes.length, onsets: chart?.onsets || 0,
       method: chart?.method || null, bpm: chart?.bpm || null, inferred: chart?.inferred || 0,
-      period: chart?.period || null, beatPhase: chart?.beatPhase || 0, holds: chart?.holds || 0, overdriveNotes: chart?.overdrive || 0,
-      laneSpread: chart?.laneSpread || [], sections: chart?.sections || 0, calibration, noteSpeed, sfxEnabled, trackTime: rawTime(), judgedTime: clock(), lastJudge, lastOffset,
+      period: chart?.period || null, beatPhase: chart?.beatPhase || 0, holds: chart?.holds || 0, toneHolds: chart?.toneHolds || 0, overdriveNotes: chart?.overdrive || 0, overdrivePhrases: chart?.overdrivePhrases || 0,
+      laneSpread: chart?.laneSpread || [], sections: chart?.sections || 0, calibration, noteSpeed, autoSpeed: autoSpeedEnabled, recommendedSpeed: chart?.recommendedSpeed || null, voiceSegments: chart?.voiceSegments || 0, sfxEnabled, trackTime: rawTime(), judgedTime: clock(), lastJudge, lastOffset,
       difficulty, laneCount, outputLatency: outputLatency(), overdriveUntil, overdriveActivations, stars: starCount(), multiplier: multiplier(), baseMultiplier: baseMultiplier(), scoreScale: 1,
       hitWindows: { ...HIT_WINDOWS }, lookahead, drawAvg: drawCount ? drawTotal / drawCount : 0, drawMax, drawCount, staticBuilds, noteCursor, fireworks: fireworks.length,
-      nextNote: nextNote() ? { ...nextNote() } : null, playing: Player.playing,
+      nextNote: nextNote() ? { ...nextNote() } : null, playing: Player.playing, calibrationMode: calibrator.metrics(),
+      targetFps: targetFrameRate(), stage3dReady: Boolean(stage3d), stage3dInitMs, stage3dStats: stage3d?.stats() || null,
     }),
   };
   window.__pulseTest = api;
@@ -1274,9 +1792,11 @@ export function mountPulse(view) {
     destroy() {
       if (destroyed) return;
       destroyed = true; session++;
-      cancelAnimationFrame(raf); cancelAnimationFrame(resizeRaf); resizeObserver.disconnect(); analyzer.destroy(); clearInput();
+      cancelAnimationFrame(raf); cancelAnimationFrame(resizeRaf); resizeObserver.disconnect(); analyzer.destroy(); calibrator.destroy(); clearInput(); clearTimeout(ghostTimer); clearTimeout(dimTimer);
+      stage3d?.dispose(); stage3dCanvas.remove();
       window.removeEventListener('zg:window-resizing', onWindowResizing);
       root.removeEventListener('click', onClick);
+      overlay.removeEventListener('pointerdown', onCalibrationPointer);
       window.removeEventListener('keydown', onKeyDown, true); window.removeEventListener('keyup', onKeyUp, true);
       document.removeEventListener('visibilitychange', onVisibility);
       Player.events.removeEventListener('track', onTrackEvent); Player.events.removeEventListener('state', onStateEvent); Player.events.removeEventListener('seek', onSeekEvent);

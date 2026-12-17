@@ -1,0 +1,275 @@
+/* Zvuk Nova · Liquid Glass
+   Самостоятельная дизайн-система. Орбитальные правила не изменяются. */
+body.design-liquid {
+  --lg-ease: cubic-bezier(.22, 1, .36, 1);
+  --lg-spring: cubic-bezier(.2, .9, .25, 1.08);
+  --lg-ink: #070b14;
+  --lg-panel: rgba(15, 24, 40, .56);
+  --lg-panel-strong: rgba(12, 20, 35, .88);
+  --lg-edge: rgba(220, 239, 255, .14);
+  --lg-shine: rgba(244, 251, 255, .24);
+  --lg-blur: var(--lg-blur-user, 22px);
+  color: #f3f6ff;
+  background: var(--lg-ink);
+}
+
+body.design-liquid #bg {
+  background:
+    radial-gradient(90% 100% at 8% 0%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 58%),
+    radial-gradient(80% 100% at 100% 100%, color-mix(in srgb, var(--accent-2) 9%, transparent), transparent 62%),
+    linear-gradient(145deg, #0b1220, #060a12 65%, #080d17);
+}
+
+body.design-liquid #bg .bg-art { filter: blur(52px) saturate(1.25) brightness(.34); opacity: .72; transform: scale(1.16); }
+body.design-liquid #bg .bg-dim { background: rgba(3, 7, 14, .28); }
+body.design-liquid #bg .bg-vignette { background: radial-gradient(120% 90% at 50% 40%, transparent 20%, rgba(2, 5, 12, .62) 100%); }
+body.design-liquid #bg .bg-grain { opacity: .035; mix-blend-mode: soft-light; }
+body.design-liquid .blob { opacity: .32; filter: blur(80px) saturate(.9); animation: lgBlobFloat 18s ease-in-out infinite alternate; }
+body.design-liquid .blob.b2 { animation-delay: -7s; animation-duration: 22s; }
+body.design-liquid .blob.b3 { animation-delay: -12s; animation-duration: 26s; }
+@keyframes lgBlobFloat { from { transform: translate3d(-3%, -2%, 0) scale(.94); } to { transform: translate3d(4%, 3%, 0) scale(1.08); } }
+
+body.design-liquid :is(.home-orbital-map, .wv-orbital-map, .home-wave-cosmos, .wv-cosmos, .wv-coordinates, .nv-halo, .home-orbit-line, .wv-orbit-line, .home-orbit-moon, .wv-orbit-moon, .home-studio-topline, .lunar-orbit-caption) { display: none !important; }
+
+/* Каркас: отдельные плавающие стеклянные поверхности вместо матовых панелей. */
+body.design-liquid #app { grid-template-rows: 60px minmax(0, 1fr) 102px; gap: 14px; padding: 0 14px 14px; }
+body.design-liquid .titlebar { gap: 18px; padding-top: 10px; }
+body.design-liquid .brand { gap: 12px; padding-left: 3px; }
+body.design-liquid .brand-logo { width: 40px; height: 40px; border-radius: 14px; box-shadow: inset 0 1px 0 var(--lg-shine), 0 9px 24px color-mix(in srgb, var(--accent) 20%, transparent), 0 0 0 1px var(--lg-edge); }
+body.design-liquid .brand-word { letter-spacing: .04em; }
+body.design-liquid .brand-word strong { color: color-mix(in srgb, var(--accent-2) 70%, #fff); font-weight: 500; }
+body.design-liquid .tb-nav :is(.icon-btn, .btn), body.design-liquid .profile-chip { border-radius: 14px; }
+body.design-liquid .profile-chip { background: var(--lg-panel); box-shadow: inset 0 1px 0 var(--lg-shine), inset 0 0 0 1px var(--lg-edge); -webkit-backdrop-filter: blur(var(--lg-blur)); backdrop-filter: blur(var(--lg-blur)); }
+
+body.design-liquid .search-pill {
+  height: 44px;
+  border: 0;
+  border-radius: 16px;
+  background: linear-gradient(120deg, rgba(255,255,255,.07), rgba(255,255,255,.025)), rgba(10, 17, 30, .46);
+  box-shadow: inset 0 1px 0 var(--lg-shine), inset 0 0 0 1px var(--lg-edge), 0 12px 28px rgba(0, 3, 12, .18);
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(1.35); backdrop-filter: blur(var(--lg-blur)) saturate(1.35);
+}
+body.design-liquid .search-pill:focus-within { background: rgba(12, 21, 37, .72); box-shadow: inset 0 1px 0 var(--lg-shine), inset 0 0 0 1px color-mix(in srgb, var(--accent) 48%, transparent), 0 0 0 4px color-mix(in srgb, var(--accent) 8%, transparent), 0 16px 36px rgba(0,3,12,.25); transform: translateY(-1px); }
+
+body.design-liquid .sidebar {
+  border: 1px solid var(--lg-edge);
+  border-radius: 28px;
+  background: linear-gradient(155deg, rgba(255,255,255,.075), transparent 40%), var(--lg-panel);
+  box-shadow: inset 0 1px 0 var(--lg-shine), 0 24px 60px rgba(0, 3, 12, .28);
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(1.35); backdrop-filter: blur(var(--lg-blur)) saturate(1.35);
+}
+body.design-liquid .sidebar-scroll > .nav-indicator { border-radius: 14px; background: linear-gradient(105deg, color-mix(in srgb, var(--accent) 16%, transparent), color-mix(in srgb, var(--accent-2) 7%, transparent)); box-shadow: inset 0 1px 0 rgba(255,255,255,.1), inset 0 0 0 1px color-mix(in srgb, var(--accent) 14%, transparent); }
+body.design-liquid .nav-item { border-radius: 14px; color: var(--text-3); transition: color .2s ease, background .2s ease, transform .28s var(--lg-ease); }
+body.design-liquid .nav-item:hover { color: var(--text); background: rgba(255,255,255,.055); transform: translateX(2px); }
+body.design-liquid .nav-item.active { color: var(--text); background: transparent; box-shadow: none; }
+body.design-liquid .nav-item.active .i { color: var(--accent); filter: drop-shadow(0 0 10px color-mix(in srgb, var(--accent) 42%, transparent)); }
+body.design-liquid .side-caption, body.design-liquid .nav-section { color: color-mix(in srgb, var(--text-3) 78%, transparent); }
+body.design-liquid .sp-item { border-radius: 12px; }
+body.design-liquid .sp-item.active { background: color-mix(in srgb, var(--accent) 8%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 10%, transparent); }
+body.design-liquid .nova-sidebar { border-radius: 17px; background: linear-gradient(110deg, color-mix(in srgb, var(--accent) 10%, transparent), rgba(255,255,255,.035)); box-shadow: inset 0 1px 0 rgba(255,255,255,.09), inset 0 0 0 1px var(--lg-edge); }
+body.design-liquid .nova-player-btn { border-radius: 12px; background: color-mix(in srgb, var(--accent) 11%, transparent); }
+
+body.design-liquid .main {
+  border: 1px solid rgba(220, 239, 255, .1);
+  border-radius: 30px;
+  background: linear-gradient(155deg, rgba(255,255,255,.045), transparent 36%), rgba(11, 18, 31, .46);
+  box-shadow: inset 0 1px 0 rgba(240,248,255,.14), 0 26px 70px rgba(0,3,12,.26);
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(1.28); backdrop-filter: blur(var(--lg-blur)) saturate(1.28);
+}
+body.design-liquid .view.enter { animation: lgViewIn .3s var(--lg-ease); }
+@keyframes lgViewIn { from { opacity: 0; transform: translateY(12px) scale(.992); } to { opacity: 1; transform: none; } }
+body.design-liquid :is(.greet, .page-title, .section-head h2, .hero h1, .top-info h1, .wv-title) { font-family: var(--font-display); letter-spacing: -.045em; }
+body.design-liquid .page-kicker { color: color-mix(in srgb, var(--accent) 62%, var(--text-3)); letter-spacing: .12em; }
+
+/* Универсальное стекло: одна оптическая система, без вложенных blur-слоёв. */
+body.design-liquid :is(.set-card, .wave-hero, .wv-console, .side-panel, .eq-panel, .recap-card, .login-card) {
+  border: 1px solid var(--lg-edge);
+  background: linear-gradient(140deg, rgba(255,255,255,.07), transparent 38%), var(--lg-panel);
+  box-shadow: inset 0 1px 0 var(--lg-shine), 0 20px 52px rgba(0,3,12,.24);
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(1.35); backdrop-filter: blur(var(--lg-blur)) saturate(1.35);
+}
+body.design-liquid :is(.set-card, .wv-console, .eq-panel, .recap-card) { border-radius: 24px; }
+body.design-liquid :is(.glass-menu, .modal, .modal-card, .ctx, .suggest, .toast, .np-eq, .vz-panel) {
+  border: 1px solid var(--lg-edge);
+  border-radius: 22px;
+  background: linear-gradient(135deg, rgba(255,255,255,.075), transparent 42%), var(--lg-panel-strong);
+  box-shadow: inset 0 1px 0 var(--lg-shine), 0 26px 70px rgba(0,3,12,.46);
+  -webkit-backdrop-filter: blur(28px) saturate(1.45); backdrop-filter: blur(28px) saturate(1.45);
+}
+
+body.design-liquid :is(.btn, .chip, .icon-btn, .glass-btn, .opt-pill, .mood, .seg, .input) { border-radius: 14px; }
+body.design-liquid :is(.btn, .chip, .icon-btn, .glass-btn, .opt-pill) { transition: transform .24s var(--lg-ease), color .18s ease, background .2s ease, box-shadow .22s ease; }
+body.design-liquid :is(.btn, .chip, .opt-pill) { background: rgba(255,255,255,.05); box-shadow: inset 0 1px 0 rgba(255,255,255,.08), inset 0 0 0 1px rgba(220,239,255,.075); }
+body.design-liquid :is(.btn, .chip, .icon-btn, .glass-btn):hover { background: rgba(255,255,255,.095); }
+body.design-liquid :is(.btn, .chip, .icon-btn):active { transform: scale(.92); }
+body.design-liquid .chip.on, body.design-liquid .opt-pill.on { color: var(--accent); background: linear-gradient(125deg, color-mix(in srgb, var(--accent) 15%, transparent), color-mix(in srgb, var(--accent-2) 9%, transparent)); box-shadow: inset 0 1px 0 rgba(255,255,255,.11), inset 0 0 0 1px color-mix(in srgb, var(--accent) 16%, transparent); }
+body.design-liquid .btn.primary, body.design-liquid .play-orb.accent { color: #10231d; background: radial-gradient(circle at 28% 14%, rgba(255,255,255,.52), transparent 40%), linear-gradient(135deg, var(--accent), var(--accent-2)); box-shadow: inset 0 1px 0 rgba(255,255,255,.48), 0 12px 28px color-mix(in srgb, var(--accent) 22%, transparent); }
+body.design-liquid button:focus-visible, body.design-liquid input:focus-visible, body.design-liquid [role="button"]:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 80%, #fff); outline-offset: 3px; }
+
+/* Карточки и списки: стекло по кромке, без blur на каждой строке. */
+body.design-liquid .card { border-radius: 20px; transition: transform .34s var(--lg-ease), background .24s ease, box-shadow .28s ease; }
+body.design-liquid .card .cover { border-radius: 19px; box-shadow: 0 16px 34px rgba(0,3,12,.34), 0 0 0 1px rgba(235,246,255,.12), inset 0 1px 0 rgba(255,255,255,.12); }
+body.design-liquid .card:hover { transform: translateY(-5px) scale(1.01); background: rgba(255,255,255,.04); box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 16px 34px rgba(0,3,12,.16); }
+body.design-liquid .card:hover .cover img { transform: scale(1.075); }
+body.design-liquid .card .play-orb { border-radius: 16px; }
+body.design-liquid .tr { border-radius: 14px; transition: background .2s ease, transform .24s var(--lg-ease); }
+body.design-liquid .tr:hover { background: rgba(255,255,255,.05); }
+body.design-liquid .tr.playing { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 9%, transparent), transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 8%, transparent); }
+body.design-liquid .tr.playing .tn { color: var(--accent); }
+body.design-liquid .tracks-head { border-radius: 15px; background: rgba(255,255,255,.045); box-shadow: inset 0 1px 0 rgba(255,255,255,.08), inset 0 0 0 1px var(--lg-edge); }
+body.design-liquid .qi { border-radius: 14px; }
+body.design-liquid .qi.cur { background: linear-gradient(100deg, color-mix(in srgb, var(--accent) 12%, transparent), color-mix(in srgb, var(--accent-2) 5%, transparent)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 12%, transparent); }
+
+/* Нижний плеер — стеклянный пульт с ясными тремя зонами. */
+body.design-liquid .player {
+  border: 1px solid var(--lg-edge);
+  border-radius: 27px;
+  background: linear-gradient(105deg, rgba(255,255,255,.07), transparent 36%), rgba(12, 20, 34, .72);
+  box-shadow: inset 0 1px 0 var(--lg-shine), 0 24px 60px rgba(0,3,12,.38);
+  -webkit-backdrop-filter: blur(26px) saturate(1.45); backdrop-filter: blur(26px) saturate(1.45);
+}
+body.design-liquid .pl-cover { border-radius: 18px; box-shadow: 0 14px 30px rgba(0,3,12,.36), 0 0 0 1px var(--lg-edge); }
+body.design-liquid #plPlay, body.design-liquid #npPlay { border-radius: 19px; color: #10231d; background: radial-gradient(circle at 28% 15%, rgba(255,255,255,.58), transparent 42%), linear-gradient(135deg, var(--accent), var(--accent-2)); box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 10px 28px color-mix(in srgb, var(--accent) 28%, transparent); }
+body.design-liquid .slider::before { background: rgba(220,239,255,.13); }
+body.design-liquid .slider .fill { background: linear-gradient(90deg, var(--accent), var(--accent-2)); box-shadow: 0 0 16px color-mix(in srgb, var(--accent) 22%, transparent); }
+body.design-liquid .slider .thumb { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 10%, transparent), 0 2px 10px rgba(0,3,12,.4); }
+
+/* Главная и «Моя волна»: то же пространство, но без орбитальной графики. */
+body.design-liquid .home-wave {
+  position: relative;
+  overflow: hidden;
+  border-radius: 28px;
+  background:
+    radial-gradient(70% 140% at 90% 0%, color-mix(in srgb, var(--accent-2) 15%, transparent), transparent 62%),
+    radial-gradient(70% 150% at 0% 100%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 62%),
+    rgba(13, 22, 38, .54);
+}
+body.design-liquid .home-wave::before { z-index: 0; background: linear-gradient(100deg, rgba(9,16,29,.78), rgba(9,16,29,.28) 58%, transparent); }
+body.design-liquid .home-wave::after { display: none; }
+body.design-liquid .home-wave .wave-text { z-index: 2; }
+body.design-liquid .home-wave .home-orbit-stage {
+  z-index: 2;
+  border: 1px solid var(--lg-edge);
+  border-radius: 28px;
+  background: radial-gradient(circle at 30% 18%, rgba(255,255,255,.13), transparent 44%), rgba(255,255,255,.045);
+  box-shadow: inset 0 1px 0 var(--lg-shine), 0 24px 50px rgba(0,3,12,.24);
+  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+}
+body.design-liquid .home-wave-play, body.design-liquid .wv-portal .wv-play { border-radius: 24px; color: #10231d; background: radial-gradient(circle at 30% 18%, rgba(255,255,255,.5), transparent 42%), linear-gradient(135deg, var(--accent), var(--accent-2)); box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 18px 42px color-mix(in srgb, var(--accent) 20%, transparent); }
+body.design-liquid .home-wave-play::before, body.design-liquid .home-wave-play::after, body.design-liquid .wv-portal .wv-play::before { display: none; }
+body.design-liquid .home-scope-caption > span { display: none; }
+body.design-liquid .home-scope-caption::after { content: 'LIQUID FLOW'; color: var(--text-3); font-size: 8px; letter-spacing: .15em; }
+body.design-liquid .wv-portal { border: 1px solid var(--lg-edge); border-radius: 26px; background: radial-gradient(circle at 30% 10%, rgba(255,255,255,.1), transparent 44%), rgba(15,24,40,.54); box-shadow: inset 0 1px 0 var(--lg-shine), 0 22px 52px rgba(0,3,12,.24); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
+body.design-liquid .wv-instrument-action > span { font-size: 0; }
+body.design-liquid .wv-instrument-action > span::after { content: 'ЦЕНТР ПОТОКА'; font-size: 9px; }
+body.design-liquid .wv-portal-label, body.design-liquid .wv-portal-sub { color: var(--text-3); }
+body.design-liquid .mood { border-radius: 17px; background: rgba(255,255,255,.035); box-shadow: inset 0 1px 0 rgba(255,255,255,.07), inset 0 0 0 1px var(--lg-edge); }
+body.design-liquid .mood.on { background: linear-gradient(125deg, color-mix(in srgb, var(--m1) 16%, transparent), color-mix(in srgb, var(--m2) 10%, transparent)); box-shadow: inset 0 1px 0 rgba(255,255,255,.11), inset 0 0 0 1px color-mix(in srgb, var(--m1) 20%, transparent); }
+
+/* Настройки и переключатель тем. */
+body.design-liquid .design-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+body.design-liquid .design-tile { border: 1px solid var(--lg-edge); border-radius: 19px; background: rgba(255,255,255,.028); transition: transform .25s var(--lg-ease), border-color .2s ease, background .2s ease; }
+body.design-liquid .design-tile:hover { transform: translateY(-2px); background: rgba(255,255,255,.05); }
+body.design-liquid .design-tile.on { border-color: color-mix(in srgb, var(--accent) 42%, transparent); background: color-mix(in srgb, var(--accent) 7%, transparent); box-shadow: inset 0 1px 0 rgba(255,255,255,.1); }
+body.design-liquid .pv.liquid { position: relative; overflow: hidden; border-radius: 15px; background: radial-gradient(circle at 20% 0%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 58%), linear-gradient(145deg, #152239, #080e1a); }
+body.design-liquid .pv.liquid i { position: absolute; display: block; border: 1px solid rgba(235,246,255,.22); background: linear-gradient(135deg, rgba(255,255,255,.2), rgba(255,255,255,.035)); box-shadow: inset 0 1px 0 rgba(255,255,255,.24), 0 8px 18px rgba(0,0,0,.24); }
+body.design-liquid .pv.liquid i:nth-child(1) { left: 12%; top: 20%; width: 42%; height: 56%; border-radius: 12px; }
+body.design-liquid .pv.liquid i:nth-child(2) { right: 12%; top: 16%; width: 26%; height: 24%; border-radius: 8px; }
+body.design-liquid .pv.liquid i:nth-child(3) { right: 12%; top: 49%; width: 26%; height: 24%; border-radius: 8px; }
+body.design-liquid .pv.liquid i:nth-child(4) { left: 18%; bottom: 12%; width: 66%; height: 9%; border-radius: 8px; }
+
+/* Текст, перевод, эквалайзер и ритм-игра используют ту же оптику. */
+body.design-liquid .lyrics .ln { border-radius: 14px; }
+body.design-liquid .lyrics .ln.cur { color: var(--accent); background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 10%, transparent), transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 8%, transparent); }
+body.design-liquid .hq-emblem, body.design-liquid .eq-orb { border-radius: 22px; }
+body.design-liquid .hq-preset, body.design-liquid .hq-state { border-radius: 13px; }
+body.design-liquid .pulse-shell { --pulse-mint: var(--accent); --pulse-lilac: var(--accent-2); }
+body.design-liquid .pulse-stage { border: 1px solid var(--lg-edge); border-radius: 26px; background: #080e19; box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 22px 58px rgba(0,3,12,.28); }
+body.design-liquid .pulse-dialog, body.design-liquid .pulse-panel { border: 1px solid var(--lg-edge); border-radius: 24px; background: var(--lg-panel-strong); box-shadow: inset 0 1px 0 var(--lg-shine), 0 24px 64px rgba(0,3,12,.44); }
+body.design-liquid .pulse-head-status i { background: var(--accent); box-shadow: 0 0 16px color-mix(in srgb, var(--accent) 45%, transparent); }
+
+/* Эффективная деградация: пользовательские настройки важнее декора. */
+body.design-liquid.reduce-motion .blob,
+body.design-liquid.reduce-motion .card,
+body.design-liquid.reduce-motion .view.enter,
+body.design-liquid.perf-eco .blob { animation: none !important; }
+body.design-liquid.perf-eco :is(.sidebar, .main, .player, .set-card, .wave-hero, .wv-console, .side-panel, .eq-panel, .glass-menu, .modal, .modal-card, .ctx, .suggest, .toast, .np-eq, .vz-panel, .wv-portal, .home-orbit-stage) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+@supports not ((backdrop-filter: blur(2px)) or (-webkit-backdrop-filter: blur(2px))) {
+  body.design-liquid :is(.sidebar, .main, .player, .set-card, .wave-hero, .wv-console, .side-panel, .eq-panel) { background: rgba(13, 22, 38, .96); }
+}
+@media (max-width: 980px) {
+  body.design-liquid #app { grid-template-rows: 56px minmax(0, 1fr) 94px; gap: 10px; padding: 0 10px 10px; }
+  body.design-liquid .main, body.design-liquid .sidebar { border-radius: 24px; }
+  body.design-liquid .player { border-radius: 23px; }
+  body.design-liquid .design-tiles { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.design-liquid .blob { animation: none !important; }
+  body.design-liquid :is(.card, .nav-item, .btn, .chip, .icon-btn) { transition-duration: .01ms !important; }
+}
+
+
+/* Персональные композиции Liquid Glass: коллекция и музыкальная волна без орбит. */
+body.design-liquid .lg-liked-hero {
+  background:
+    radial-gradient(55% 120% at 10% 50%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 62%),
+    radial-gradient(50% 100% at 94% 0%, color-mix(in srgb, var(--accent-2) 10%, transparent), transparent 60%),
+    rgba(14, 23, 39, .54);
+}
+.lg-liked-heart { position: relative; display: grid; place-items: center; width: 164px; height: 164px; }
+.lg-liked-heart > i { position: absolute; inset: 8px; border: 1px solid rgba(235,246,255,.22); border-radius: 42px 42px 50px 50px; background: linear-gradient(145deg, rgba(255,255,255,.16), rgba(255,255,255,.025)); box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 18px 36px rgba(0,3,12,.24); transform: rotate(-12deg); }
+.lg-liked-heart > i:nth-child(2) { inset: 22px; border-radius: 34px; background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 25%, transparent), color-mix(in srgb, var(--accent-2) 16%, transparent)); transform: rotate(18deg); }
+.lg-liked-heart > span { position: relative; z-index: 1; display: grid; place-items: center; width: 66px; height: 66px; border-radius: 24px; color: #17231f; background: radial-gradient(circle at 30% 20%, rgba(255,255,255,.52), transparent 44%), linear-gradient(135deg, var(--accent), var(--accent-2)); box-shadow: inset 0 1px 0 rgba(255,255,255,.52), 0 16px 32px color-mix(in srgb, var(--accent) 18%, transparent); }
+.lg-liked-heart > span .i { width: 30px; height: 30px; }
+body.design-liquid .lg-liked-hero .liked-visual > small { margin-top: 12px; color: var(--text-3); letter-spacing: .16em; }
+
+.lg-wave-field { position: absolute; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 5px; overflow: hidden; pointer-events: none; }
+.home-orbit-stage .lg-wave-field { inset: 12% 8%; }
+.wv-portal .lg-wave-field { inset: 15% 6%; }
+.lg-wave-field > i { display: block; width: 5px; height: calc(var(--h) * 1%); border-radius: 6px; opacity: .38; background: linear-gradient(180deg, color-mix(in srgb, var(--accent-2) 70%, transparent), color-mix(in srgb, var(--accent) 70%, transparent)); box-shadow: inset 0 1px 0 rgba(255,255,255,.2); transform-origin: 50% 50%; animation: lgWaveField 2.6s ease-in-out calc(var(--i) * -90ms) infinite alternate; }
+body.paused .lg-wave-field > i { animation-play-state: paused; opacity: .2; }
+@keyframes lgWaveField { 0% { transform: scaleY(.38); opacity: .2; } 100% { transform: scaleY(1); opacity: .5; } }
+
+/* Одинаковая геометрия выбора стиля в обеих темах; превью не зависит от активной темы. */
+.design-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; width: 100%; }
+.design-tile { min-width: 0; box-sizing: border-box; }
+.design-tile .pv { box-sizing: border-box; }
+.design-tile .pv.liquid { position: relative; display: block; border-radius: 15px; background: radial-gradient(circle at 20% 0%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 58%), linear-gradient(145deg, #152239, #080e1a); }
+.design-tile .pv.liquid i { position: absolute; display: block; border: 1px solid rgba(235,246,255,.22); border-radius: 0; background: linear-gradient(135deg, rgba(255,255,255,.2), rgba(255,255,255,.035)); box-shadow: inset 0 1px 0 rgba(255,255,255,.24), 0 8px 18px rgba(0,0,0,.24); }
+.design-tile .pv.liquid i:nth-child(1) { left: 12%; top: 20%; width: 42%; height: 56%; border-radius: 12px; }
+.design-tile .pv.liquid i:nth-child(2) { right: 12%; top: 16%; width: 26%; height: 24%; border-radius: 8px; }
+.design-tile .pv.liquid i:nth-child(3) { right: 12%; top: 49%; width: 26%; height: 24%; border-radius: 8px; }
+.design-tile .pv.liquid i:nth-child(4) { left: 18%; bottom: 12%; width: 66%; height: 9%; border-radius: 8px; }
+@media (max-width: 600px) { .design-tiles { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .lg-wave-field > i { animation: none; } }
+body.reduce-motion .lg-wave-field > i { animation: none; }
+
+
+/* Оптическая глубина без постоянной дорогой растеризации всего окна. */
+body.design-liquid .blob { filter: none !important; opacity: .14; }
+body.design-liquid :is(.sidebar, .main, .set-card, .wave-hero, .wv-console, .side-panel, .eq-panel, .recap-card, .login-card, .home-orbit-stage, .wv-portal) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+body.design-liquid .sidebar { background: linear-gradient(155deg, rgba(255,255,255,.065), transparent 40%), rgba(13,22,37,.64); }
+body.design-liquid .main { background: linear-gradient(155deg, rgba(255,255,255,.035), transparent 36%), rgba(10,17,29,.74); }
+body.design-liquid :is(.set-card, .wave-hero, .wv-console, .side-panel, .eq-panel, .recap-card) { background: linear-gradient(140deg, rgba(255,255,255,.06), transparent 38%), rgba(14,23,39,.66); }
+body.design-liquid :is(.player, .search-pill, .profile-chip) { -webkit-backdrop-filter: blur(12px) saturate(1.35); backdrop-filter: blur(12px) saturate(1.35); }
+body.design-liquid :is(.glass-menu, .modal, .modal-card, .ctx, .suggest, .toast, .np-eq, .vz-panel) { -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4); }
+body.design-liquid :is(.chip, .opt-pill, .icon-btn.glass-btn) { border-color: rgba(235,246,255,.1); background-image: linear-gradient(135deg, rgba(255,255,255,.075), rgba(255,255,255,.018)); background-color: rgba(255,255,255,.035); }
+body.design-liquid .player, body.design-liquid .lg-dock { contain: layout paint; }
+
+/* Во время системного ресайза Liquid Glass замораживает декор, а не пропускает кадры. */
+body.design-liquid.window-resizing *,
+body.design-liquid.window-resizing *::before,
+body.design-liquid.window-resizing *::after { animation-play-state: paused !important; transition: none !important; }
+body.design-liquid.window-resizing :is(.player, .search-pill, .profile-chip, .glass-menu, .modal, .modal-card, .ctx, .suggest, .toast, .np-eq, .vz-panel) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+body.design-liquid.window-resizing #bg { background-color: #080d17; }
+
+
+/* Все поверхности годовых итогов используют ту же систему, без blur на всю страницу. */
+body.design-liquid :is(.recap-panel, .recap-hero, .recap-method) {
+  border: 1px solid rgba(220,239,255,.12);
+  border-radius: 24px;
+  background: linear-gradient(140deg, rgba(255,255,255,.065), transparent 38%), rgba(14,23,39,.68);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.13), 0 18px 44px rgba(0,3,12,.18);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+body.design-liquid .recap-hero { overflow: hidden; }

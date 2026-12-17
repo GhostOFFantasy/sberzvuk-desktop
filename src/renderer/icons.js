@@ -7,7 +7,11 @@
 
   const ICONS = {
     home: S('<path d="M3.5 10.5 12 3.8l8.5 6.7V19a1.8 1.8 0 0 1-1.8 1.8H15v-6h-6v6H5.3A1.8 1.8 0 0 1 3.5 19z"/>'),
+    help: S('<circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2.25c-1 .75-2 1-2 2.5M12 17v.1"/>'),
     wave: S('<path pathLength="100" d="M2.5 12c1.6 0 1.6-5 3.2-5s1.6 10 3.2 10 1.6-14 3.1-14 1.6 18 3.2 18 1.6-10 3.2-10 1.6 1 3.1 1"/>'),
+    flow: S('<path d="M3 7.5c1.5-2.4 3-2.4 4.5 0s3 2.4 4.5 0 3-2.4 4.5 0 3 2.4 4.5 0"/><path d="M3 17.5c1.5-2.4 3-2.4 4.5 0s3 2.4 4.5 0 3-2.4 4.5 0 3 2.4 4.5 0"/><path d="M10.4 9.9v4.6l3.9-2.3z" fill="currentColor"/>'),
+    /* «Мой поток»: искра над волной — своё, личное, текущее. */
+    flowStream: S('<path d="M12 4c.5 3.1 1.8 4.4 4.9 4.9-3.1.5-4.4 1.8-4.9 4.9-.5-3.1-1.8-4.4-4.9-4.9 3.1-.5 4.4-1.8 4.9-4.9z"/><path d="M3.5 19.2c1.7-1.7 3.4-1.7 5.1 0s3.4 1.7 5.1 0 3.4-1.7 5.1 0"/>'),
     pulse: S('<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/><path d="M12 1.8v3M12 19.2v3M1.8 12h3M19.2 12h3"/>'),
     viz: S('<rect class="vb" x="3" y="10" width="3" height="10" rx="1.2"/><rect class="vb" x="8.5" y="5" width="3" height="15" rx="1.2"/><rect class="vb" x="14" y="8" width="3" height="12" rx="1.2"/><rect class="vb" x="19.5" y="12" width="2.5" height="8" rx="1.2"/>'),
     eq: S('<path d="M6 4v16M12 4v16M18 4v16"/><circle class="k1" cx="6" cy="14" r="2.2" fill="currentColor"/><circle class="k2" cx="12" cy="8" r="2.2" fill="currentColor"/><circle class="k3" cx="18" cy="12" r="2.2" fill="currentColor"/>'),

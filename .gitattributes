@@ -1,0 +1,11 @@
+# Preserve byte-exact models, 3D assets and artwork on every checkout.
+*.onnx binary
+*.bin binary
+*.glb binary
+*.ico binary
+*.jpg binary
+*.png binary
+*.webp binary
+*.cmd text eol=crlf
+
+*.part binary

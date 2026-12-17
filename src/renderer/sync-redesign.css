@@ -1,7 +1,7 @@
 /* Главная сцена: перспективный highway, концертный свет и компактный соревновательный HUD. */
 .view.pulse-view { padding:16px !important; }
 .pulse-shell {
-  --pulse-mint:#8fffb1; --pulse-lilac:#c7b5ff; --pulse-pink:#ff7bac; --pulse-amber:#ffe066;
+  --pulse-mint:var(--accent); --pulse-lilac:#c7b5ff; --pulse-pink:#ff7bac; --pulse-amber:#ffe066;
   gap:12px; color:#f7f5ff; background:transparent;
 }
 .pulse-head { min-height:58px; padding:0 5px; border:0; background:none; box-shadow:none; }

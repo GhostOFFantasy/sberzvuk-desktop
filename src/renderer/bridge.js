@@ -8,6 +8,7 @@
   const T = window.__TAURI__;
   const invoke = T.core.invoke;
   const listen = T.event.listen;
+  const reference = id=>window.Originals?.syncKey(id) || String(id);
   // Android: своей рамки окна и перетаскивания нет, интерфейс — в мобильной раскладке (body.mobile)
   const MOBILE = Boolean(window.__ZG_ARGS__ && window.__ZG_ARGS__.mobile);
   window.ZG_MOBILE = MOBILE;
@@ -76,8 +77,38 @@
     } catch {}
   }
 
+  // Плавные регуляторы меняют интерфейс немедленно. На границу WebView
+  // передаём последнее значение каждого поля одной записью. При закрытии
+  // окна не оставляем изменения в таймерах уже удалённых вкладок.
+  let pendingSettings = null;
+  let saveTimer = 0;
+  const settingWrites = new Set();
+  function writeSettings(patch) {
+    clearTimeout(saveTimer);
+    saveTimer = 0;
+    const changes = pendingSettings ? { ...pendingSettings, ...patch } : patch;
+    pendingSettings = null;
+    const write = invoke('settings_set', { patch: changes });
+    settingWrites.add(write);
+    const done = () => settingWrites.delete(write);
+    write.then(done, done);
+    return write;
+  }
+  function queueSettings(patch) {
+    pendingSettings = Object.assign(pendingSettings || {}, patch);
+    if (!saveTimer) saveTimer = setTimeout(() => {
+      saveTimer = 0;
+      if (pendingSettings) writeSettings({}).catch(error => console.warn('Не удалось сохранить настройки', error));
+    }, 250);
+  }
+  function flushSettings() {
+    if (pendingSettings) writeSettings({});
+    return Promise.all([...settingWrites]);
+  }
+
   window.zvuk = {
     call,
+    originals: (force=false) => invoke('originals_catalog', {force}),
     auth: {
       state: () => invoke('auth_state'),
       withToken: (token) => wrapped('auth_token', { token: String(token || '') }),
@@ -89,17 +120,19 @@
     },
     settings: {
       get: () => invoke('settings_get'),
-      set: (patch) => invoke('settings_set', { patch }),
+      set: writeSettings,
+      queue: queueSettings,
+      flush: flushSettings,
     },
     player: {
       state: (st) => invoke('player_state', { st }).catch(() => {}),
       onCommand: (fn) => listen('media:command', (e) => fn(e.payload)),
       thumbarIcons: (icons) => invoke('thumbar_icons', { icons }).catch(() => {}),
-      appIcon: () => {}, // значок приложения теперь встроен при сборке
+      appIcon: (mono) => invoke('sugar_mark', { mono }).catch(() => {}),
     },
     recap: {
       state: () => invoke('recap_state'),
-      build: (year) => invoke('recap_build', { year: Number(year) }),
+      build: (year, force = false) => invoke('recap_build', { year: Number(year), force }),
       sync: () => invoke('recap_sync'),
       localUpsert: (event) => invoke('recap_local_upsert', { event }),
     },
@@ -122,6 +155,7 @@
     clipboard: (text) => invoke('clipboard_write', { text: String(text || '') }),
     readClipboard: () => invoke('clipboard_read'),
     media: {
+      artwork: (url) => invoke('track_artwork', { url }),
       pick: async (key, kind) => {
         try {
           return await invoke('media_pick', { key, kind });
@@ -154,8 +188,16 @@
     },
     // автосинхронизация клипа по звуку
     sync: {
-      prepare: (trackId) => invoke('sync_prepare', { trackId: String(trackId) }),
-      measure: (trackId, seconds, lo, hi) => invoke('sync_measure', { trackId: String(trackId), seconds, lo, hi }),
+      prepare: async (id) => {
+        const trackId=reference(id);
+        if(trackId.startsWith('nova-file-')){
+          const bytes=await Originals.sampleFile(id,trackId);
+          return invoke('sync_file',bytes,{headers:{'x-nova-file':trackId}});
+        }
+        return invoke('sync_prepare',{trackId});
+      },
+      local: (trackId, samples) => invoke('sync_local', { trackId: reference(trackId), samples }),
+      measure: (trackId, seconds, lo, hi) => invoke('sync_measure', { trackId: reference(trackId), seconds, lo, hi }),
       device: () => invoke('sync_device'),
     },
     update: {
@@ -195,7 +237,13 @@
   const win = (action) => invoke('win_action', { action });
 
   // Области, помеченные в CSS как -webkit-app-region: drag, перетаскивают окно (как было в Electron)
-  function dragRegion(el) {
+  function dragRegion(el,y) {
+    // WebView2 hit-tests pseudo-elements against their owner. Keep blank title space
+    // draggable even when a scene, film or panel covers the normal titlebar.
+    if(!el?.closest || el.closest('button,a,input,textarea,select,label,summary,[contenteditable],[draggable=true],.no-drag,[data-act],[role=button],[role=link],[role=slider],[role=tab],.slider,#searchPill,.win-controls,.window-controls,.ov-dialog,.nd-sheet,.menu'))return false;
+    // У полноэкранного плеера есть семантика диалога, но его верхняя
+    // полоска по-прежнему заменяет системный заголовок окна.
+    if(y>=0 && y<44 && !el.closest('iframe,video,[role=dialog]:not(#nowPlaying),.modal'))return true;
     for (; el && el.nodeType === 1; el = el.parentElement) {
       if (el.closest && el.matches('button, a, input, textarea, select, label, [contenteditable], .no-drag')) return false;
       const cs = getComputedStyle(el);
@@ -208,7 +256,7 @@
   document.addEventListener(
     'mousedown',
     (e) => {
-      if (MOBILE || e.button !== 0 || !dragRegion(e.target)) return;
+      if (MOBILE || e.button !== 0 || !dragRegion(e.target,e.clientY)) return;
       e.preventDefault();
       if (e.detail === 2) win('toggleMaximize').then(setMax);
       else win('drag');
@@ -233,9 +281,51 @@
     const box = document.createElement('div');
     box.className = 'win-ctrls';
     box.innerHTML = `<button class="wc-min" title="Свернуть" data-wc="minimize">${ICONS.min}</button><button class="wc-max" title="Развернуть" data-wc="toggleMaximize">${ICONS.max}</button><button class="wc-close" title="Закрыть" data-wc="close">${ICONS.close}</button>`;
+    let closing = false;
+    // Tauri удерживает системное закрытие, пока установлен обработчик.
+    // Перед повторным win('close') снимаем его, чтобы не вызвать себя снова.
+    const closeWindow = async () => {
+      if (closing) return;
+      closing = true;
+      let timer;
+      try {
+        await Promise.race([
+          Promise.allSettled([window.Player?.save(), flushSettings()]).then(results => {
+            const failed = results.find(result => result.status === 'rejected');
+            if (failed) throw failed.reason;
+          }),
+          new Promise(resolve => { timer = setTimeout(resolve, 1200); }),
+        ]);
+      } catch (error) {
+        console.warn('Не удалось сохранить очередь или настройки перед закрытием', error);
+      } finally {
+        clearTimeout(timer);
+      }
+      try {
+        const unlisten = await closeListener;
+        if (unlisten) await unlisten();
+        await win('close');
+      } catch (error) {
+        closing = false;
+        console.warn('Не удалось закрыть окно', error);
+      }
+    };
+    const closeListener = T.window.getCurrentWindow().onCloseRequested(event => {
+      event.preventDefault();
+      void closeWindow();
+    }).catch(error => {
+      console.warn('Не удалось подключить сохранение при закрытии окна', error);
+    });
+    // Перезагрузка WebView не должна оставлять в Tauri старый перехватчик закрытия.
+    window.addEventListener('pagehide', (event) => {
+      if (closing || event.persisted) return;
+      void closeListener.then(unlisten => unlisten?.()).catch(() => {});
+    }, { once: true });
     box.addEventListener('click', (e) => {
       const b = e.target.closest('[data-wc]');
-      if (b) win(b.dataset.wc).then(setMax);
+      if (!b || closing) return;
+      if (b.dataset.wc === 'close') void closeWindow();
+      else win(b.dataset.wc).then(setMax);
     });
     document.body.appendChild(box);
     maxBtn = box.querySelector('.wc-max');

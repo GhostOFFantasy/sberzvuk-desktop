@@ -1,0 +1,340 @@
+/* Zvuk Nova · финальная оптическая и функциональная полировка обеих тем. */
+html, body { background: #070b12; }
+
+/* Фокус остаётся на общем поле, а не на вложенном прямоугольнике input. */
+.search-pill input,
+.search-pill input:focus,
+.search-pill input:focus-visible,
+body.design-liquid .search-pill input:focus-visible {
+  outline: 0 !important;
+  outline-offset: 0 !important;
+  box-shadow: none !important;
+}
+.search-pill:focus-within { border-color: color-mix(in srgb, var(--accent) 48%, transparent); }
+
+/* Табличные заголовки — типографический разделитель, а не отчуждённая карточка. */
+body:not(.design-classic) .tracks-head,
+body.design-liquid .tracks-head {
+  margin-bottom: 3px;
+  border: 0;
+  border-radius: 0;
+  color: var(--text-3);
+  background: transparent;
+  box-shadow: inset 0 -1px 0 rgba(205,229,250,.09);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: .12em;
+}
+body:not(.design-classic) .tracks-head:hover { background: transparent; }
+
+/* Одинаковая геометрия и полное использование панели выбора стиля. */
+.set-card:has(> .design-tiles:only-child) { padding: 12px; }
+body .design-tiles,
+body.design-liquid .design-tiles {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+}
+body .design-tile {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 164px;
+  box-sizing: border-box;
+}
+body .design-tile .pv { width: 100%; min-height: 104px; flex: 1; }
+body .design-tile > b { margin-top: 12px; }
+body .design-tile > span { line-height: 1.4; }
+@container track-view (max-width: 600px) {
+  body .design-tiles, body.design-liquid .design-tiles { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Небольшая одноразовая карточка у кнопки Telegram после смены версии. */
+.telegram-update-note {
+  position: fixed;
+  z-index: 220;
+  display: grid;
+  grid-template-columns: 36px minmax(0,1fr) 28px;
+  gap: 11px;
+  width: 332px;
+  padding: 14px;
+  border: 1px solid rgba(145,201,238,.24);
+  border-radius: 20px;
+  color: var(--text);
+  background: linear-gradient(140deg, rgba(145,201,238,.1), transparent 45%), rgba(12,21,34,.97);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.16), 0 22px 64px rgba(0,3,12,.48);
+  animation: tgNoteIn .4s cubic-bezier(.22,1,.36,1);
+  -webkit-app-region: no-drag;
+}
+.telegram-update-note::before { content: ''; position: absolute; top: -6px; right: 16px; width: 12px; height: 12px; border-left: 1px solid rgba(145,201,238,.24); border-top: 1px solid rgba(145,201,238,.24); background: #101c2a; transform: rotate(45deg); }
+.telegram-update-note.out { opacity: 0; transform: translateY(-7px) scale(.98); transition: opacity .22s ease, transform .22s ease; }
+.tg-note-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; color: #cceeff; background: rgba(68,167,220,.16); }
+.tg-note-icon .i { width: 19px; height: 19px; }
+.telegram-update-note > div { min-width: 0; }
+.telegram-update-note b { display: block; font-size: 12px; line-height: 1.3; }
+.telegram-update-note p { margin: 5px 0 10px; color: var(--text-2); font-size: 10px; line-height: 1.5; }
+.telegram-update-note .btn { height: 31px; padding-inline: 11px; font-size: 10px; }
+.telegram-update-note > .icon-btn { width: 28px; height: 28px; }
+.telegram-update-note > .icon-btn .i { width: 14px; height: 14px; }
+@keyframes tgNoteIn { from { opacity: 0; transform: translateY(-9px) scale(.97); } to { opacity: 1; transform: none; } }
+
+/* Стабильный кадр при быстрой навигации и восстановлении из панели задач. */
+body.design-liquid.ui-nav-transition :is(.player, .search-pill, .profile-chip, .glass-menu, .modal, .modal-card, .ctx, .suggest, .toast, .np-eq, .vz-panel),
+body.design-liquid.win-restoring :is(.player, .search-pill, .profile-chip, .glass-menu, .modal, .modal-card, .ctx, .suggest, .toast, .np-eq, .vz-panel) {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+body.design-liquid.ui-nav-transition .view.enter { animation: lgSafeViewIn .26s cubic-bezier(.22,1,.36,1); }
+body.design-liquid.win-restoring *, body.design-liquid.win-restoring *::before, body.design-liquid.win-restoring *::after { transition: none !important; }
+body.design-liquid.win-restoring :is(.blob, .bg-art, .view.enter) { animation: none !important; }
+@keyframes lgSafeViewIn { from { transform: translate3d(0,9px,0); } to { transform: none; } }
+
+/* Общая оптика контекстных иконок. */
+.ctx .mi { align-items: center; }
+.ctx .mi > .i { display: inline-flex; flex: 0 0 18px; align-items: center; justify-content: center; width: 18px; height: 18px; line-height: 0; }
+.ctx .mi > .i > svg { display: block; width: 100%; height: 100%; }
+
+@media (prefers-reduced-motion: reduce) {
+  .telegram-update-note { animation: none; }
+  body.design-liquid.ui-nav-transition .view.enter { animation: none; }
+}
+
+
+/* Выбранная сцена «Жидкий проигрыватель»: одна оптика для большой и узкой панели. */
+body.design-liquid .home-wave .home-orbit-stage.lg-flow-player {
+  position: relative;
+  inset: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  min-width: 0;
+  min-height: 270px;
+  margin: 24px 0 24px 12px;
+  padding: 20px;
+  overflow: hidden;
+  border: 1px solid rgba(235,246,255,.16);
+  border-radius: 28px;
+  color: var(--text);
+  background: linear-gradient(145deg, rgba(255,255,255,.11), rgba(255,255,255,.025) 42%), rgba(13,22,37,.7);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.2), 0 22px 56px rgba(0,3,12,.3);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  pointer-events: auto;
+  box-sizing: border-box;
+}
+.lg-flow-topline { position: relative; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--text-3); font-size: 7px; font-weight: 650; letter-spacing: .13em; }
+.lg-flow-topline > span { display: flex; align-items: center; gap: 7px; }
+.lg-flow-topline i { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 65%, transparent); }
+.lg-flow-topline small { color: color-mix(in srgb, var(--accent) 72%, var(--text-3)); font-size: 7px; }
+body.design-liquid .home-wave .lg-flow-canvas {
+  position: absolute;
+  inset: 52px -12% 68px;
+  z-index: 1;
+  display: block !important;
+  width: 124%;
+  height: calc(100% - 120px);
+  opacity: .72;
+  filter: saturate(1.2);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+  pointer-events: none;
+}
+.lg-flow-playback { position: relative; z-index: 3; display: flex; align-items: center; gap: 16px; min-width: 0; margin: auto 0; padding: 24px 0; }
+body.design-liquid .lg-flow-player .home-wave-play {
+  position: relative;
+  inset: auto;
+  display: grid;
+  flex: 0 0 78px;
+  place-items: center;
+  width: 78px;
+  height: 78px;
+  margin: 0;
+  border: 1px solid rgba(255,255,255,.3);
+  border-radius: 25px;
+  color: #10231d;
+  background: radial-gradient(circle at 28% 16%, rgba(255,255,255,.6), transparent 42%), linear-gradient(135deg, var(--accent), var(--accent-2));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 18px 44px color-mix(in srgb, var(--accent) 24%, transparent);
+  transform: none;
+  transition: transform .28s var(--lg-ease), box-shadow .25s ease;
+}
+body.design-liquid .lg-flow-player .home-wave-play:hover { transform: translateY(-3px) scale(1.035); box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 24px 54px color-mix(in srgb, var(--accent) 34%, transparent); }
+body.design-liquid .lg-flow-player .home-wave-play:active { transform: scale(.94); }
+body.design-liquid .lg-flow-player .home-wave-play > .i { width: 29px; height: 29px; color: #10231d; filter: none; }
+.lg-flow-copy { display: flex; flex-direction: column; min-width: 0; }
+.lg-flow-copy > small { color: var(--accent); font-size: 7px; font-weight: 700; letter-spacing: .13em; }
+.lg-flow-copy > b { margin-top: 7px; overflow: hidden; font-family: var(--font-display); font-size: 17px; font-weight: 650; letter-spacing: -.025em; text-overflow: ellipsis; white-space: nowrap; }
+.lg-flow-copy > span { margin-top: 6px; overflow: hidden; color: var(--text-3); font-size: 10px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+body.design-liquid .lg-flow-player .home-scope-caption { position: relative; inset: auto; display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; width: 100%; margin: 0; padding-top: 13px; border-top: 1px solid rgba(235,246,255,.1); transform: none; }
+body.design-liquid .lg-flow-player .home-scope-caption > span { display: block; color: var(--text-3); font-size: 7px; letter-spacing: .13em; }
+body.design-liquid .lg-flow-player .home-scope-caption::after { display: none; }
+body.design-liquid .lg-flow-player .home-scope-caption > b { color: var(--text-2); font-size: 9px; font-weight: 550; }
+@media (max-width: 1180px) {
+  body.design-liquid .home-wave .home-orbit-stage.lg-flow-player { margin-left: 6px; padding: 16px; }
+  .lg-flow-playback { gap: 11px; }
+  body.design-liquid .lg-flow-player .home-wave-play { flex-basis: 64px; width: 64px; height: 64px; border-radius: 21px; }
+  .lg-flow-copy > b { font-size: 14px; }
+  .lg-flow-copy > span { font-size: 9px; }
+  .lg-flow-topline > small { display: none; }
+}
+@media (max-height: 760px) {
+  body.design-liquid .home-wave .home-orbit-stage.lg-flow-player { min-height: 238px; margin-block: 18px; }
+  .lg-flow-playback { padding-block: 14px; }
+}
+
+
+/* Редакционный портрет артиста: высокое разрешение и кадрирование без растяжения. */
+.hero.artist-hero.artist-editorial {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  min-height: 380px;
+  padding: 58px 42% 40px 40px;
+  overflow: hidden;
+  isolation: isolate;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--hero) 28%, #10151d), #10141b 72%);
+  box-sizing: border-box;
+}
+.artist-editorial .hero-bg {
+  position: absolute;
+  inset: -18%;
+  z-index: -2;
+  opacity: .22;
+  filter: blur(42px) saturate(.85);
+  background-size: cover;
+  background-position: center 22%;
+  transform: scale(1.08);
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.artist-editorial-shade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgba(10,14,21,.94) 0%, rgba(10,14,21,.66) 45%, rgba(10,14,21,.08) 78%), linear-gradient(0deg, rgba(8,12,18,.72), transparent 58%); pointer-events: none; }
+.artist-editorial .hero-info { position: relative; z-index: 3; min-width: 0; padding: 0; }
+.artist-editorial .hero-info .kind { color: color-mix(in srgb, var(--accent) 70%, #fff); }
+body .hero.artist-hero.artist-editorial h1 { max-width: 100%; margin: 12px 0 14px; font-size: clamp(46px,5.5vw,78px); line-height: .98; letter-spacing: -.055em; overflow-wrap: anywhere; text-wrap: balance; }
+.artist-portrait {
+  position: absolute;
+  z-index: 1;
+  right: 4.5%;
+  bottom: -8%;
+  width: min(34%, 390px);
+  height: calc(100% - 28px);
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid rgba(240,248,255,.2);
+  border-radius: 180px 180px 26px 26px;
+  background: #141b25;
+  box-shadow: 0 30px 74px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.2);
+}
+.artist-portrait > img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 20%; transform: scale(1.002); }
+.artist-portrait::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255,255,255,.07), transparent 28%, transparent 68%, rgba(7,11,17,.4)); pointer-events: none; }
+.artist-editorial.no-portrait { padding-right: 40px; }
+body.design-liquid .hero.artist-hero.artist-editorial { border: 1px solid rgba(235,246,255,.13); border-radius: 30px; background: linear-gradient(120deg, color-mix(in srgb, var(--hero) 23%, #101724), #0c131f 74%); box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 24px 58px rgba(0,3,12,.24); }
+body.design-liquid .artist-portrait { border-radius: 190px 190px 32px 32px; }
+@media (max-width: 1100px) {
+  .hero.artist-hero.artist-editorial { min-height: 340px; padding-left: 30px; padding-right: 41%; }
+  .artist-portrait { right: 3%; width: 35%; }
+  body .hero.artist-hero.artist-editorial h1 { font-size: clamp(40px,5.4vw,62px); }
+}
+
+
+/* Исправления каскада после визуального аудита. */
+body.design-liquid .home-wave {
+  display: grid;
+  grid-template-columns: minmax(0,1.08fr) minmax(320px,.92fr);
+  align-items: stretch;
+  gap: 28px;
+  height: 370px;
+  min-height: 370px;
+  padding: 0 0 0 38px;
+}
+body.design-liquid .home-wave .wave-text { align-self: center; max-width: none; min-width: 0; padding: 34px 0; }
+body.design-liquid .home-wave .wave-text h2 { font-size: clamp(38px,4vw,56px); }
+body.design-liquid .home-wave .home-orbit-stage.lg-flow-player { align-self: stretch; min-height: 0; height: auto; margin: 24px 24px 24px 0; }
+body.design-liquid #nowPlaying .lg-cinema-chip > .lg-cinema-head { display: grid; grid-template-columns: 72px minmax(0,1fr); align-items: center; gap: 12px; }
+#nowPlaying #sidePanel.liquid-inline-queue { height: min(560px,calc(100dvh - 198px)); bottom: auto; }
+@media (max-width: 1180px) {
+  body.design-liquid .home-wave { grid-template-columns: minmax(0,1fr) minmax(280px,.86fr); gap: 18px; padding-left: 28px; }
+  body.design-liquid .home-wave .wave-text h2 { font-size: 40px; }
+  body.design-liquid .home-wave .home-orbit-stage.lg-flow-player { margin: 20px 20px 20px 0; }
+}
+@media (max-height: 720px) {
+  body.design-liquid #nowPlaying .lg-cinema-chip > .lg-cinema-head { grid-template-columns: 56px minmax(0,1fr); gap: 10px; }
+}
+@media (max-width: 760px) {
+  body.design-liquid .home-wave { grid-template-columns: 1fr; height: auto; min-height: 0; padding: 28px; }
+  body.design-liquid .home-wave .home-orbit-stage.lg-flow-player { min-height: 250px; margin: 0; }
+  #nowPlaying #sidePanel.liquid-inline-queue { height: auto; max-height: calc(100dvh - 306px); }
+}
+
+
+/* Очередь не перекрывает собственную кнопку: повторный физический клик всегда доступен. */
+#nowPlaying #sidePanel.liquid-inline-queue { top: 112px; height: min(560px,calc(100dvh - 252px)); }
+@media (max-width: 760px) {
+  #nowPlaying #sidePanel.liquid-inline-queue { top: 170px; height: auto; max-height: calc(100dvh - 360px); }
+}
+
+
+/* Вторая серия исправлений плеера по кадрам пользователя. */
+body.design-liquid #liquidLyricsView { top: 112px; }
+body.design-liquid .lg-lyrics-document > header { display: none; }
+body.design-liquid #liquidLyricsSlot { height: 100%; }
+body.design-liquid .lg-lyrics-overview {
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+body.design-liquid .lg-lyrics-overview > div:last-child { padding: 0; }
+
+/* Всплывающий эквалайзер не ограничен paint-контейнером нижнего пульта. */
+body.design-liquid #nowPlaying .lg-dock { contain: layout; overflow: visible; }
+body.design-liquid #nowPlaying #npEq {
+  left: auto;
+  right: 0;
+  bottom: calc(100% + 14px);
+  max-height: calc(100dvh - 150px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  transform: none;
+  animation: npEqLiquidIn .24s var(--lg-player-ease);
+  scrollbar-width: thin;
+}
+@keyframes npEqLiquidIn { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
+
+/* В клипе — крупная текущая строка и ещё три следующих, без увеличения ширины. */
+.lg-cinema-lyrics-list { display: flex; flex-direction: column; gap: 10px; }
+.lg-cinema-lyrics-list > #liquidClipLyric {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: -.015em;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.lg-cinema-lyrics-list > small {
+  display: block;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 14px;
+  font-style: normal;
+  line-height: 1.42;
+  text-overflow: ellipsis;
+  white-space: normal;
+}
+.lg-cinema-lyrics-list > small[hidden] { display: none; }
+.liquid-cinema.lyrics-on .lg-cinema-lyrics { max-height: 250px; padding: 14px; }
+@media (max-height: 720px) {
+  body.design-liquid #liquidLyricsView { top: 96px; }
+  .liquid-cinema.lyrics-on .lg-cinema-lyrics { max-height: 220px; padding: 12px; }
+  .lg-cinema-lyrics-list { gap: 8px; }
+  .lg-cinema-lyrics-list > #liquidClipLyric { font-size: 16px; }
+  .lg-cinema-lyrics-list > small { font-size: 13px; }
+}

@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 
 pub struct RecapStore {
     conn: Mutex<Connection>,
-    pub remote_sync: tokio::sync::Mutex<()>,
+    pub remote_sync: tokio::sync::Mutex<Option<(u64, std::time::Instant)>>,
 }
 
 #[derive(Debug)]
@@ -83,7 +83,7 @@ impl RecapStore {
         )?;
         Ok(Self {
             conn: Mutex::new(conn),
-            remote_sync: tokio::sync::Mutex::new(()),
+            remote_sync: tokio::sync::Mutex::new(None),
         })
     }
 
@@ -260,7 +260,7 @@ impl RecapStore {
             by_track.entry(&local.track_id).or_default().push(index);
         }
         let mut used_local = vec![false; locals.len()];
-        let mut matched_remote = vec![false; remotes.len()];
+        let mut first_candidate: HashMap<&str, usize> = HashMap::new();
         let mut matched_pairs: HashMap<usize, usize> = HashMap::new();
         const TOLERANCE: i64 = 90_000;
 
@@ -269,14 +269,24 @@ impl RecapStore {
                 continue;
             };
             let mut best: Option<(i64, usize)> = None;
-            for &local_index in candidates {
+            // Обе выборки отсортированы по времени. Завершившиеся и уже
+            // сопоставленные сессии из начала списка больше не понадобятся.
+            let first = first_candidate.entry(&remote.track_id).or_default();
+            while let Some(&i) = candidates.get(*first) {
+                if !used_local[i] && remote.played_ms <= locals[i].last_active_ms + TOLERANCE {
+                    break;
+                }
+                *first += 1;
+            }
+            for &local_index in &candidates[*first..] {
                 if used_local[local_index] {
                     continue;
                 }
                 let local = &locals[local_index];
-                if remote.played_ms < local.started_ms - TOLERANCE
-                    || remote.played_ms > local.last_active_ms + TOLERANCE
-                {
+                if remote.played_ms < local.started_ms - TOLERANCE {
+                    break;
+                }
+                if remote.played_ms > local.last_active_ms + TOLERANCE {
                     continue;
                 }
                 let distance = if remote.played_ms < local.started_ms {
@@ -294,43 +304,44 @@ impl RecapStore {
             }
             if let Some((_, local_index)) = best {
                 used_local[local_index] = true;
-                matched_remote[remote_index] = true;
                 matched_pairs.insert(remote_index, local_index);
             }
         }
 
-        let mut events = Vec::new();
-        for (remote_index, remote) in remotes.iter().enumerate() {
+        let mut events = Vec::with_capacity(remotes.len() + locals.len() - matched_pairs.len());
+        for (remote_index, remote) in remotes.into_iter().enumerate() {
             if remote.played_ms < start_ms || remote.played_ms >= end_ms {
                 continue;
             }
             let pair = matched_pairs.get(&remote_index).map(|&i| &locals[i]);
-            events.push(json!({
+            let mut event = json!({
                 "id": format!("zvuk:{}", remote.key),
                 "trackId": remote.track_id,
                 "playedMs": remote.played_ms,
-                "track": remote.track,
                 "sources": if pair.is_some() { json!(["zvuk", "app"]) } else { json!(["zvuk"]) },
                 "listenedMs": pair.map(|v| v.listened_ms),
                 "completed": pair.map(|v| v.completed),
                 "source": pair.map(|v| v.source.as_str()),
-            }));
+            });
+            event["track"] = remote.track;
+            events.push(event);
         }
-        for (local_index, local) in locals.iter().enumerate() {
+        for (local_index, local) in locals.into_iter().enumerate() {
             if used_local[local_index] || local.started_ms < start_ms || local.started_ms >= end_ms
             {
                 continue;
             }
-            events.push(json!({
+            let mut event = json!({
                 "id": format!("app:{}", local.id),
                 "trackId": local.track_id,
                 "playedMs": local.started_ms,
-                "track": local.track,
                 "sources": ["app"],
                 "listenedMs": local.listened_ms,
                 "completed": local.completed,
                 "source": local.source,
-            }));
+            });
+            event["track"] = local.track;
+            events.push(event);
         }
         events.sort_by_key(|event| event.get("playedMs").and_then(Value::as_i64).unwrap_or(0));
         let matched = matched_pairs.len();
@@ -363,6 +374,8 @@ impl RecapStore {
                     .is_empty()
             })
             .map(|(id, _)| id)
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
             .collect()
     }
 
@@ -402,12 +415,13 @@ impl RecapStore {
     pub fn genre_map(&self, release_ids: &[String]) -> HashMap<String, Vec<String>> {
         let conn = self.conn.lock().unwrap();
         let mut out = HashMap::new();
+        let Ok(mut query) =
+            conn.prepare("SELECT genres_json FROM release_genres WHERE release_id = ?1")
+        else {
+            return out;
+        };
         for id in release_ids {
-            if let Ok(raw) = conn.query_row(
-                "SELECT genres_json FROM release_genres WHERE release_id = ?1",
-                params![id],
-                |row| row.get::<_, String>(0),
-            ) {
+            if let Ok(raw) = query.query_row(params![id], |row| row.get::<_, String>(0)) {
                 if let Ok(genres) = serde_json::from_str::<Vec<String>>(&raw) {
                     out.insert(id.clone(), genres);
                 }

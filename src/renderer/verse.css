@@ -1,0 +1,52 @@
+/* Keep the line's inline flow and animate a single word, also after wrapping. */
+.v-live,.v-rest {
+  --verse-color:var(--np-highlight,var(--accent,#f7ce86));
+  --v-unlit:color-mix(in srgb,var(--text,#fff) 70%,transparent);
+}
+#nowPlaying .v-live,#nowPlaying .v-rest {
+  --verse-color:var(--np-highlight,var(--nd-paint,#f7ce86));
+  --v-unlit:#eef4ffab;
+}
+body.design-agata #nowPlaying :is(.v-live,.v-rest){
+  --verse-color:var(--ag-sign,#ffd481)
+}
+.np-verse,.v-live { transition:opacity .24s }
+body .v-fade { opacity:.63 }
+body .v-live .v-word {
+  display:inline; font:inherit; letter-spacing:inherit; white-space:inherit;
+  color:var(--v-unlit); -webkit-text-fill-color:currentColor; text-shadow:none;
+  -webkit-box-decoration-break:slice; box-decoration-break:slice;
+}
+body .v-live .v-word.v-done {color:var(--verse-color)}
+body .v-live .v-word.v-now {
+  background-image:linear-gradient(90deg,var(--verse-color) calc(var(--v-p,0%) - 6%),currentColor calc(var(--v-p,0%) + 6%));
+  background-clip:text; -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+}
+body .v-live .v-word.v-now {text-shadow:0 0 .56em color-mix(in srgb,var(--verse-color) 20%,transparent)}
+body .v-rest {
+  display:inline-flex; align-items:center; justify-content:center; flex-direction:row;
+  vertical-align:middle; gap:.3em; padding:.12em .22em; line-height:1; color:var(--verse-color);
+  animation:v-in .28s cubic-bezier(.16,1,.3,1) both;
+}
+.v-rest svg { width:1.28em;height:1.28em;fill:currentColor;transform-origin:50% 70%;margin-right:.12em;
+  filter:drop-shadow(0 0 .25em color-mix(in srgb,currentColor 34%,transparent)) }
+.v-rest i { width:.2em;height:.2em;border-radius:50%;background:currentColor;opacity:.27;transition:opacity .16s,transform .16s }
+.v-rest.v-outro i {display:none}
+.v-rest:is([data-count="1"],[data-count="2"],[data-count="3"]) i:first-of-type,
+.v-rest:is([data-count="2"],[data-count="3"]) i:nth-of-type(2),.v-rest[data-count="3"] i {
+  opacity:1; transform:scale(1.25); box-shadow:0 0 .32em currentColor
+}
+@keyframes v-in {from{opacity:0;transform:scale(.88) translateY(.15em)}to{transform:none}}
+body .v-settings {display:grid;gap:10px;padding:12px 0 16px;min-width:0;border-bottom:1px solid #ffffff0f}
+.v-settings strong,.v-model b {font-weight:620;font-size:15px}
+body .v-settings .ns-group {display:flex;flex-wrap:wrap;width:100%;max-width:100%;height:auto}
+body .v-settings .ns-group button {flex:1 1 auto;padding:9px 10px;white-space:nowrap;min-height:36px}
+.v-settings p {color:var(--text-2);font-size:13px;line-height:1.45;margin:0}
+.v-model {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:8px}
+.v-model #verseInstall:disabled {color:var(--accent);border:0;background:transparent;opacity:1}
+.v-model #verseInstall[data-ready]::before {content:"✓";margin-right:5px}
+.verse-fallback {display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;color:var(--text-2);font-size:13px;margin:6px 0 16px}
+body:is(.reduce-motion,.perf-eco) :is(.v-rest,.v-rest i,.np-verse,.v-live),.np-quiet .v-rest {animation:none;transition:none}
+@media (prefers-reduced-motion:reduce){.v-rest,.v-rest i,.np-verse,.v-live {animation:none!important;transition:none!important}}
+@media (forced-colors:active){body .v-live .v-word.v-now {background:none;-webkit-text-fill-color:currentColor;text-decoration:underline}}
+

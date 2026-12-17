@@ -4,6 +4,18 @@
   const ORIGIN = 'https://www.youtube-nocookie.com';
   const mounts = new Set(); // { box, iframe, videoId, ready, state, time, timeAt, lastSeek, ro }
   const listeners = new Set();
+  // Поиск и правки сохраняют целую запись. Для одной песни выполняем их
+  // последовательно, не задерживая переход к другой песне.
+  const pending = new Map();
+  function enqueue(id, task) {
+    const result = (pending.get(id) || Promise.resolve()).then(task);
+    const cleanup = () => {
+      if (pending.get(id) === tail) pending.delete(id);
+    };
+    const tail = result.then(cleanup, cleanup);
+    pending.set(id, tail);
+    return result;
+  }
   // Качество клипа: высота кадра → код YouTube
   const QUALITY = { 480: 'large', 720: 'hd720', 1080: 'hd1080', 1440: 'hd1440', 2160: 'hd2160' };
   // Высота плеера для каждого качества (подобрано проверкой): для низких YouTube «округляет вверх»
@@ -15,10 +27,9 @@
   const YT_CHROME_HIDDEN_MS = 100;
   // Небольшой запас на запуск: прежние полторы секунды заметно задерживали первый кадр.
   const START_LEAD = 0.35;
-  // Не сокращать ниже 4 с: более короткие фрагменты теряют надёжность на повторах и тихих местах.
+  // Короткая проба принимается только при явном пике и независимом подтверждении.
+  const FAST_S = 2;
   const CAPTURE_S = 4;
-  // Вступление песни (секунды): там замер клипа «на месте» ненадёжен — слушаем середину песни
-  const INTRO_S = 20;
   const QNAME = { tiny: '144p', small: '240p', medium: '360p', large: '480p', hd720: '720p', hd1080: '1080p', hd1440: '1440p', hd2160: '4K', highres: '8K' };
   const QLIST = [
     ['auto', 'Авто'],
@@ -106,6 +117,9 @@
     message: '',
     _seq: 0,
 
+    get local() { return Boolean(this.entry?.local); },
+    _failed: new Set(),
+    variants: null,
     get videoId() {
       const e = this.entry;
       if (!e) return null;
@@ -115,13 +129,14 @@
     get info() {
       const e = this.entry;
       if (!e) return null;
-      if (e.manual) return { id: e.manual, title: 'Ваша ссылка', channel: 'YouTube' };
+      if (e.manual && e.selected?.id === e.manual) return e.selected;
+      if (e.manual) return e.cands?.find(c => c.id === e.manual) || { id: e.manual, title: 'Ваша ссылка', channel: 'YouTube' };
       return e.pick != null && e.cands ? e.cands[e.pick] : null;
     },
     /** Сдвиг клипа: при автосинхронизации — измеренный по звуку, иначе ручной. */
     get offset() {
       const a = this.autoInfo;
-      if (this.auto && a) return a.offset;
+      if (this.auto && a) return ClipSync.sectionAt(a, Player.audio.currentTime).offset;
       return (this.entry && this.entry.offset) || 0;
     },
     get manualOffset() {
@@ -135,13 +150,45 @@
     /** Результат измерения для текущего ролика: { vid, offset, score, lat, at }. */
     get autoInfo() {
       const e = this.entry;
-      const a = e && e.auto;
+      const source=Player.stream?.syncKey;
+      const a = source ? e?.auto?.versions?.[source] : e?.auto;
       // Неподтверждённые 3-секундные замеры пересчитываем; ручную фиксацию и старые удачные сохраняем.
       return a && a.vid === this.videoId && a.ver === ClipSync.VERSION && (a.locked || a.captureMs !== 3000) && typeof a.offset === 'number' && isFinite(a.offset) && (!a.rate || (a.rate >= 0.97 && a.rate <= 1.03)) ? a : null;
     },
     get rate() {
       const a = this.autoInfo;
-      return this.auto && a && a.rate ? a.rate : 1;
+      return this.auto && a ? ClipSync.sectionAt(a, Player.audio.currentTime)?.rate || 1 : 1;
+    },
+    position(time) {
+      const model = this.auto && this.autoInfo;
+      return model ? ClipSync.position(model, time) : time + this.manualOffset;
+    },
+    get visible() {
+      for (const m of mounts) if (m.box.isConnected && m.box.classList.contains('clip-on')) return true;
+      return false;
+    },
+    gap() {
+      if (this.status !== 'ok' || this._cal || !this.videoId || !this._currentTrack(this.trackId)) return null;
+      let dur = Number(this.info?.dur);
+      for (const m of mounts) {
+        if (m.videoId === this.videoId && m.dur > 0 && (m.video || !dur)) { dur = m.dur; break; }
+      }
+      const end = dur > 0 ? dur - (this.local ? 0 : .4) : Infinity;
+      const model = (this.auto && this.autoInfo) || { offset: this.manualOffset };
+      return ClipSync.videoGap(model, Player.audio.currentTime, end, Player.audio.duration || Player.current.duration || Infinity);
+    },
+    get hidden() { return Boolean(this._hidden); },
+    set hidden(value) {
+      this._hidden = value;
+      if (!value || this._cal) {
+        if (mounts.size) startSync();
+        return;
+      }
+      for (const m of mounts) {
+        if (m.video) m.video.pause();
+        if (m.iframe && m.ready) cmd(m, 'pauseVideo');
+      }
+      stopSync();
     },
     get syncMode() {
       if (!this.auto) return 'manual';
@@ -153,24 +200,34 @@
       this._calSeq++;
       this._cal = false;
       this.sync = { state: 'idle', message: '' };
+      // Не ждём завершения замера, чтобы вернуть звук основному плееру.
+      for (const m of mounts) {
+        cmd(m, 'mute');
+        noCaptions(m);
+        setRate(m, this.rate);
+      }
       AudioFX.duck(false);
+      resetMounts();
       return true;
     },
     /** Авто — осторожное удержание; заблокировано — только ручная поправка; вручную — без аудиозахвата. */
-    async setSyncMode(mode) {
+    setSyncMode(mode) {
       this.cancelCalibration();
+      return this._forTrack(() => this._setSyncMode(mode));
+    },
+    async _setSyncMode(mode) {
       if (mode === 'manual') {
         const off = this.offset;
         this.setAuto(false);
-        await this._update({ offset: Math.round(off * 1000) / 1000 });
+        await this._save({ offset: Math.round(off * 1000) / 1000 });
       } else if (mode === 'locked') {
         if (!this.auto) this.setAuto(true);
         const a = this.autoInfo;
-        if (a) await this._update({ auto: { ...a, locked: true } });
+        if (a) await this._save({ auto: { ...a, locked: true } });
       } else {
         if (!this.auto) this.setAuto(true);
         const a = this.autoInfo;
-        if (a && a.locked) await this._update({ auto: { ...a, locked: false } });
+        if (a && a.locked) await this._save({ auto: { ...a, locked: false } });
         if (!this.autoInfo && Player.current) this.requestSync(Player.current.id);
       }
       resetMounts();
@@ -198,8 +255,8 @@
         toast('Клип подстроен по нескольким фрагментам — трек играет сначала', { iconName: 'check', ms: 2600 });
         return 'restart';
       }
-      const exp = Player.audio.currentTime * this.rate + this.offset;
-      for (const m of mounts) if (m.ready) jumpClip(m, exp, 'calibrated');
+      const exp = this.position(Player.audio.currentTime);
+      for (const m of mounts) if (m.ready && exp >= 0) jumpClip(m, exp, 'calibrated');
       toast('Клип подстроен по нескольким фрагментам — позиция трека сохранена', { iconName: 'check', ms: 2600 });
       return 'hold';
     },
@@ -225,6 +282,8 @@
       this._calSeq++;
       this._cal = false;
       this._calKey = '';
+      this._retryMeasure = null;
+      this._wantTrack = null;
       this.sync = { state: 'idle', message: '' };
       AudioFX.duck(false);
       for (const m of mounts) {
@@ -237,19 +296,31 @@
       this._emit();
     },
 
-    /** Два коротких независимых фрагмента; третий — только при неоднозначности. */
+    /** Начинаем с двух окон, при неоднозначности или монтаже проверяем дополнительные участки. */
     async calibrate(force = false) {
-      if (this._cal || !this.auto) return;
+      if (this._cal || !this.auto || this.autoInfo?.locked) return;
       const set = (state, message = '', phase = state, detail = {}) => {
         this.sync = { state, message, phase, ...detail };
         this._emit();
       };
-      const m = [...mounts].reverse().find((x) => x.iframe && x.ready && x.box.isConnected);
+      const m = [...mounts].reverse().find((x) => (x.iframe || x.video) && x.ready && x.box.isConnected);
       const a = Player.audio;
-      if (!m) return set('wait', 'Клип ещё загружается — подстройка начнётся после запуска');
+      if (!m || m.state !== 1) {
+        if (this.status === 'error') return set('fail', this.message);
+        this._retryMeasure = force && this.videoId;
+        this._wantTrack = this.trackId;
+        this._calKey = '';
+        return set('wait', a.paused ? 'Включите музыку для подстройки' : 'Подстройка начнётся после запуска клипа');
+      }
       if (this.status !== 'ok' || !this.trackId || !this.videoId) return set('wait', 'Сначала дождитесь загрузки клипа');
       if (!force && this.autoInfo) return;
-      if (a.paused) return set('wait', 'Включите музыку — подстройка начнётся сама');
+      if (a.paused) {
+        this._retryMeasure = force && this.videoId;
+        this._wantTrack = this.trackId;
+        this._calKey = '';
+        return set('wait', 'Включите музыку — подстройка начнётся сама');
+      }
+      this._retryMeasure = null;
       const tid = this.trackId;
       const vid = this.videoId;
       const key = tid + '|' + vid;
@@ -260,7 +331,7 @@
       this._wantTrack = tid;
       this._cal = true;
       const began = performance.now();
-      const still = () => seq === this._calSeq && this.trackId === tid && this.videoId === vid && this.auto && !a.paused && !this.hidden && m.iframe && m.box.isConnected;
+      const still = () => seq === this._calSeq && this.trackId === tid && this.videoId === vid && this.auto && !a.paused && !this.hidden && (m.iframe || m.video) && mounts.has(m) && m.box.isConnected;
       const restore = () => {
         if (seq !== this._calSeq && this._cal) return;
         cmd(m, 'mute');
@@ -275,6 +346,24 @@
         const prep = await prepareTrack(tid); // обычно уже готов благодаря requestSync()
         if (!still()) throw new Error('cancel');
         const T = (prep && prep.duration) || a.duration || 0;
+
+        if (this.local) {
+          const found = await LocalClips.analyse(tid, this.entry, still, (i, n) =>
+            set('run', n ? `Сравниваем звук файла · ${i} из ${n}` : 'Уточняем переход между участками…', 'measure'));
+          if (!still()) throw new Error('cancel');
+          const auto = {
+            ...found, ver: ClipSync.VERSION, vid, shots: found.n, locked: false,
+            at: Date.now(), elapsedMs: Math.round(performance.now() - began),
+          };
+          const saved = await this._forTrack(() => still() && this._save({ auto }));
+          if (!still()) throw new Error('cancel');
+          if (!saved) throw new Error('Не удалось сохранить синхронизацию файла');
+          this._lastCalibration = auto;
+          resetMounts();
+          set('done', '', 'done', { ...auto });
+          this._restartAfterSync();
+          return;
+        }
 
         set('run', 'Слушаем трек и измеряем задержку…', 'latency');
         cmd(m, 'mute');
@@ -293,31 +382,39 @@
             cmd(m, 'setVolume', [vol]);
           }
           await sleep(70);
+          if (!still()) throw new Error('cancel');
         }
         await sleep(120);
+        if (!still()) throw new Error('cancel');
         if (m.muted === true) throw new Error('YouTube не даёт включить звук клипа — нажмите на клип один раз и повторите');
         if (m.state !== 1) throw new Error('Клип остановился или загружается — включите его и повторите вручную');
 
-        const D = (this.info && this.info.dur) || m.dur || 0;
-        const plan = this._testPlan ? this._testPlan.slice() : shotPlan(T, D, a.currentTime, this.offset);
-        const shots = [];
-        let found = null;
+        const D = m.dur || this.info?.dur || 0;
+        const survey = new ClipSync.Survey(T, D, this.position(a.currentTime), this._testPlan);
+        const shots = survey.shots;
+        let captured = 0;
+        let attempts = 0;
         let silent = 0;
         let noTime = 0;
         let unstable = 0;
-        for (let k = 0; k < plan.length && !found; k++) {
+        for (let probe = survey.next(); probe; probe = survey.next()) {
+          const { target, seconds, index, limit, refine } = probe;
+          const k = index - 1;
           let from = (m.seekWall || 0) + 400;
-          set('run', `Проверяем музыкальный фрагмент… (${k + 1} из ${plan.length})`, 'measure', { shot: k + 1, total: plan.length });
-          if (plan[k] != null) {
-            const t = await seekClip(m, plan[k], still);
+          const title = refine ? 'Уточняем границу вставки' : seconds === CAPTURE_S ? 'Проверяем похожие фрагменты' : 'Сравниваем музыку';
+          set('run', `${title} · замер ${index}`, 'measure', { shot: index, total: limit });
+          if (target != null) {
+            const t = await seekClip(m, target, still);
             if (!still()) throw new Error('cancel');
             if (t == null) continue;
             from = t;
           }
+          captured += seconds;
+          attempts++;
           const clock = sampleClock(() => [a.currentTime, !a.paused && a.readyState >= 3, m.state]);
           let r;
           try {
-            r = await window.zvuk.sync.measure(tid, CAPTURE_S, 0, 1e6);
+            r = await window.zvuk.sync.measure(tid, seconds, 0, 1e6);
           } catch (e) {
             clock.stop();
             if (!still()) throw new Error('cancel');
@@ -327,12 +424,12 @@
           }
           const samples = clock.stop();
           if (!still()) throw new Error('cancel');
-          const end = r.endMs || r.startMs + CAPTURE_S * 1000;
+          const end = r.endMs || r.startMs + seconds * 1000;
           const observed = samples.filter((p) => p[0] >= r.startMs && p[0] <= end);
           const good = observed.filter((p) => p[1][1] && p[1][2] === 1);
           const track = fitInfo(good.map((p) => [p[0], p[1][0]]), r.startMs);
           const pts = (m.hist || []).filter((p) => p[0] > Math.max(r.startMs - 1200, from) && p[0] < end);
-          const clip = fitInfo(pts, r.startMs);
+          const clip = ClipSync.measurementClock(pts, r.startMs, end);
           if (!track || !clip || good.length < observed.length * 0.9 || track.error > 0.08 || clip.error > 0.1 || m.seekWall > r.startMs + 200) {
             unstable++;
             if (!pts.length) noTime++;
@@ -348,18 +445,24 @@
             const rate = c.rate >= 0.97 && c.rate <= 1.03 ? c.rate : 1;
             return { off: v - (c.pos + lat) * rate, rate, score: c.score };
           });
-          shots.push({ v, score: r.score, second: r.second, cands });
-          console.warn(`SELFTEST clipsync shot ${k}: v=${v.toFixed(2)} pts=${pts.length} ` + cands.map((c) => `${c.off.toFixed(3)}@${c.rate.toFixed(3)}:${c.score.toFixed(2)}`).join(' '));
-          set('run', 'Сопоставляю результаты замеров…', 'match', { shot: k + 1, total: plan.length });
-          found = ClipSync.decide(shots);
+          const shot = { v, seconds, score: r.score, second: r.second, cands };
+          survey.add(shot);
+          if (window.__ZG_ARGS__?.screenshot) {
+            console.warn(`SELFTEST clipsync shot ${k}: v=${v.toFixed(2)} pts=${pts.length} seconds=${seconds} score=${r.score.toFixed(2)}`);
+          }
         }
+        const found = survey.result;
         restore();
         if (!still()) throw new Error('cancel');
         if (!found) {
           if (!shots.length && noTime) throw new Error('YouTube не сообщил время клипа — попробуйте ещё раз');
           if (!shots.length && silent) throw new Error('Звук клипа не слышен — проверьте, что YouTube не заглушён');
           if (!shots.length && unstable) throw new Error('Клип или трек останавливался во время замера — повторите вручную на спокойном участке');
-          throw new Error('Версия клипа отличается от трека или совпадение неоднозначно. Автоматический сдвиг не применён');
+          if (survey.reordered) throw new Error('Фрагменты песни в ролике идут в другом порядке. Автосинхронизация остановлена, прежняя настройка сохранена.');
+          if (shots.filter(ClipSync.reliableShort).length >= 2) {
+            throw new Error('В клипе найдено несколько разных сдвигов. Не удалось подтвердить переходы. Попробуйте другую версию или настройте сдвиг вручную.');
+          }
+          throw new Error('Совпадение неоднозначно. Проверьте версию клипа или настройте сдвиг вручную.');
         }
         const offset = Math.round(found.offset * 1000) / 1000;
         const rate = Math.round(found.rate * 10000) / 10000;
@@ -368,27 +471,37 @@
         const auto = {
           ver: ClipSync.VERSION, vid, offset, rate, score: Math.round(found.score * 100) / 100,
           confidence: Math.round(found.confidence * 100) / 100, lat: Math.round(lat * 1000), at: Date.now(),
-          by: found.by, shots: shots.length, elapsedMs, captureMs: CAPTURE_S * 1000, locked: false,
+          by: found.by, shots: found.n, attempts, elapsedMs, captureMs: captured * 1000, locked: false,
+          sections: found.sections,
         };
-        set('run', 'Применяю измеренный сдвиг…', 'apply', { offset, confidence: auto.confidence, shots: shots.length, elapsedMs });
-        await this._update({ auto });
+        set('run', 'Применяю измеренный сдвиг…', 'apply', { offset, confidence: auto.confidence, shots: found.n, elapsedMs });
+        const saved = await this._forTrack(() => still() && this._save({ auto }));
         if (!still()) throw new Error('cancel');
+        if (!saved) throw new Error('Не удалось сохранить сдвиг клипа');
         this._lastCalibration = { ...auto, unstable, silent };
         resetMounts();
         console.warn(`SELFTEST clipsync: offset=${offset} rate=${rate} lat=${(lat * 1000).toFixed(0)}ms by=${found.by} confidence=${found.confidence.toFixed(2)} shots=${shots.length} took=${(elapsedMs / 1000).toFixed(1)}s`);
-        set('done', '', 'done', { offset, confidence: auto.confidence, shots: shots.length, elapsedMs });
+        set('done', '', 'done', { offset, confidence: auto.confidence, shots: found.n, elapsedMs });
         if (still()) this._restartAfterSync();
       } catch (e) {
+        if (seq !== this._calSeq) return;
         restore();
         const msg = (e && e.message) || String(e);
         if (msg === 'cancel') set('idle');
         else {
           console.warn(`SELFTEST clipsync fail: ${msg}`);
+          // После неудачного замера возвращаем клип к действующей привязке.
+          if (still() && m.iframe && m.ready && m.seekKind === 'calibration') {
+            const target = this.position(a.currentTime);
+            if (target >= 0) jumpClip(m, target, 'restore');
+          }
           set('fail', msg); // никаких автоматических повторов после первой реальной неудачи
         }
       } finally {
-        if (seq === this._calSeq) this._cal = false;
-        this._calEnd = performance.now();
+        if (seq === this._calSeq) {
+          this._cal = false;
+          this._calEnd = performance.now();
+        }
       }
     },
     QLIST,
@@ -430,20 +543,112 @@
     },
 
     /** Найти клип для текущего трека (только когда клип реально показывается). */
+    async chooseFile(file) {
+      const id = this.trackId;
+      if (!this._currentTrack(id)) return toast('Сначала выберите трек');
+      const selected = file || await LocalClips.pick();
+      if (!selected || !this._currentTrack(id)) return;
+      try {
+        const entry = await LocalClips.inspect(selected);
+        if (!this._currentTrack(id)) return;
+        this.cancelCalibration();
+        return await this._forTrack(async () => {
+          await LocalClips.save(id, entry, true);
+          if (!this._currentTrack(id)) return;
+          this._setSource(entry);
+          if (this.auto) this.requestSync(id);
+        });
+      } catch (e) {
+        toast(e.name === 'QuotaExceededError' ? 'Недостаточно места для сохранения клипа' : e.message || 'Не удалось прикрепить файл', { error: true });
+      }
+    },
+    unlinkFile() {
+      this.cancelCalibration();
+      return this._forTrack(async () => {
+        const id = this.trackId;
+        if (!this.local) return;
+        try { await LocalClips.remove(id); }
+        catch { return toast('Не удалось отвязать файл', { error: true }); }
+        if (!this._currentTrack(id)) return;
+        this._setSource(null);
+        return this._find(Player.current, false);
+      });
+    },
+    _setSource(entry) {
+      this.cancelCalibration();
+      this.entry = entry;
+      this.variants = null;
+      this._failed.clear();
+      this._search = null;
+      this._retryMeasure = null;
+      this._wantTrack = null;
+      this.sync = { state: 'idle', message: '' };
+      this.status = entry ? 'ok' : 'loading';
+      this.message = '';
+      this._applyVideo();
+      this._emit();
+    },
+    async searchVersions(query) {
+      const id = this.trackId;
+      const seq = this._seq;
+      if (!query.trim() || !this._currentTrack(id) || this.local) return;
+      const request = this._search = Symbol();
+      this.variants = { query, loading: true };
+      this._emit();
+      const r = await window.zvuk.yt.find({ ...trackInfo(Player.current), query: query.trim() }, true);
+      if (this._search !== request || seq !== this._seq || !this._currentTrack(id) || this.local) return;
+      this.variants = { query, rows: r?.data?.cands || [], message: r?.error?.message || (r?.data?.error === 'NO_KEY' ? 'Подключите YouTube для поиска' : '') };
+      this._emit();
+    },
+    chooseVersion(videoId) {
+      const info = (this.variants?.rows || this.entry?.cands || []).find(c => c.id === videoId);
+      if (!info || this.local) return;
+      this.cancelCalibration();
+      return this._forTrack(async () => {
+        const changed = this.videoId !== videoId;
+        if (!await this._save({ manual: videoId, selected: info })) return;
+        if (changed) this._wantTrack = null;
+        this.variants = null;
+        this._search = null;
+        this._failed.clear();
+        this.retryVideo();
+      });
+    },
     async resolve(force = false) {
       const t = Player.current;
       if (!t) return;
-      const seq = ++this._seq;
+      clearTimeout(this._retryTimer);
+      if (this.local && this._currentTrack(t.id) && force) return;
+      if (force || this.trackId !== String(t.id)) {
+        this._failed.clear();
+        this._search = this.variants = null;
+      }
+      if (force || this.trackId !== String(t.id)) this.cancelCalibration();
       if (this.trackId !== String(t.id)) {
+        this._seq++;
+        this._retries = 0;
         this.trackId = String(t.id);
         this.entry = null;
         this._applyVideo(); // клип прошлого трека сразу убираем
       }
+      return this._forTrack(() => this._find(t, force));
+    },
+    async _find(t, force) {
+      const seq = this._seq;
       this.status = 'loading';
       this.message = '';
       this._emit();
+      if (window.LocalClips && !window.ZG_MOBILE) {
+        const entry = await LocalClips.load(t.id).catch(() => null);
+        if (seq !== this._seq || !this._currentTrack(t.id)) return;
+        if (entry) {
+          if (this.videoId !== entry.cands[0].id || !this.local) this._setSource(entry);
+          else { this.status = 'ok'; this._emit(); }
+          return;
+        }
+      }
       const r = await window.zvuk.yt.find(trackInfo(t), force);
-      if (seq !== this._seq) return;
+      if (seq !== this._seq || !this._currentTrack(t.id)) return;
       clearTimeout(this._retryTimer);
       if (!r || !r.ok) {
         // ошибки может не быть вовсе: тогда показываем общее сообщение и не падаем
@@ -452,7 +657,7 @@
         this.message = err.message || 'Не удалось найти клип';
         // сеть ещё не поднялась (например, сразу после включения компьютера) — пробуем снова с растущей паузой
         const code = err.code;
-        if (!['QUOTA', 'BAD_KEY', 'API_DISABLED'].includes(code) && mounts.size) {
+        if (!['QUOTA', 'BAD_KEY', 'API_DISABLED'].includes(code) && mounts.size && (this._retries || 0) < 3) {
           const tid = this.trackId;
           this._retries = (this._retries || 0) + 1;
           const wait = Math.min(30000, 2500 * 2 ** Math.min(this._retries - 1, 4));
@@ -462,49 +667,141 @@
         this._retries = 0;
         this.entry = r.data;
         if (this.videoId) this.status = 'ok';
-        else if (r.data.error === 'NO_KEY') this.status = 'nokey';
+        else if (r.data?.error === 'NO_KEY') this.status = 'nokey';
         else this.status = 'none';
       }
       this._emit();
       this._applyVideo();
     },
 
-    async _update(patch) {
-      if (!this.trackId) return;
-      const r = await window.zvuk.yt.update(this.trackId, patch);
-      if (r.ok) this.entry = r.data;
+    _currentTrack(id) {
+      return id != null && this.trackId === String(id) && String(Player.current?.id) === this.trackId;
+    },
+    _forTrack(task) {
+      const id = this.trackId;
+      const seq = this._seq;
+      return enqueue(id, () => seq === this._seq && this._currentTrack(id) ? task() : false);
+    },
+    _update(patch) {
+      return this._forTrack(() => this._save(patch));
+    },
+    async _save(patch) {
+      const id = this.trackId;
+      const seq = this._seq;
+      if (!this._currentTrack(id)) return false;
+      const old = this.videoId;
+      if(patch.auto) {
+        const source=Player.stream?.syncKey;
+        const previous=this.entry?.auto||{};
+        const versions={...previous.versions};
+        if(source){
+          versions[source]=patch.auto;
+          const keys=Object.keys(versions);
+          for(const k of keys.slice(0,Math.max(0,keys.length-8)))delete versions[k];
+        }
+        patch={...patch,auto:{...(source?previous:patch.auto),versions}};
+      }
+      const r = this.local
+        ? await LocalClips.save(id, { ...this.entry, ...patch }).then(data => ({ ok: true, data }), () => ({ ok: false }))
+        : await window.zvuk.yt.update(id, patch);
+      // Пока сохранялась настройка, мог начаться поиск клипа для другой песни.
+      if (seq !== this._seq || !this._currentTrack(id)) return false;
+      if (!r?.ok || !r.data) {
+        toast('Не удалось сохранить настройки клипа', { error: true });
+        return false;
+      }
+      this.entry = r.data;
+      if (old !== this.videoId) {
+        this.sync = { state: 'idle', message: '' };
+        this._wantTrack = null;
+      }
       this.status = this.videoId ? 'ok' : this.status === 'ok' ? 'none' : this.status;
       this._emit();
+      return true;
     },
     /** Следующий найденный вариант (если подобрался не тот ролик). */
-    async next() {
+    next() {
+      if (this.local) return;
+      this.cancelCalibration();
+      this._failed.clear();
+      return this._forTrack(() => this._next());
+    },
+    async _next() {
       const e = this.entry;
       if (!e || !e.cands || !e.cands.length) return toast('Других вариантов нет — вставьте ссылку на клип');
       const pick = e.manual ? 0 : ((e.pick == null ? -1 : e.pick) + 1) % e.cands.length;
-      await this._update({ pick, manual: null });
+      if (!await this._save({ pick, manual: null })) return;
       this._applyVideo();
     },
-    async setLink(text) {
+    async setLink(text, trackId = this.trackId) {
+      if (this.local) return toast('Сначала отвяжите локальный клип');
+      const changed = () => toast('Трек сменился. Ссылка не сохранена.');
+      if (!this._currentTrack(trackId)) return changed();
+      return this._forTrack(() => this._setLink(text, trackId, changed));
+    },
+    async _setLink(text, trackId, changed) {
+      const seq = this._seq;
       const id = await window.zvuk.yt.parse(text);
+      if (seq !== this._seq) return changed();
+      if (!this._currentTrack(trackId)) return changed();
       if (!id) return toast('Не похоже на ссылку YouTube', { error: true });
-      await this._update({ manual: id });
-      this.status = 'ok';
-      this._emit();
-      this._applyVideo();
-    },
-    async shift(delta) {
       this.cancelCalibration();
+      if (await this._save({ manual: id })) {
+        this._failed.clear();
+        this.retryVideo();
+      }
+    },
+    shift(delta) {
+      this.cancelCalibration();
+      return this._forTrack(() => this._shift(delta));
+    },
+    async _shift(delta) {
       const off = Math.round((this.offset + delta) * 1000) / 1000;
       const a = this.autoInfo;
       if (this.auto && a) {
         // Ручная поправка всегда важнее автоматики и сохраняется как явная блокировка.
-        await this._update({ auto: { ...a, offset: off, locked: true, manualAt: Date.now() } });
+        const move = x => Math.round((x + delta) * 1000) / 1000;
+        const sections = a.sections?.map(s => ({ ...s, offset: move(s.offset) }));
+        if (!await this._save({ auto: { ...a, offset: move(a.offset), sections, locked: true, manualAt: Date.now() } })) return;
       } else {
         if (this.auto) this.setAuto(false);
-        await this._update({ offset: off });
+        if (!await this._save({ offset: off })) return;
       }
       resetMounts();
       for (const m of mounts) m.lastSeek = 0;
+    },
+
+    retryVideo() {
+      if (!this.videoId) return;
+      this.status = 'ok';
+      this.message = '';
+      for (const m of mounts) if (m.blocked) { m.videoId = null; m.reloads = 0; }
+      this._applyVideo();
+      this._emit();
+    },
+    failVideo(m, message, permanent = false) {
+      if (!mounts.has(m) || m.videoId !== this.videoId) return;
+      this.cancelCalibration();
+      if (this.sync.state === 'wait' || this.sync.phase === 'requested') this.sync = { state: 'fail', message };
+      m.blocked = true;
+      m.box.classList.remove('clip-on');
+      this.status = 'error';
+      this.message = message;
+      this._emit();
+      const failed = m.videoId;
+      if (!permanent || this.local || this.entry?.manual || this.autoInfo?.locked || this._failed.has(failed)) return;
+      this._failed.add(failed);
+      if (this._failed.size > 2) return;
+      const pick = this.entry.cands.findIndex(c => c.ok && c.score >= 6 && !this._failed.has(c.id));
+      if (pick < 0) return;
+      this._forTrack(async () => {
+        if (this.videoId !== failed || this.status !== 'error' || this.entry.manual || this.autoInfo?.locked) return;
+        if (await this._save({ pick })) {
+          this.message = '';
+          this._applyVideo();
+          toast('Этот ролик недоступен. Открыт другой вариант клипа.');
+        }
+      });
     },
 
     // ---------- Встроенный плеер ----------
@@ -521,12 +818,14 @@
       return {
         detach: () => {
           mounts.delete(m);
+          if (!mounts.size) stopSync();
           m.ro.disconnect();
           clearTimeout(m.qualityTimer);
           clearTimeout(m.corrTimer);
           clearTimeout(m.rateTimer);
           m.qualityTimer = 0;
           if (m.iframe) m.iframe.remove();
+          if (m.video) LocalClips.detach(m);
           box.classList.remove('clip-box', 'clip-on');
         },
       };
@@ -534,24 +833,27 @@
 
     trackChanged() {
       this.sync = { state: 'idle', message: '' };
-      if (mounts.size) this.resolve();
-      else this.trackId = null;
+      if (mounts.size && Player.current) this.resolve();
+      else {
+        this._seq++;
+        this.trackId = null;
+      }
     },
 
     _applyVideo() {
       const id = this.videoId;
       for (const m of mounts) {
         if (m.videoId === id) continue;
-        if (this._cal) {
-          this._calSeq++;
-          this._cal = false;
-          AudioFX.duck(false);
-        }
+        this.cancelCalibration();
         if (m.reloadFor !== id) {
           m.reloadFor = id;
           m.reloads = 0;
         }
         m.videoId = id;
+        m.boundary = null;
+        m.seekLead = m.appliedLead = 0;
+        m.seekLearning = false;
+        m.dur = 0;
         m.ready = false;
         m.state = -1;
         m.time = null;
@@ -580,7 +882,13 @@
         m.box.classList.remove('clip-on');
         if (m.iframe) m.iframe.remove();
         m.iframe = null;
+        if (m.video) LocalClips.detach(m);
+        m.starting = m.blocked = false;
         if (!id) continue;
+        if (this.local) {
+          LocalClips.attach(m, this.entry.file, message => this.failVideo(m, message));
+          continue;
+        }
         // Единая модель времени: clip = track × rate + offset.
         const start = Math.max(0, Math.round(Player.audio.currentTime * this.rate + this.offset + (Player.audio.paused ? 0 : START_LEAD * this.rate)));
         const vq = QUALITY[this.quality];
@@ -612,10 +920,20 @@
 
   /** Обязательная перемотка именно по действию пользователя, не отложенная коррекция дрейфа. */
   function jumpClip(m, t, kind = 'track') {
-    const target = Math.max(0, Number(t) || 0);
+    let target = Math.max(0, Number(t) || 0);
     const now = performance.now();
     const wall = wallNow();
     resetMount(m);
+    if (m.video) {
+      if (m.ready && target < m.video.duration) m.video.currentTime = target;
+      return;
+    }
+    const model = Clip.auto && Clip.autoInfo;
+    if (kind !== 'calibration') m.boundary = model ? ClipSync.sectionAt(model, Player.audio.currentTime)?.start ?? 0 : 0;
+    m.seekLearning = !!model && !model.locked && !Player.audio.paused && !Clip._cal &&
+      ['track', 'section', 'track-fallback'].includes(kind);
+    m.appliedLead = (m.seekLearning || kind === 'settle') ? m.seekLead || 0 : 0;
+    target += m.appliedLead;
     seekVideo(m, target);
     m.lastSeek = now;
     m.seekWall = wall;
@@ -631,7 +949,8 @@
 
   function syncTrackSeek(time) {
     if (Clip._cal || !isFinite(time)) return;
-    const exp = time * Clip.rate + Clip.offset;
+    const exp = Clip.position(time);
+    if (exp < 0) return;
     for (const m of mounts) {
       if (m.ready && m.videoId === Clip.videoId && (m.state === 1 || m.state === 2)) jumpClip(m, exp, 'track');
     }
@@ -695,18 +1014,21 @@
     if (typeof l === 'number' && isFinite(l)) return { v: l, dev: '', at: 0 };
     return l && typeof l === 'object' && isFinite(l.v) ? l : null;
   }
-  function lastLat() {
+  function lastLat(dev) {
     const l = lastLatInfo();
-    return l ? l.v : null;
+    if (!dev || !l) return null;
+    const entry = [l, ...(Array.isArray(l.devices) ? l.devices : [])].find(x => x?.dev === dev);
+    return entry && Date.now() - entry.at < 3 * 86400e3 && entry.v > -0.2 && entry.v < 1.5 ? entry.v : null;
   }
 
   /** Трек для сравнения: скачать и разобрать один раз (повторный вызов ждёт тот же результат). */
   let prepared = { id: null, p: null };
   function prepareTrack(tid) {
     tid = String(tid);
-    if (prepared.id !== tid) {
+    const key = window.Originals?.syncKey(tid) || tid;
+    if (prepared.id !== key) {
       const p = window.zvuk.sync.prepare(tid);
-      prepared = { id: tid, p };
+      prepared = { id: key, p };
       p.catch(() => prepared.p === p && (prepared = { id: null, p: null }));
     }
     return prepared.p;
@@ -718,12 +1040,11 @@
    */
   async function getLatency(tid, a) {
     const dev = await window.zvuk.sync.device().catch(() => '');
-    const l = lastLatInfo();
-    if (l && dev && l.dev === dev && Date.now() - l.at < 3 * 86400e3) {
-      console.warn(`SELFTEST clipsync latency: прошлая ${(l.v * 1000).toFixed(0)}ms (то же устройство)`);
-      return l.v;
-    }
-    return measureLatency(tid, a, dev);
+    const cached = lastLat(dev);
+    if (cached != null) return cached;
+    const quick = await measureLatency(tid, a, dev, FAST_S);
+    if (quick != null || a.paused || !Clip._cal || String(tid) !== Clip.trackId) return quick;
+    return measureLatency(tid, a, dev, CAPTURE_S);
   }
 
   /**
@@ -731,57 +1052,46 @@
    * Ищем только рядом с текущей позицией; если рисунок повторяется (вступление из одного такта),
    * выбираем задержку, ближайшую к прошлой. Не узнали трек — берём прошлую задержку.
    */
-  async function measureLatency(tid, a, dev = '') {
+  async function measureLatency(tid, a, dev, seconds) {
     const tl = sampleClock(() => [a.currentTime, !a.paused && a.readyState >= 3]);
     const t0 = a.currentTime;
     let r;
     try {
-      r = await window.zvuk.sync.measure(tid, CAPTURE_S, Math.max(0, t0 - 2.5), t0 + 1.5);
+      r = await window.zvuk.sync.measure(tid, seconds, Math.max(0, t0 - 2.5), t0 + 1.5);
     } catch (e) {
       tl.stop();
-      console.warn(`SELFTEST clipsync latency: ${(e && e.message) || e} → прошлая ${lastLat()}`);
-      return lastLat();
+      console.warn(`SELFTEST clipsync latency: ${(e && e.message) || e} → прошлая ${lastLat(dev)}`);
+      return lastLat(dev);
     }
     const points = tl.stop();
-    const end = r.endMs || r.startMs + CAPTURE_S * 1000;
+    const end = r.endMs || r.startMs + seconds * 1000;
     const observed = points.filter((p) => p[0] >= r.startMs && p[0] <= end);
     const good = observed.filter((p) => p[1][1]);
     const clock = fitInfo(good.map((p) => [p[0], p[1][0]]), r.startMs);
     if (!clock || good.length < 8 || good.length < observed.length * 0.9 || clock.error > 0.08) {
       console.warn(`SELFTEST clipsync latency: нестабильные часы ${good.length}/${observed.length} — сохраняю прошлую задержку`);
-      return lastLat();
+      return lastLat(dev);
     }
     const base = clock.value;
     const cands = (r.cands && r.cands.length ? r.cands : [{ pos: r.pos, score: r.score }])
       .filter((c) => c.score >= 0.4)
       .map((c) => ({ lat: base - c.pos, score: c.score }))
       .filter((c) => c.lat > -0.2 && c.lat < 1.5);
-    const prev = lastLat();
+    const prev = lastLat(dev);
     console.warn(`SELFTEST clipsync latency: ` + cands.map((c) => `${(c.lat * 1000).toFixed(0)}ms:${c.score.toFixed(2)}`).join(' ') + ` prev=${prev}`);
     if (!cands.length) return prev;
+    if (seconds === FAST_S && (cands[0].score < 0.72 || cands[0].score - (cands[1]?.score || 0) < 0.12)) return null;
     let best = cands[0];
     if (cands.length > 1 && cands[0].score - cands[1].score < 0.08) {
       const want = prev != null ? prev : 0.1;
       best = cands.slice().sort((x, y) => Math.abs(x.lat - want) - Math.abs(y.lat - want))[0];
     }
-    App.settings.clipLat = { v: Math.round(best.lat * 1000) / 1000, dev, at: Date.now() };
+    const old = lastLatInfo();
+    const devices = [old, ...(Array.isArray(old?.devices) ? old.devices : [])]
+      .filter(x => x?.dev && x.dev !== dev).slice(0, 4).map(({ v, dev, at }) => ({ v, dev, at }));
+    App.settings.clipLat = { v: Math.round(best.lat * 1000) / 1000, dev, at: Date.now(), devices };
     window.zvuk.settings.set({ clipLat: App.settings.clipLat });
     return best.lat;
-  }
-
-  /** Сначала текущий пригодный фрагмент, затем разнесённые точки; план не превышает трёх замеров. */
-  function shotPlan(T, D, tNow, off) {
-    const plan = [];
-    if (tNow > INTRO_S && (!T || tNow < T - 12)) plan.push(null);
-    const lo = Math.max(0, D - T);
-    const hi = Math.min(D, T);
-    let pts = [];
-    if (D > 0 && T > 0 && hi - lo >= 30) pts = [0.3, 0.7, 0.5].map((f) => lo + f * (hi - lo));
-    else if (D > 0) pts = [0.4, 0.62, 0.78].map((f) => f * D);
-    else if (T > 0) pts = [0.4, 0.65, 0.8].map((f) => f * T + off);
-    const cur = tNow * Clip.rate + off;
-    for (const p of pts) if (plan.length < 3 && !(plan[0] === null && Math.abs(p - cur) < 8)) plan.push(Math.max(0, p));
-    return plan;
   }
 
   /** Быстрое подтверждение новой позиции; длительный запасной таймаут не блокирует обычный случай. */
@@ -793,8 +1103,12 @@
       if (m.state !== 1 && m.state !== 3) cmd(m, 'playVideo');
       const h = (m.hist || []).filter((p) => p[0] > m.seekWall + 100 && p[1] > at - 1 && p[1] < at + 10);
       if (m.state === 1 && h.length >= 2) {
-        await sleep(140);
-        return h[0][0];
+        const recent = h.slice(-2);
+        const elapsed = (recent[1][0] - recent[0][0]) / 1000;
+        const delta = recent[1][1] - recent[0][1];
+        if (elapsed < 0.04 || Math.abs(delta - elapsed) > 0.085) continue;
+        await sleep(170);
+        if (m.state === 1 && still()) return recent[0][0];
       }
     }
     const h = m.hist || [];
@@ -825,7 +1139,8 @@
   }
   /** Линейная оценка по последним сообщениям, а не среднее шумных мгновенных значений. */
   function clipNow(m) {
-    const rate = m.rateWant || 1;
+    if (m.video) return m.video.currentTime;
+    const rate = m.rate || 1;
     if (m.state !== 1) return m.time;
     const now = wallNow();
     const hist = m.hist || [];
@@ -864,7 +1179,7 @@
         console.warn(`YT #${Clip._dbg} ${d.event} mount=${Boolean(m)} mounts=${mounts.size} t=${i.currentTime != null ? i.currentTime.toFixed(2) : '-'} st=${i.playerState ?? (typeof d.info === 'number' ? d.info : '-')} vol=${i.volume ?? '-'} muted=${i.muted ?? '-'}`);
       }
     }
-    if (!m) return;
+    if (!m || m.blocked) return;
     // наш стиль внутри плеера на месте: значки YouTube спрятаны
     if (d.event === 'zgChrome') {
       m.chromeOff = true;
@@ -876,15 +1191,27 @@
         m.readyAt = performance.now();
         cmd(m, 'mute');
         noCaptions(m);
-        if (!Player.audio.paused) cmd(m, 'playVideo');
+        if (clipShouldRun(Player.audio)) cmd(m, 'playVideo');
       }
       applyQuality(m);
       scheduleQuality(m);
     }
     if (d.event === 'onError') {
-      Clip.status = 'error';
-      Clip.message = `YouTube не даёт показать этот ролик (код ${d.info}). Попробуйте «Другой».`;
-      Clip._emit();
+      const code = Number(d.info);
+      const messages = {
+        2: 'Некорректная ссылка на ролик. Проверьте адрес.',
+        5: 'Плеер YouTube не смог воспроизвести видео. Попробуйте ещё раз.',
+        100: 'Видео удалено или доступ к нему ограничен.',
+        101: 'Автор запретил встроенное воспроизведение. Откройте ролик на YouTube.',
+        150: 'Автор запретил встроенное воспроизведение. Откройте ролик на YouTube.',
+        153: 'YouTube не распознал приложение. Откройте ролик на YouTube или выберите файл.',
+      };
+      Clip.failVideo(m, messages[code] || 'Ошибка YouTube. Проверьте соединение и повторите попытку.', [100, 101, 150].includes(code));
+      return;
+    }
+    if (d.event === 'onAutoplayBlocked') {
+      Clip.failVideo(m, 'YouTube остановил автозапуск. Нажмите «Повторить» или откройте ролик на YouTube.');
+      return;
     }
     const info = d.info;
     if (info && typeof info === 'object') {
@@ -947,6 +1274,14 @@
   function holdTight(m, drift, exp) {
     const now = performance.now();
     const wall = wallNow();
+    // До одной быстрой поправки после загрузки. Повторная команда 'settle'
+    // сама эту проверку не запускает и не меняет оценку обычной задержки.
+    if (m.seekLearning && m.seekAckAt && now - m.lastSeek < 3000 && drift < -0.14 &&
+        ClipSync.lateSeek(m.hist || [], wall, m.seekWall + 100, exp, m.rate || 1)) {
+      m.corrections = (m.corrections || 0) + 1;
+      jumpClip(m, exp, 'settle');
+      return;
+    }
     const valid = wall > (m.stableSince || 0) && wall - (m.clockFresh || 0) < 1800 && m.clockError <= 0.075 && !(m.corrUntil && now < m.corrUntil);
     if (valid) {
       const history = m.history || (m.history = []);
@@ -958,6 +1293,13 @@
     }
     const measured = m.driftFilter.push(drift, wall, valid);
     if (!measured) return;
+    // Только один замер на одну перемотку. Паузы и буферизацию не запоминаем.
+    if (m.seekLearning && m.seekAckAt && now - m.lastSeek >= 950) {
+      m.seekLearning = false;
+      if (now - m.lastSeek <= 2800 && m.seekLatencyMs <= 500) {
+        m.seekLead = ClipSync.seekLead(m.appliedLead, measured);
+      }
+    }
     const action = ClipSync.correction(measured.drift, { fineRate: Boolean(m.fineRate && !m.rateBlocked) });
     if (action.kind === 'none' || now - m.lastSeek < 3000) return;
     m.corrections = (m.corrections || 0) + 1;
@@ -992,7 +1334,7 @@
 
   function autoCalibrationDue(m, now = performance.now()) {
     const key = Clip.trackId + '|' + Clip.videoId;
-    return Clip.auto && !Clip.autoInfo && !Clip._cal && m.state === 1 && Clip.status === 'ok' &&
+    return Clip.auto && (!Clip.autoInfo || Clip._retryMeasure === Clip.videoId) && !Clip._cal && m.state === 1 && Clip.status === 'ok' &&
       Clip._wantTrack === Clip.trackId && Clip._calKey !== key && now - (m.lastSeek || 0) > 1500;
   }
 
@@ -1002,7 +1344,7 @@
   Clip._driftForTest = () => {
     const m = [...mounts].find((x) => x.ready && x.time != null);
     if (!m || (m.corrUntil && performance.now() < m.corrUntil)) return NaN;
-    return clipNow(m) - (Player.audio.currentTime * Clip.rate + Clip.offset);
+    return clipNow(m) - (Clip.position(Player.audio.currentTime));
   };
   Clip._diagForTest = () => ({
     mode: Clip.syncMode,
@@ -1013,6 +1355,7 @@
     mounts: [...mounts].map((m) => ({
       ready: m.ready, state: m.state, corrections: m.corrections || 0,
       filterSamples: m.driftFilter.samples.length, lastSeek: m.lastSeek || 0, stableSince: m.stableSince || 0,
+      seekLeadMs: Math.round((m.seekLead || 0) * 1000), appliedLeadMs: Math.round((m.appliedLead || 0) * 1000),
       seekKind: m.seekKind || '', seekTarget: m.seekTarget ?? null, seekLatencyMs: m.seekLatencyMs ?? null,
       qualityWanted: m.qualityWanted || 'auto', quality: m.quality || '', qualityMatched: Boolean(m.qualityMatched), qualityRequests: m.qualityRequests || 0,
       qualityLevels: (m.qualityLevels || []).slice(),
@@ -1021,38 +1364,67 @@
     })),
   });
 
+  // play() снимает paused ещё до первого байта. Нельзя отпускать видео
+  // вперёд, пока Звук догружает аудио или выполняет перемотку.
+  function clipShouldRun(audio) {
+    return !audio.paused && (Clip._cal || (!Clip.hidden && !audio.seeking && audio.readyState >= 3));
+  }
+
   let syncTimer = 0;
   let tick = 0;
+  function stopSync() {
+    clearInterval(syncTimer);
+    syncTimer = 0;
+  }
   function startSync() {
-    if (syncTimer) return;
+    if (syncTimer || (Clip.hidden && !Clip._cal)) return;
     syncTimer = setInterval(() => {
-      for (const m of [...mounts]) {
+      if (Clip.hidden && !Clip._cal) { Clip.hidden = true; return; }
+      for (const m of mounts) {
         if (!m.box.isConnected) {
           mounts.delete(m);
           m.ro.disconnect();
           clearTimeout(m.corrTimer);
           clearTimeout(m.qualityTimer);
+          clearTimeout(m.rateTimer);
           if (m.iframe) m.iframe.remove();
+          if (m.video) LocalClips.detach(m);
         }
       }
       if (!mounts.size) {
-        clearInterval(syncTimer);
-        syncTimer = 0;
+        stopSync();
         return;
       }
       tick++;
-      const tight = Clip.syncMode === 'auto' && !Clip._cal && Boolean(Clip.autoInfo);
-      if (!tight && !Clip._cal && tick % 4) return;
+      // Часы плееров могут разойтись и до первой калибровки. Удерживаем
+      // позицию относительно действующего сдвига, не меняя его и не запуская
+      // замер звука. Ручной и зафиксированный режимы остаются независимыми.
+      const tight = Clip.syncMode === 'auto' && !Clip._cal;
+      if (!tight && !Clip.local && !Clip._cal && tick % 4) return;
       const a = Player.audio;
-      const playing = !a.paused && !(Clip.hidden && !Clip._cal);
+      const playing = clipShouldRun(a);
       const holdPaused = a.paused && Clip.pref('clipKeepPaused') && !Clip.hidden && !Clip._cal;
-      const exp = a.currentTime * Clip.rate + Clip.offset;
+      const exp = Clip.position(a.currentTime);
+      const wasVisible = Clip.visible;
       for (const m of mounts) {
+        if (m.blocked) continue;
+        if (m.video) {
+          const run = playing && !a.seeking && a.readyState >= 3;
+          LocalClips.follow(m, exp, Clip.rate * (a.playbackRate || 1), run, holdPaused);
+          if (run && autoCalibrationDue(m)) Clip.calibrate(Boolean(Clip._retryMeasure));
+          continue;
+        }
         if (!m.iframe) continue;
         const dur = (Clip.info && Clip.info.dur) || m.dur;
         const outside = !Clip._cal && (exp < 0 || (dur && exp > dur - 0.4));
+        // Ожидание аудио и пауза не расходуют время на запуск YouTube.
+        if (!playing && !m.everPlayed) m.created = performance.now();
         const stuck = !m.ready || (!m.everPlayed && playing && !outside);
-        if (stuck && !Clip._cal && (m.reloads || 0) < 5 && performance.now() - m.created > 12000 + 6000 * (m.reloads || 0)) {
+        if (stuck && !Clip._cal && playing && performance.now() - m.created > 12000 + 6000 * (m.reloads || 0)) {
+          if (m.reloads >= 2) {
+            Clip.failVideo(m, 'Плеер YouTube не запустился. Проверьте подключение и повторите попытку.');
+            continue;
+          }
           m.reloads = (m.reloads || 0) + 1;
           console.warn(`clip: плеер не пошёл (ready=${m.ready} state=${m.state}) — перезагрузка ${m.reloads}`);
           m.videoId = null;
@@ -1060,6 +1432,12 @@
           continue;
         }
         if (!m.ready) continue;
+        const section = Clip.auto && Clip.autoInfo && ClipSync.sectionAt(Clip.autoInfo, a.currentTime);
+        const boundary = section?.start ?? 0;
+        if (m.boundary !== boundary && !Clip._cal) {
+          if (m.boundary != null && !outside) jumpClip(m, exp, 'section');
+          m.boundary = boundary;
+        }
         if (outside) {
           if (m.state === 1) cmd(m, 'pauseVideo');
           m.box.classList.remove('clip-on');
@@ -1068,12 +1446,10 @@
         }
         if (playing && m.state !== 1 && m.state !== 3) cmd(m, 'playVideo');
         if (!playing && m.state === 1) cmd(m, 'pauseVideo');
-        const wasOn = m.box.classList.contains('clip-on');
         const settled = performance.now() - (m.playSince || 0) > (m.chromeOff ? YT_CHROME_HIDDEN_MS : YT_CHROME_MS);
         const on = m.state === 1 && playing && settled;
         const keepPaused = holdPaused && settled && m.state !== 0 && m.state !== 3;
         m.box.classList.toggle('clip-on', on || keepPaused);
-        if (on && !wasOn && Player.current) queueMicrotask(() => ClipOffer.check(Player.current));
         if (tick % 50 === 0) noCaptions(m);
         if (Clip._cal || m.time == null) continue;
 
@@ -1083,6 +1459,7 @@
         const expectedTrack = m.trackAt ? m.trackTime + (wall - m.trackAt) / 1000 : a.currentTime;
         const trackJump = advancing && m.trackAt && Math.abs(a.currentTime - expectedTrack) > 0.35;
         if (m.transport !== advancing || trackJump) {
+          if (!playing || trackJump) m.seekLearning = false;
           resetMount(m);
           // Событие Player.seek срабатывает сразу; это резерв для системной перемотки без него.
           if (trackJump && m.state === 1) jumpClip(m, exp, 'track-fallback');
@@ -1092,17 +1469,21 @@
         m.trackTime = a.currentTime;
         if (Clip.auto && m.rateWant !== Clip.rate && !(m.corrUntil && now < m.corrUntil)) setRate(m, Clip.rate);
 
-        const rate = m.rateWant || 1;
+        const rate = m.rate || 1;
         const vt = tight ? clipNow(m) : m.time + (m.state === 1 ? (rate * (now - m.timeAt)) / 1000 : 0);
         const drift = vt - exp;
+        if (advancing && autoCalibrationDue(m, now)) {
+          Clip.calibrate(Boolean(Clip._retryMeasure));
+          continue;
+        }
         if (tight && advancing && m.state === 1) holdTight(m, drift, exp);
         else {
           m.driftFilter.reset();
           if (m.rateWant && m.rateWant !== Clip.rate) setRate(m, Clip.rate);
           if (Clip.syncMode !== 'locked' && advancing && m.state === 1 && Math.abs(drift) > 0.9 && now - m.lastSeek > 2500) jumpClip(m, exp, 'drift');
         }
-        if (advancing && autoCalibrationDue(m, now)) Clip.calibrate();
       }
+      if (wasVisible !== Clip.visible) document.dispatchEvent(new Event('zg:clip-visibility'));
     }, 100);
   }
 
@@ -1120,17 +1501,16 @@
       return !window.ZG_MOBILE && (this._force || !(window.__ZG_ARGS__ && window.__ZG_ARGS__.screenshot)) && window.NP && NP.isOpen;
     },
     npOpened() {
+      // Автоматических предложений больше нет: синхронизация запускается только вручную.
       clearTimeout(this.timer);
-      this.timer = setTimeout(() => this.enabled && Player.current && this.check(Player.current), 350);
     },
-    trackChanged(t) {
+    trackChanged() {
       this.hide();
       clearTimeout(this.timer);
-      if (t && this.enabled) this.timer = setTimeout(() => this.check(t), 300);
     },
 
     clipVisible() {
-      return [...mounts].reverse().some((m) => m.box.isConnected && m.iframe && m.ready && m.state === 1 && m.videoId === Clip.videoId && m.box.classList.contains('clip-on'));
+      return [...mounts].reverse().some((m) => m.box.isConnected && (m.iframe || m.video) && m.ready && m.state === 1 && m.videoId === Clip.videoId && m.box.classList.contains('clip-on'));
     },
 
     async check(t) {
@@ -1169,7 +1549,8 @@
       this.hide(true);
       const id = String(t.id);
       const dismissKey = id + ':sync';
-      const items = [['sparkle', 'Подстроить клип по звуку', `Несколько секунд звук пойдёт из клипа; ${Clip.pref('clipRestart') ? 'затем трек начнётся сначала' : 'текущая позиция сохранится'}`]];
+      const detail = Clip.local ? 'Сравним звуковую дорожку файла с треком.' : 'На несколько секунд включится звук из клипа.';
+      const items = [['sparkle', 'Подстроить клип по звуку', detail + (Clip.pref('clipRestart') ? ' Затем трек начнётся сначала.' : ' Текущая позиция сохранится.')]];
       const el = document.createElement('div');
       el.className = 'clip-offer glass-menu';
       el.setAttribute('role', 'dialog');

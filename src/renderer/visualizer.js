@@ -22,8 +22,16 @@
   let accent = '#9d8cff';
   let accent2 = '#ff7ab6';
   let tIdle = 0;
-  let nextTickAt = 0;
-  const MAX_FRAME_MS = 1000 / 60;
+  // 3D-сцены берут спектр без собственного холста Viz. Появление первой
+  // видимой сцены будит анализатор даже посреди уже играющего трека.
+  class AudioConsumers extends Set {
+    add(canvas) {
+      const first = !this.size;
+      super.add(canvas);
+      if (first) resume();
+      return this;
+    }
+  }
 
   const observedCanvases = new WeakMap();
   const canvasVisibility = new IntersectionObserver((entries) => {
@@ -31,27 +39,73 @@
       const h = observedCanvases.get(entry.target);
       if (!h) continue;
       h.onscreen = entry.isIntersecting;
-      if (h.onscreen) start();
+      if (h.onscreen) resume();
     }
   }, { rootMargin: '160px' });
 
+  /** Слой, который отвечает за фон кадра: клип или подложка. */
   function impactLayer(canvas) {
     const np = canvas?.closest('.np');
-    if (np) return np.querySelector('.clip-box.clip-on') || np.querySelector('.cf-item.cur .cf-art') || np.querySelector('.np-scene');
+    if (np) return np.querySelector('.clip-box.clip-on') || np.querySelector('.np-scene');
     const stage = canvas?.closest('.vz-stage');
-    if (stage) return stage.querySelector('.clip-box.clip-on') || stage.querySelector('.vz-cover') || stage.querySelector('.vz-media');
+    if (stage) return stage.querySelector('.clip-box.clip-on') || stage.querySelector('.vz-media');
     return canvas?.parentElement;
   }
 
+  /** Видимый арт кадра: обложка в сцене, линза или карточка в полноэкранном плеере. */
+  function impactArt(canvas) {
+    const np = canvas?.closest('.np');
+    if (np) return np.querySelector('.lg-cover-lens') || np.querySelector('.cf-item.cur .cf-art');
+    const stage = canvas?.closest('.vz-stage');
+    if (stage) return stage.querySelector('.vz-cover');
+    return null;
+  }
+
+  /** Контур, на котором держится хроматический ореол. */
+  function impactHalo(canvas) {
+    const np = canvas?.closest('.np');
+    if (np) return np.querySelector('.lg-cover-lens') || np.querySelector('.cf-item.cur .cf-art');
+    const stage = canvas?.closest('.vz-stage');
+    if (stage) return stage.querySelector('.vz-cover-wrap');
+    return null;
+  }
+
+  /** Все элементы, которые получают масштаб и вспышку яркости. */
+  function impactTargets(canvas) {
+    const out = [];
+    const add = (el) => { if (el && !out.includes(el)) out.push(el); };
+    const np = canvas?.closest('.np');
+    if (np) {
+      add(np.querySelector('.vz-media.clip-box'));
+      add(np.querySelector('.lg-cover-lens'));
+      add(np.querySelector('.cf-item.cur .cf-art'));
+    } else {
+      const stage = canvas?.closest('.vz-stage');
+      if (stage) {
+        add(stage.querySelector('.vz-media.clip-box'));
+        add(stage.querySelector('.vz-cover'));
+        // Рамка обложки реагирует вместе с картинкой: пульсирует весь кадр.
+        add(stage.querySelector('.vz-cover-wrap'));
+      }
+    }
+    return out;
+  }
+
   function clearImpact(h) {
-    const current = impactLayer(h.canvas);
-    for (const layer of new Set([h._impactLayer, current])) {
-      if (!layer) continue;
+    if (!h._impactTargets?.length && !h._impactHalo) return;
+    h._impactEnergy = 0;
+    if (h._impactWaves) h._impactWaves.length = 0;
+    const targets = h._impactTargets || [];
+    for (const layer of targets) {
       layer.style.setProperty('--bass-punch', '1');
+      layer.style.setProperty('--bass-zoom', '1');
       layer.style.setProperty('--bass-light', '1');
     }
-    h._impactLayer = null;
-    h._impactCss = 1;
+    h._impactHalo?.style.setProperty('--bass-split', '0px');
+    h._impactTargets = [];
+    h._impactHalo = null;
+    h._impactCss = h._impactZoom = h._impactLight = 1;
+    h._impactSplit = '';
   }
 
   function clearVisual(h) {
@@ -67,6 +121,8 @@
     }
     if (h.parts) h.parts.length = 0;
     if (h.rip) h.rip.length = 0;
+    if (h._dust) h._dust.length = 0;
+    if (h._impactWaves) h._impactWaves.length = 0;
     h.blank = true;
     clearImpact(h);
   }
@@ -77,8 +133,12 @@
     bass: 0, // 0..1 энергия низких частот
     level: 0, // 0..1 общая громкость
     beat: 0, // затухающий импульс на сильной доле
+    // Сцены читают готовый спектр без повторного получения данных анализатора.
+    spectrumBand(low, high) {
+      return AudioFX.ready && freq && !Player.audio.paused ? band(low, high) : 0;
+    },
     _bassAvg: 0,
-    audioConsumers: new Set(), // активные 3D-сцены тоже используют FFT, даже без 2D-холста
+    audioConsumers: new AudioConsumers(), // активные 3D-сцены тоже используют FFT, даже без 2D-холста
 
     /** Подключить canvas. opts: { style, color, sensitivity, bars, glow, idle, onFrame } */
     attach(canvas, opts = {}) {
@@ -90,7 +150,7 @@
       const h = {
         canvas,
         g: canvas.getContext('2d'),
-        opts: { style: 'bars', color: 'accent', sensitivity: 1, bars: 72, glow: true, idle: true, alpha: 1, ...opts },
+        opts: { style: 'bars', color: 'accent', sensitivity: 1, bars: 72, glow: true, idle: true, alpha: 1, scene: false, ...opts },
         vals: null,
         peaks: null,
         parts: [],
@@ -108,7 +168,7 @@
       observedCanvases.set(canvas, h);
       canvasVisibility.observe(canvas);
       if (h.seekEl) attachRingSeek(h.seekEl, canvas);
-      start();
+      resume();
       return {
         set(o) {
           Object.assign(h.opts, o);
@@ -118,7 +178,10 @@
           }
           // Ползунок отклика не должен обнулять сглаженный спектр на каждом событии input.
           const smoothOnly = Object.keys(o).every((key) => key === 'sensitivity' || key === 'onFrame');
-          if (!smoothOnly) h.vals = null;
+          if (!smoothOnly) {
+            h.vals = null;
+            h._c = null;
+          }
           h._ringLayout = '';
           h._ringEnabled = undefined;
           if (h.seekEl) {
@@ -144,23 +207,37 @@
     },
   };
 
-  // Экономия: окно свёрнуто — не рисуем вовсе; музыка на паузе и нет «дышащих» холстов — проверяем раз в 250 мс
-  let nap = 0;
+  // В паузе после затухания нет таймера. Событие play запускает первый кадр
+  // сразу, а появление/настройка холста будит даже неподвижную сцену.
   let quiet = 0;
   Viz.hidden = false;
+  function stopFrames() {
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+  }
+  function start() {
+    if (!raf && !Viz.hidden && !document.hidden && (handles.size || Viz.audioConsumers.size || window.Custom?.s?.seekBeat)) raf = requestAnimationFrame(loop);
+  }
+  function resume() {
+    quiet = 0;
+    start();
+  }
   Viz.setHidden = (v) => {
     Viz.hidden = Boolean(v);
-    if (!Viz.hidden) start();
+    if (Viz.hidden) stopFrames();
+    else resume();
   };
-  // Вкладка ушла в фон — кадр не рисуем; вернулась — цикл снова жив
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) start(); });
-  function start() {
-    if (nap) {
-      clearTimeout(nap);
-      nap = 0;
-    }
-    if (!raf && !Viz.hidden) raf = requestAnimationFrame(loop);
-  }
+  document.getElementById('audio')?.addEventListener('play', resume);
+  document.addEventListener('visibilitychange', () => document.hidden ? stopFrames() : resume());
+
+  document.addEventListener('fullscreenchange', resume);
+  const foreground = new MutationObserver(start);
+  foreground.observe(document.getElementById('nowPlaying'), {attributes:true, attributeFilter:['class']});
+  let lastScene = '';
+  new MutationObserver(() => {
+    const state = document.body.matches('.recap-film-open,.ns-open') + ':' + document.body.classList.contains('seek-beat');
+    if (lastScene !== state) { lastScene=state; resume(); }
+  }).observe(document.body, {attributes:true,attributeFilter:['class']});
 
   // Цвета темы в виде [r,g,b] — для мягких полупрозрачных градиентов
   const norm = document.createElement('canvas').getContext('2d');
@@ -199,17 +276,69 @@
     return s / ((i1 - i0) * 255);
   }
 
-  function loop() {
-    raf = 0;
-    if (!handles.size || Viz.hidden || document.hidden) { nextTickAt = 0; return; }
-    const tickNow = performance.now();
-    if (nextTickAt && tickNow + .35 < nextTickAt) {
-      raf = requestAnimationFrame(loop);
-      return;
+  // Низ в децибелах до округления в байтовый диапазон. Контекст меняется
+  // вместе с треком, поэтому и в плотном миксе остаётся запас для ударов.
+  const bassMeter = {
+    buf: null, warm: false, db: -100, avg: -100, fast: -100, peak: -100,
+    strength: 0, env: 0, onset: false, armed: true, lastOnset: -Infinity, at: 0,
+  };
+  function resetBassMeter() {
+    const m = bassMeter;
+    m.warm = false;
+    m.strength = m.env = m.at = 0;
+    m.lastOnset = -Infinity;
+    m.armed = true;
+    m.onset = false;
+  }
+  function updateBassMeter(a, now) {
+    const m = bassMeter;
+    const n = a.frequencyBinCount;
+    if (!m.buf || m.buf.length !== n) m.buf = new Float32Array(n);
+    a.getFloatFrequencyData(m.buf);
+    const binHz = a.context.sampleRate / (2 * n);
+    const lo = Math.max(1, Math.round(30 / binHz));
+    const end = Math.min(n, Math.max(lo + 1, Math.floor(160 / binHz) + 1));
+    let power = 0;
+    for (let i = lo; i < end; i++) power += Math.pow(10, m.buf[i] * .1);
+    const db = 10 * Math.log10(1e-10 + power / Math.max(1, end - lo));
+    const dt = Math.max(.001, Math.min(.1, (now - m.at) / 1000));
+    const id = Player.current?.id;
+    const pos = Player.audio.currentTime;
+    if (!m.warm || id !== m.track || now - m.at > 250 || Math.abs(pos - m.pos) > .35 || Player.audio.seeking) {
+      resetBassMeter();
+      m.warm = true;
+      m.fast = m.avg = m.peak = db;
     }
-    if (!nextTickAt || tickNow - nextTickAt > 250) nextTickAt = tickNow;
-    do { nextTickAt += MAX_FRAME_MS; } while (nextTickAt <= tickNow);
-    for (const h of [...handles]) {
+    m.track = id;
+    m.pos = pos;
+    m.at = now;
+    m.db = db;
+    m.peak = Math.max(db, m.peak - dt * 10);
+    // Абсолютный порог защищает от тишины и утечки высоких частот в нижние полосы.
+    const floor = Math.max(-70, m.peak - 32);
+    const gate = Math.min(1, Math.max(0, (db - floor) / 15));
+    const rise = db - m.fast;
+    const above = db - m.avg;
+    m.fast += rise * (1 - Math.exp(-dt * 25));
+    m.avg += above * (1 - Math.exp(-dt * 1.6));
+    m.avg = Math.max(m.peak - 14, m.avg);
+    if (rise < .32 || gate === 0) m.armed = true;
+    m.onset = m.armed && gate > .18 && rise > 1.05 && (above > .45 || rise > 2.6) && now - m.lastOnset >= 165;
+    if (m.onset) {
+      m.lastOnset = now;
+      m.armed = false;
+      m.hit = gate * Math.min(1, .56 + .15 * rise);
+    }
+    const age = (now - m.lastOnset) / 1000;
+    m.env = age < .75 ? m.hit * Math.exp(-age * 8.5) : 0;
+    const level = Math.max(0, Math.min(1, (db + 66) / 48));
+    m.strength = gate * (.15 * level + .45 * Math.min(1, Math.max(0, above / 6)));
+  }
+
+  function loop(tickNow) {
+    raf = 0;
+    if (Viz.hidden || document.hidden || document.body.matches('.recap-film-open,.ns-open')) return;
+    for (const h of handles) {
       if (!h.canvas.isConnected) {
         h.seekEl?._ringSeekCleanup?.();
         handles.delete(h);
@@ -218,39 +347,51 @@
         observedCanvases.delete(h.canvas);
       }
     }
-    if (!handles.size || Viz.hidden || document.hidden) { nextTickAt = 0; return; }
     const live = AudioFX.ready && !Player.audio.paused;
-    quiet = live || Viz.level > 0.002 || Viz.beat > 0.01 ? 0 : quiet + 1;
-    if (quiet > 90) {
-      let calm = true;
-      for (const h of handles) if (h.onscreen !== false && (h.opts.idle || h.opts.onFrame)) calm = false;
-      if (Viz.audioConsumers.size) calm = false;
-      if (calm) {
-        nextTickAt = 0;
-        nap = setTimeout(() => {
-          nap = 0;
-          start();
-        }, 250);
-        return;
-      }
+    const npEl = document.getElementById('nowPlaying');
+    const npOpen = npEl && !npEl.classList.contains('hidden');
+    const fullScreen = document.fullscreenElement;
+    const beatUI = !!window.Custom?.s?.seekBeat;
+    let demand = Viz.audioConsumers.size > 0 || (beatUI && live);
+    quiet = live || Viz.level > .002 || Viz.beat > .01 ? 0 : quiet + 1;
+    for (const h of handles) {
+      h._due = h.onscreen !== false && h.opts.style !== 'none' &&
+        (!npOpen || npEl.contains(h.canvas)) && (!fullScreen || fullScreen.contains(h.canvas));
+      if (h._due && (quiet <= 45 || h.opts.idle || h.opts.onFrame)) demand = true;
     }
+    if (!demand) {
+      if (Viz.level || Viz.beat || Viz.bass) {
+        Viz.level = Viz.beat = Viz.bass = Viz._bassAvg = 0;
+        resetBassMeter();
+        Viz.onTick?.(Viz,false);
+      }
+      return;
+    }
+    // Время от композитора стабильно. Сравнение performance.now с интервалом
+    // 8.33 мс пропускало своевременные кадры после чуть более медленного вызова.
     raf = requestAnimationFrame(loop);
     Viz._frames = (Viz._frames || 0) + 1;
     const now = tickNow;
     const tickDt = Math.min(0.05, Math.max(0.001, (now - (Viz._tickAt || now - 16.67)) / 1000));
     Viz._tickAt = now;
     tIdle += tickDt;
-    const npEl = document.getElementById('nowPlaying');
-    const npOpen = npEl && !npEl.classList.contains('hidden');
-    const fullScreen = document.fullscreenElement;
-    let needData = Viz.audioConsumers.size > 0;
+    let needData = Viz.audioConsumers.size > 0 || beatUI;
+    let handlesNeedColors = false;
     let needTime = false;
+    let needBass = false;
+    const eco = document.body.classList.contains('perf-eco');
     for (const h of handles) {
-      h._due = h.onscreen !== false && h.opts.style !== 'none' && !(npOpen && !npEl.contains(h.canvas)) && !(fullScreen && !fullScreen.contains(h.canvas));
       if (!h._due) continue;
       // Частота следует реальным кадрам каждого холста, без искусственного общего ограничения.
-      if (h.opts.fps) {
-        const interval = 1000 / h.opts.fps;
+      const base = h.opts.fps || 0;
+      const fps = eco || (!live && h.opts.scene) ? Math.min(base || 30, 30) : base;
+      if (!fps) h._lastFps = 0;
+      if (fps) {
+        const interval = 1000 / fps;
+        if (fps !== h._lastFps) {
+          h._lastFps = fps;
+          h._fpsStart = null;
+        }
         if (h._fpsStart == null) {
           h._fpsStart = now - interval;
           h._fpsDone = 0;
@@ -258,7 +399,6 @@
         const target = Math.floor((now - h._fpsStart) / interval);
         if (target <= h._fpsDone) h._due = false;
         else {
-          if (target - h._fpsDone > 2) h._fpsDone = target - 1;
           h._fpsDone = target;
         }
       }
@@ -267,28 +407,43 @@
         else h._resizeDrawAt = now;
       }
       if (h._due) {
-        needData = true;
-        if (h.opts.style === 'waves') needTime = true;
+        h._drawDt = Math.min(.1, Math.max(.001, (now - (h._lastDraw || now - 16.67)) / 1000));
+        h._lastDraw = now;
+        handlesNeedColors = needData = true;
+        if (h.opts.style === 'wave') needTime = true;
+        if (h.opts.playerScene || h.opts.style === 'impact' || (h.opts.style === 'particles' && h.opts.scene)) needBass = true;
       }
     }
     // Нет рисуемого кадра или активной 3D-сцены — FFT и связанные обновления не нужны.
+    // Палитра темы нужна всегда: без звука визуализация всё равно рисуется.
+    if (handlesNeedColors) readColors();
     if (needData && AudioFX.ready) {
-      readColors();
       const a = AudioFX.analyser;
       if (!freq || freq.length !== a.frequencyBinCount) freq = new Uint8Array(a.frequencyBinCount);
-      if (needTime && (!time || time.length !== a.fftSize)) time = new Uint8Array(a.fftSize);
-      a.getByteFrequencyData(freq);
-      // Временной массив нужен только волнам; полосы и 3D используют спектр.
-      if (needTime) a.getByteTimeDomainData(time);
-      const b = live ? band(30, 160) : 0;
-      Viz.bass = Viz.bass * 0.6 + b * 0.4;
-      Viz.level = Viz.level * 0.7 + (live ? band(30, 12000) : 0) * 0.3;
-      Viz._bassAvg = Viz._bassAvg * 0.95 + b * 0.05;
-      if (live && b > Viz._bassAvg * 1.25 && b > 0.45 && Viz.beat < 0.3) {
+      if (live && needBass) {
+        // Один снимок спектра на кадр для всех сцен. Общие индикаторы получают
+        // прежнюю шкалу 0..255 из той же выборки, что и детектор удара.
+        updateBassMeter(a, now);
+        const min = a.minDecibels;
+        const scale = 255 / (a.maxDecibels - min);
+        const buf = bassMeter.buf;
+        for (let i = 0; i < freq.length; i++) freq[i] = Math.max(0, Math.min(255, (buf[i] - min) * scale));
+      } else if (live) a.getByteFrequencyData(freq);
+      else if (bassMeter.warm) resetBassMeter();
+      if (live && needTime) {
+        if (!time || time.length !== a.fftSize) time = new Uint8Array(a.fftSize);
+        a.getByteTimeDomainData(time);
+      }
+      const b = !live ? 0 : needBass ? Math.min(1, bassMeter.strength + .64 * bassMeter.env) : band(30, 160);
+      Viz.bass += (b - Viz.bass) * (1 - Math.exp(-tickDt * 31));
+      Viz.level += ((live ? band(30, 12000) : 0) - Viz.level) * (1 - Math.exp(-tickDt * 21));
+      Viz._bassAvg += (b - Viz._bassAvg) * (1 - Math.exp(-tickDt * 3));
+      const hit = needBass ? bassMeter.onset : b > Viz._bassAvg * 1.25 && b > .45 && Viz.beat < .3;
+      if (live && hit) {
         Viz.beat = 1;
         window.dispatchEvent(new Event('zg:beat'));
       }
-      Viz.beat *= 0.9;
+      Viz.beat *= Math.exp(-tickDt * 6.32);
     }
     if (needData) Viz.onTick && Viz.onTick(Viz, live);
     for (const h of handles) if (h._due) draw(h, live);
@@ -337,26 +492,69 @@
     return h._response;
   }
 
+  function sceneValues(h, live, n) {
+    const a = AudioFX.analyser;
+    const s = response(h);
+    const dt = h._drawDt;
+    h._motionQuery ||= window.matchMedia('(prefers-reduced-motion: reduce)');
+    h._calm = h._motionQuery.matches || document.body.classList.contains('reduce-motion');
+    const attack = 1 - Math.exp(-dt * 36);
+    const release = 1 - Math.exp(-dt * 8);
+    if (live && (h._bins?.length !== n * 2 || h._binRate !== a.context.sampleRate || h._binCount !== a.frequencyBinCount)) {
+      h._binRate = a.context.sampleRate;
+      h._binCount = a.frequencyBinCount;
+      h._bins = new Uint16Array(n * 2);
+      const start = 35 * a.fftSize / h._binRate;
+      for (let j = 0; j < n; j++) {
+        const first = Math.max(1, Math.floor(start * Math.pow(16000 / 35, j / n)));
+        h._bins[j * 2] = first;
+        h._bins[j * 2 + 1] = Math.min(h._binCount, Math.max(first + 1, Math.ceil(start * Math.pow(16000 / 35, (j + 1) / n))));
+      }
+    }
+    for (let j = 0; j < n; j++) {
+      let target = 0;
+      if (live) {
+        const first = h._bins[j * 2], last = h._bins[j * 2 + 1];
+        let sum = 0;
+        for (let k = first; k < last; k++) sum += Math.max(0, bassMeter.buf[k] + 78);
+        const power = sum / (Math.max(1, last - first) * 68);
+        const kick = h._calm ? 0 : bassMeter.env * Math.max(0, 1 - j * 3.6 / n);
+        target = Math.min(1, (power * power * (.81 + j / n) + kick * .4) * s);
+      } else if (h.opts.idle) {
+        target = Math.max(0, .05 + .04 * Math.sin(tIdle * 1.6 + j * .35) + .03 * Math.sin(tIdle * .7 + j * .13));
+      }
+      h.vals[j] += (target - h.vals[j]) * (target > h.vals[j] ? attack : release);
+      h.peaks[j] = Math.max(h.vals[j], h.peaks[j] - dt * .48);
+    }
+    return h.vals;
+  }
+
   /** Значения столбцов в логарифмической шкале 35 Гц – 16 кГц. */
   function values(h, live, n) {
     if (!h.vals || h.vals.length !== n) {
       h.vals = new Float32Array(n);
       h.peaks = new Float32Array(n);
     }
+    if (h.opts.playerScene) return sceneValues(h, live, n);
     const s = response(h);
+    if (h._boundaries?.length !== n+1) {
+      h._boundaries = Float64Array.from({length:n+1}, (_,i)=>35*Math.pow(16000/35,i/n));
+    }
+    // Независимая от частоты дисплея атака и огибающая.
+    const steps = h._drawDt * (h.opts.fps || 120);
+    const attack = 1 - Math.pow(h.opts.soft ? .72 : .35,steps);
+    const decay = 1 - Math.pow(h.opts.soft ? .94 : .88,steps);
     for (let j = 0; j < n; j++) {
       let v;
       if (live) {
-        const f0 = 35 * Math.pow(16000 / 35, j / n);
-        const f1 = 35 * Math.pow(16000 / 35, (j + 1) / n);
+        const f0 = h._boundaries[j], f1 = h._boundaries[j+1];
         v = Math.pow(band(f0, f1), 1.35) * s * (1 + j / n * 0.6);
       } else if (h.opts.idle) {
         v = 0.05 + 0.04 * Math.sin(tIdle * 1.6 + j * 0.35) + 0.03 * Math.sin(tIdle * 0.7 + j * 0.13);
       } else v = 0;
       v = Math.min(1, v);
-      if (h.opts.soft) h.vals[j] = v > h.vals[j] ? h.vals[j] * 0.72 + v * 0.28 : h.vals[j] * 0.94 + v * 0.06;
-      else h.vals[j] = v > h.vals[j] ? h.vals[j] * 0.35 + v * 0.65 : h.vals[j] * 0.88 + v * 0.12;
-      h.peaks[j] = Math.max(h.vals[j], h.peaks[j] - 0.008);
+      h.vals[j] += (v-h.vals[j]) * (v > h.vals[j] ? attack : decay);
+      h.peaks[j] = Math.max(h.vals[j], h.peaks[j] - .008*steps);
     }
     return h.vals;
   }
@@ -412,10 +610,17 @@
     g.globalCompositeOperation = 'source-over';
     g.shadowBlur = 0;
     const style = o.style;
-    if (style === 'bars' && o.soft) {
+    // У сцены визуализатора свои аккуратные стили; чужие сцены (волна на главной) не трогаем.
+    if (o.scene && (style === 'aurora' || style === 'liquid' || style === 'minimal')) {
+      drawSceneLight(h, live, w, ht, dpr);
+    } else if (style === 'bars' && o.scene) {
+      drawSceneBars(h, live, w, ht, dpr);
+    } else if (style === 'bars' && o.soft) {
       drawSoftBars(h, live, w, ht, dpr);
     } else if (style === 'gravity') {
       drawGravitySpiral(h, live, w, ht, dpr);
+    } else if (style === 'waves' && o.scene) {
+      drawSceneWaves(h, live, w, ht, dpr);
     } else if (style === 'waves') {
       drawWaves(h, live, w, ht, dpr);
     } else if (style === 'aura') {
@@ -515,6 +720,8 @@
         i ? g.lineTo(x, y) : g.moveTo(x, y);
       }
       g.stroke();
+    } else if (style === 'particles' && o.scene) {
+      drawSceneDust(h, live, w, ht, dpr);
     } else if (style === 'particles') {
       const cx = w / 2;
       const cy = ht / 2;
@@ -593,10 +800,14 @@
   function centerOf(h, w, ht, dpr) {
     if (h.opts.centerFn) {
       const now = performance.now();
-      if (!h._c || now - h._cAt > 200) {
+      // При открытии панель движется целиком. Перемеряем каждый кадр
+      // только при смещении линзы относительно холста внутри панели.
+      const moving = h.opts.playerScene && window.LiquidPlayer?.movingCover;
+      if (moving || h._wasMoving || !h._c || now - h._cAt > 200) {
         h._c = h.opts.centerFn(h.canvas);
         h._cAt = now;
       }
+      h._wasMoving = moving;
       return { x: h._c.x * dpr, y: h._c.y * dpr, r: h._c.r * dpr };
     }
     return { x: w / 2, y: ht / 2, r: Math.min(w, ht) * 0.18 };
@@ -774,52 +985,555 @@
     }
   }
 
-  /** Пульс кадра: заметная мягкая пульсация от общего уровня и баса, без тряски. */
+  /** Плавная кривая по точкам: то же сглаживание, что и у волн, но для сцены. */
+  function sceneCurve(g, pts) {
+    g.beginPath();
+    g.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 0; i < pts.length - 1; i++) {
+      const mx = (pts[i][0] + pts[i + 1][0]) / 2;
+      const my = (pts[i][1] + pts[i + 1][1]) / 2;
+      g.quadraticCurveTo(pts[i][0], pts[i][1], mx, my);
+    }
+    g.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1]);
+    g.stroke();
+  }
+
+  /** «Волны»: тонкие световые линии по нижнему краю кадра, одна палитра темы. */
+  function drawSceneWaves(h, live, w, ht, dpr) {
+    const g = h.g;
+    const n = 30;
+    const vals = values(h, live, n);
+    const layers = [
+      { amp: 0.2, c: acc2RGB, a: 0.26, lw: 1.1, ph: 2.4, sp: 0.4, fill: false },
+      { amp: 0.145, c: accRGB, a: 0.46, lw: 1.4, ph: 0.8, sp: 0.27, fill: true },
+      { amp: 0.08, c: [255, 255, 255], a: 0.13, lw: 1, ph: 4.3, sp: 0.21, fill: false },
+    ];
+    for (const L of layers) {
+      const pts = [];
+      let top = ht;
+      for (let i = 0; i < n; i++) {
+        const k = (i + Math.round(L.ph * 2)) % n;
+        const v = vals[k];
+        const wob = 0.016 * Math.sin(tIdle * L.sp + i * 0.5 + L.ph);
+        const y = ht - (0.045 + v * L.amp + wob) * ht;
+        if (y < top) top = y;
+        pts.push([(i / (n - 1)) * w, y]);
+      }
+      if (L.fill) {
+        const gr = g.createLinearGradient(0, top, 0, ht);
+        gr.addColorStop(0, rgba(L.c, L.a * 0.5));
+        gr.addColorStop(1, rgba(L.c, 0));
+        g.fillStyle = gr;
+        g.beginPath();
+        g.moveTo(0, ht);
+        g.lineTo(pts[0][0], pts[0][1]);
+        for (let i = 0; i < n - 1; i++) {
+          const mx = (pts[i][0] + pts[i + 1][0]) / 2;
+          const my = (pts[i][1] + pts[i + 1][1]) / 2;
+          g.quadraticCurveTo(pts[i][0], pts[i][1], mx, my);
+        }
+        g.lineTo(pts[n - 1][0], pts[n - 1][1]);
+        g.lineTo(w, ht);
+        g.closePath();
+        g.fill();
+        // мягкое свечение под линией: широкий прозрачный штрих вместо тени
+        g.strokeStyle = rgba(L.c, L.a * 0.2);
+        g.lineWidth = 5 * dpr;
+        sceneCurve(g, pts);
+      }
+      g.strokeStyle = rgba(L.c, L.a);
+      g.lineWidth = L.lw * dpr;
+      g.lineCap = 'round';
+      sceneCurve(g, pts);
+    }
+  }
+
+  /** «Спектр»: узкие столбики по нижней линии, пики и мягкое основание. */
+  // Эти режимы используют тот же анализатор, ограничитель кадров и холст, что и спектр.
+  function drawSceneLight(h, live, w, ht, dpr) {
+    const g = h.g;
+    const bands = values(h, live, 48);
+    const t = tIdle;
+    g.save();
+    if (h.opts.style === 'minimal') {
+      const base = ht * .92;
+      const ink = g.createLinearGradient(0, 0, w, 0);
+      ink.addColorStop(0, rgba(accRGB, 0));
+      ink.addColorStop(.28, rgba(accRGB, .95));
+      ink.addColorStop(.72, rgba(acc2RGB, .95));
+      ink.addColorStop(1, rgba(acc2RGB, 0));
+      g.strokeStyle = ink;
+      g.lineWidth = 2 * dpr;
+      g.beginPath();
+      g.moveTo(0, base);
+      for (let i = 0; i < 48; i++) {
+        const x = i / 48;
+        const peak = Math.max(0, bands[i]) * ht * .13 * Math.sin(Math.PI * x);
+        g.quadraticCurveTo((i + .5) * w / 48, base + peak * (i % 2 ? .8 : -1.8), (i + 1) * w / 48, base);
+      }
+      g.stroke();
+    } else if (h.opts.style === 'aurora') {
+      for (let j = 0; j < 3; j++) {
+        const color = j === 1 ? acc2RGB : accRGB;
+        const gradient = g.createLinearGradient(0, ht * .12, 0, ht * .9);
+        gradient.addColorStop(0, rgba(color, 0));
+        gradient.addColorStop(.42, rgba(color, .22));
+        gradient.addColorStop(1, rgba(color, .015));
+        g.fillStyle = gradient;
+        g.beginPath();
+        g.moveTo(-w * .03, ht);
+        let last = ht * .6;
+        for (let i = 0; i <= 48; i++) {
+          const x = i / 48;
+          const y = ht * (.43 + .18 * Math.sin(x * 6 + t * .48 + j * 2.1) + .09 * Math.cos(11 * x - t * .28) - .24 * bands[Math.min(i, 47)]);
+          g.quadraticCurveTo((i - 1) * w / 48, last, (i - .5) * w / 48, (y + last) / 2);
+          last = y;
+        }
+        g.lineTo(w, last);
+        g.lineTo(w, ht);
+        g.closePath();
+        g.fill();
+      }
+    } else {
+      const { x, y, r: baseRadius } = centerOf(h, w, ht, dpr);
+      const radius = baseRadius * 1.47;
+      for (let j = 0; j < 3; j++) {
+        const color = j === 1 ? acc2RGB : accRGB;
+        const ink = g.createRadialGradient(x, y, 0, x, y, radius * 1.55);
+        ink.addColorStop(.43, rgba(color, .02));
+        ink.addColorStop(.78, rgba(color, .24));
+        ink.addColorStop(1, rgba(color, .05));
+        g.fillStyle = ink;
+        g.strokeStyle = rgba(color, .42);
+        g.lineWidth = dpr * 1.3;
+        g.beginPath();
+        for (let i = 0; i <= 96; i++) {
+          const a = i * Math.PI / 48;
+          const r = radius * (1.04 + j * .06 + .085 * Math.cos(4 * a + t * .76 + j) +
+            .095 * Math.sin(3 * a - t * .62 + j * 2) + .27 * bands[Math.min(i, 96 - i, 47)]);
+          g.lineTo(x + r * Math.cos(a) * 1.2, y + r * Math.sin(a));
+        }
+        g.closePath();
+        g.fill();
+        g.stroke();
+      }
+    }
+    g.restore();
+  }
+
+  function drawSceneSpectrum(h, live, w, ht, dpr) {
+    const g = h.g;
+    const vals = values(h, live, 64);
+    const count = Math.min(192, Math.max(72, Math.floor(w / (7 * dpr))));
+    const step = w / count;
+    const width = Math.max(dpr, step * .38);
+    // В плеере холст спектра занимает нижнюю пятую часть рабочей высоты.
+    const axis = ht * .61;
+    const kick = live && !h._calm ? Math.min(1, bassMeter.env * response(h)) : 0;
+    if (h._inkWidth !== w || h._inkA !== accent || h._inkB !== accent2) {
+      const ink = g.createLinearGradient(0, 0, w, 0);
+      ink.addColorStop(0, rgba(accRGB, .4));
+      ink.addColorStop(.27, rgba(accRGB, .97));
+      ink.addColorStop(.52, 'rgba(245,235,255,.92)');
+      ink.addColorStop(.76, rgba(acc2RGB, .98));
+      ink.addColorStop(1, rgba(acc2RGB, .4));
+      h._inkWidth = w;
+      h._inkA = accent;
+      h._inkB = accent2;
+      h._spectrumInk = ink;
+    }
+    g.save();
+    g.strokeStyle = h._spectrumInk;
+    g.lineCap = 'round';
+    g.lineWidth = width;
+    g.beginPath();
+    for (let i = 0; i < count; i++) {
+      const x = i / (count - 1);
+      const f = x * 63;
+      const k = Math.floor(f);
+      const magnitude = Math.max(0, vals[k] + (vals[Math.min(k + 1, 63)] - vals[k]) * (f - k));
+      // Даже полный уровень оставляет зазор между спектром и именем артиста.
+      const shape = Math.sin(Math.PI * x);
+      const level = live ? Math.min(1, Math.sqrt(magnitude) + kick * .18 * shape) : Math.pow(magnitude, .36);
+      const amp = (.045 + .44 * level) * ht * (.13 + .87 * shape);
+      const center = (i + .5) * step;
+      g.moveTo(center, axis - amp);
+      g.lineTo(center, axis + amp * .45);
+    }
+    g.stroke();
+    g.restore();
+  }
+
+  function drawSceneBars(h, live, w, ht, dpr) {
+    if (h.opts.playerScene) return drawSceneSpectrum(h, live, w, ht, dpr);
+    const g = h.g;
+    const n = Math.max(16, Math.min(96, h.opts.bars || 64));
+    const vals = values(h, live, n);
+    const slot = w / n;
+    const bw = Math.max(2 * dpr, slot * 0.32);
+    const gap = slot - bw;
+    const base = ht - Math.max(5 * dpr, ht * 0.018);
+    const top = base - ht * 0.44;
+    const gr = g.createLinearGradient(0, base, 0, top);
+    gr.addColorStop(0, rgba(accRGB, 0.92));
+    gr.addColorStop(0.5, rgba(accRGB, 0.52));
+    gr.addColorStop(1, rgba(acc2RGB, 0.2));
+    g.fillStyle = gr;
+    for (let i = 0; i < n; i++) {
+      const v = vals[i];
+      const bh = Math.max(2 * dpr, v * ht * 0.44);
+      roundBar(g, i * slot + gap / 2, base - bh, bw, bh, bw / 2);
+    }
+    // пиковые метки: короткие штрихи над столбиками
+    g.fillStyle = rgba(acc2RGB, 0.5);
+    for (let i = 0; i < n; i++) {
+      const py = base - h.peaks[i] * ht * 0.44 - 5 * dpr;
+      if (py >= base) continue;
+      roundBar(g, i * slot + gap / 2, py, bw, Math.max(1.5 * dpr, 2 * dpr), dpr);
+    }
+    // линия основания
+    g.strokeStyle = rgba(accRGB, 0.2);
+    g.lineWidth = 1 * dpr;
+    g.beginPath();
+    g.moveTo(0, base + 2.5 * dpr);
+    g.lineTo(w, base + 2.5 * dpr);
+    g.stroke();
+  }
+
+  const DUST_TAU = Math.PI * 2;
+
+  /** Рождает пылинку на контуре обложки. При prefill раскладывает её по уже пройденной траектории. */
+  function makeDustParticle(h, id, c, w, ht, dpr, prefill) {
+    const edgeAngle = dustRand(id, 1) * DUST_TAU;
+    const ca = Math.cos(edgeAngle), sa = Math.sin(edgeAngle);
+    // Liquid-обложка — скруглённый квадрат, в отдельной сцене — диск.
+    const power = h.canvas.closest('.np') ? 0.5 : 1;
+    const edge = c.r * (0.97 + dustRand(id, 2) * 0.055);
+    const ox = c.x + Math.sign(ca) * Math.pow(Math.abs(ca), power) * edge;
+    const oy = c.y + Math.sign(sa) * Math.pow(Math.abs(sa), power) * edge;
+    const ang = Math.atan2(oy - c.y, ox - c.x) + (dustRand(id, 3) - 0.5) * 0.34;
+    const dx = Math.cos(ang), dy = Math.sin(ang);
+    let distance = Infinity;
+    if (dx > 0.0001) distance = Math.min(distance, (w + 48 * dpr - ox) / dx);
+    else if (dx < -0.0001) distance = Math.min(distance, (-48 * dpr - ox) / dx);
+    if (dy > 0.0001) distance = Math.min(distance, (ht + 48 * dpr - oy) / dy);
+    else if (dy < -0.0001) distance = Math.min(distance, (-48 * dpr - oy) / dy);
+    distance = Math.max(30 * dpr, distance);
+    const speed = (42 + dustRand(id, 4) * 76) * dpr;
+    const travel = prefill ? Math.sqrt(dustRand(id, 5)) * distance : 0;
+    return {
+      x: ox + dx * travel,
+      y: oy + dy * travel,
+      ang,
+      v: speed,
+      speed,
+      age: travel / speed,
+      maxAge: distance / speed + 3 + dustRand(id, 6) * 4,
+      turn: (dustRand(id, 7) - 0.5) * 0.09,
+      drift: (dustRand(id, 8) - 0.5) * 15 * dpr,
+      phase: dustRand(id, 9) * DUST_TAU,
+      r: (0.55 + Math.pow(dustRand(id, 10), 1.7) * 1.55) * dpr,
+      tint: dustRand(id, 11),
+    };
+  }
+
+  /** «Звёздная пыль»: плотный поток от границ обложки, с мягким подхлёстыванием на долях. */
+  function drawSceneDust(h, live, w, ht, dpr) {
+    const g = h.g;
+    const now = performance.now();
+    const dt = Math.min(0.05, Math.max(0.001, (now - (h._dustAt || now - 16)) / 1000));
+    h._dustAt = now;
+    h._motionQuery ||= window.matchMedia('(prefers-reduced-motion: reduce)');
+    const reduced = h._motionQuery.matches || document.body.classList.contains('reduce-motion');
+    const c = centerOf(h, w, ht, dpr);
+    const dust = h._dust || (h._dust = []);
+    const area = (w * ht) / (dpr * dpr);
+    const target = reduced ? 320 : Math.round(Math.max(540, Math.min(820, area / 1700)));
+    if (!h._dustReady || !dust.length) {
+      dust.length = 0;
+      for (let i = 0; i < target; i++) dust.push(makeDustParticle(h, (h._dustSeq = (h._dustSeq || 0) + 1), c, w, ht, dpr, true));
+      h._dustReady = true;
+      h._dustEnergy = 0;
+      h._dustPulse = 0;
+      h._dustKick = 0;
+    }
+    if (dust.length < target) {
+      const add = Math.min(12, target - dust.length);
+      for (let i = 0; i < add; i++) dust.push(makeDustParticle(h, (h._dustSeq = (h._dustSeq || 0) + 1), c, w, ht, dpr, false));
+    }
+
+    const hit = live && !reduced && bassMeter.onset;
+    if (hit) {
+      h._dustKick = Math.min(1, (h._dustKick || 0) * 0.35 + 0.82);
+      // Новые искры вылетают именно с обложки; короткое послесвечение не меняет основной поток.
+      const burst = Math.min(44, target + 150 - dust.length);
+      for (let i = 0; i < burst; i++) dust.push(makeDustParticle(h, (h._dustSeq = (h._dustSeq || 0) + 1), c, w, ht, dpr, false));
+    }
+    h._dustKick = (h._dustKick || 0) * Math.exp(-dt * 4.2);
+    const pulseTarget = live && !reduced ? h._dustKick : 0;
+    h._dustPulse = (h._dustPulse || 0) + (pulseTarget - (h._dustPulse || 0)) * (1 - Math.exp(-dt * (pulseTarget > (h._dustPulse || 0) ? 18 : 5)));
+    const energyTarget = live && !reduced ? Math.min(1, 0.1 + Viz.level * 0.5 + bassMeter.strength * 0.48) : 0.06;
+    h._dustEnergy = (h._dustEnergy || 0) + (energyTarget - (h._dustEnergy || 0)) * (1 - Math.exp(-dt * 4));
+    const energy = h._dustEnergy;
+    const pulse = h._dustPulse;
+
+    const glowR = c.r * (1.7 + energy * 0.35 + pulse * 0.22);
+    const glow = g.createRadialGradient(c.x, c.y, c.r * 0.35, c.x, c.y, glowR);
+    glow.addColorStop(0, rgba(accRGB, 0.075 + energy * 0.075 + pulse * 0.05));
+    glow.addColorStop(0.55, rgba(acc2RGB, 0.025 + energy * 0.035));
+    glow.addColorStop(1, rgba(accRGB, 0));
+    g.fillStyle = glow;
+    g.beginPath();
+    g.arc(c.x, c.y, glowR, 0, DUST_TAU);
+    g.fill();
+
+    g.globalCompositeOperation = 'lighter';
+    let speedSum = 0;
+    for (let i = dust.length - 1; i >= 0; i--) {
+      let p = dust[i];
+      p.age += dt;
+      const outside = p.x < -70 * dpr || p.x > w + 70 * dpr || p.y < -70 * dpr || p.y > ht + 70 * dpr;
+      if (outside || p.age > p.maxAge) {
+        if (dust.length > target) {
+          dust.splice(i, 1);
+          continue;
+        }
+        p = dust[i] = makeDustParticle(h, (h._dustSeq = (h._dustSeq || 0) + 1), c, w, ht, dpr, false);
+      }
+      const base = live && !reduced ? 0.72 + energy * 0.52 + pulse * (1.05 + p.tint * 0.65) : 0.3;
+      const targetSpeed = p.speed * base;
+      p.v += (targetSpeed - p.v) * (1 - Math.exp(-dt * (targetSpeed > p.v ? 6.5 : 2.8)));
+      p.ang += p.turn * dt * (reduced ? 0.15 : 0.45 + energy * 0.55);
+      const cs = Math.cos(p.ang), sn = Math.sin(p.ang);
+      const drift = p.drift * Math.sin(tIdle * 0.45 + p.phase);
+      p.x += (cs * p.v - sn * drift) * dt;
+      p.y += (sn * p.v + cs * drift) * dt;
+      speedSum += p.v;
+
+      const fadeIn = Math.min(1, p.age / 0.38);
+      const fadeOut = Math.min(1, Math.max(0, (p.maxAge - p.age) / 1.4));
+      const twinkle = reduced ? 0.82 : 0.7 + 0.3 * Math.sin(tIdle * (1.15 + p.tint * 1.7) + p.phase);
+      const alpha = Math.min(0.92, fadeIn * fadeOut * twinkle * (0.25 + p.tint * 0.48) * (0.82 + energy * 0.28 + pulse * 0.72));
+      const size = p.r * (0.82 + twinkle * 0.3 + pulse * 0.35);
+      g.globalAlpha = alpha;
+      g.fillStyle = p.tint > 0.86 ? '#f4efff' : p.tint > 0.47 ? accent2 : accent;
+      if (size < 0.85 * dpr) g.fillRect(p.x, p.y, Math.max(0.55, size), Math.max(0.55, size));
+      else {
+        g.beginPath();
+        g.arc(p.x, p.y, size, 0, DUST_TAU);
+        g.fill();
+      }
+      if (p.tint > 0.9) {
+        g.globalAlpha = alpha * 0.13;
+        g.beginPath();
+        g.arc(p.x, p.y, size * 3.1, 0, DUST_TAU);
+        g.fill();
+      }
+    }
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = 'source-over';
+    const diag = h.canvas._dustDiag || (h.canvas._dustDiag = {});
+    diag.count = dust.length;
+    diag.target = target;
+    diag.energy = energy;
+    diag.pulse = pulse;
+    diag.avgSpeed = dust.length ? speedSum / dust.length / dpr : 0;
+    diag.centerX = c.x / dpr;
+    diag.centerY = c.y / dpr;
+    diag.coverRadius = c.r / dpr;
+  }
+
+  /** Замкнутая текучая форма: квадратичные кривые через середины точек, без углов и скачков. */
+  function impactFluidPath(g, c, radius, phase, warp, points) {
+    const n = 36;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const wave = Math.sin(a * 3 + phase) + Math.sin(a * 5 - phase * 1.37) * 0.42;
+      const r = radius * (1 + wave * warp);
+      points[i * 2] = c.x + Math.cos(a) * r;
+      points[i * 2 + 1] = c.y + Math.sin(a) * r * (0.94 + Math.sin(phase * 0.7) * 0.025);
+    }
+    const last = (n - 1) * 2;
+    g.beginPath();
+    g.moveTo((points[last] + points[0]) * 0.5, (points[last + 1] + points[1]) * 0.5);
+    for (let i = 0; i < n; i++) {
+      const k = i * 2, next = ((i + 1) % n) * 2;
+      g.quadraticCurveTo(points[k], points[k + 1], (points[k] + points[next]) * 0.5, (points[k + 1] + points[next + 1]) * 0.5);
+    }
+    g.closePath();
+  }
+
+  /** «Пульс кадра»: упругая обложка и шелковые волны; никаких рамок и белых кромок у краёв. */
   function drawImpact(h, live, w, ht, dpr) {
     const now = performance.now();
-    const dt = Math.min(0.05, Math.max(0.001, (now - (h._impactAt || now - 16)) / 1000));
-    h._impactAt = now;
+    const dt = h._drawDt;
     h._motionQuery ||= window.matchMedia('(prefers-reduced-motion: reduce)');
     const calm = h._motionQuery.matches || document.body.classList.contains('reduce-motion');
-    const musicalEnergy = Math.min(1, Viz.level * 0.72 + Viz.bass * 0.48 + Viz.beat * 0.2);
-    const target = live && !calm ? Math.max(0.025, musicalEnergy) : 0;
-    const current = h._impact || 0;
-    // Быстрая атака и экспоненциальное затухание сохраняют пульс даже между сильными басами.
-    h._impact = target > current
-      ? current + (target - current) * (1 - Math.exp(-dt * 28))
-      : current + (target - current) * (1 - Math.exp(-dt * 9));
-    const energy = h._impact < 0.004 ? 0 : h._impact;
-    const scale = calm ? 1 : Math.min(1.08, 1 + energy * 0.062 * response(h));
-    const light = calm ? 1 : Math.min(1.16, 1 + energy * 0.12 * response(h));
-    const layer = impactLayer(h.canvas);
-    if (layer !== h._impactLayer) {
-      if (h._impactLayer) {
-        h._impactLayer.style.setProperty('--bass-punch', '1');
-        h._impactLayer.style.setProperty('--bass-light', '1');
+    const resp = response(h);
+    const meter = bassMeter;
+    const c = !calm && centerOf(h, w, ht, dpr);
+    const strength = calm || !live ? 0 : meter.strength;
+    const env = calm || !live ? 0 : meter.env;
+
+    // Импульс задан временем от атаки. Его максимум приходится на 55 мс
+    // после обнаружения, независимо от частоты обновления монитора.
+    const age = (now - meter.lastOnset) / 55;
+    const kick = live && !calm && age < 10 ? meter.hit * age * Math.exp(1 - age) : 0;
+    const target = Math.min(1, strength * .73 + env * .27);
+    const before = h._impactEnergy || 0;
+    const energy = h._impactEnergy = calm ? 0 : before + (target - before) * (1 - Math.exp(-dt * (target > before ? 27 : 9)));
+    const pulse = Math.min(1, kick + energy * .18);
+    const idle = !live && !calm ? .5 + .5 * Math.sin(tIdle * 1.15) : 0;
+    const drive = Math.min(1, (energy * .74 + pulse * .65) * resp + idle * .06);
+
+    // В полноэкранном плеере линза и контейнер видео живут до размонтирования.
+    // На отдельной странице обложка может смениться при переходе к новому треку.
+    let targets, halo;
+    if (h.opts.playerScene) {
+      if (!h._lens?.isConnected) h._lens = impactArt(h.canvas);
+      if (!h._media?.isConnected) h._media = h.canvas.parentElement.querySelector('.vz-media');
+      const clip = h._media?.classList.contains('clip-box') ? h._media : null;
+      halo = h._lens;
+      if (h._impactHalo === halo && h._clipTarget === clip) targets = h._impactTargets;
+      else {
+        h._clipTarget = clip;
+        targets = [halo, clip].filter(Boolean);
       }
-      h._impactLayer = layer;
-      h._impactCss = 0;
+    } else {
+      targets = impactTargets(h.canvas);
+      halo = impactHalo(h.canvas);
     }
-    if (layer && Math.abs((h._impactCss || 1) - scale) > 0.00015) {
-      layer.style.setProperty('--bass-punch', scale.toFixed(4));
-      layer.style.setProperty('--bass-light', light.toFixed(3));
-      h._impactCss = scale;
+    if (targets !== h._impactTargets) {
+      const prev = h._impactTargets || [];
+      if (targets.length !== prev.length || targets.some((el, i) => el !== prev[i])) {
+        for (const el of prev) {
+          el.style.setProperty('--bass-punch', '1');
+          el.style.setProperty('--bass-zoom', '1');
+          el.style.setProperty('--bass-light', '1');
+        }
+        h._impactTargets = targets;
+        h._impactCss = h._impactZoom = h._impactLight = 1;
+      }
     }
-    if (live && Viz.beat > 0.95 && now - (h._impactBeatAt || 0) > 280) {
-      h._impactWave = 0;
-      h._impactBeatAt = now;
+    if (halo !== h._impactHalo) {
+      if (h._impactHalo) h._impactHalo.style.setProperty('--bass-split', '0px');
+      h._impactHalo = halo;
+      h._impactSplit = '';
     }
-    h._impactWave = Math.min(1, (h._impactWave ?? 1) + dt * 1.35);
-    if (!energy || h._impactWave >= 1) return;
+    const punch = 1 + Math.min(.105, (.037 * energy + .063 * pulse) * resp);
+    const zoom = 1 + (punch - 1) * .22;
+    const light = 1 + Math.min(.18, (energy * .06 + pulse * .1) * resp);
+    if (targets.length) {
+      // Выход всегда ровно в 1, даже если последний шаг меньше порога.
+      const neutral = calm || (kick === 0 && energy < .001);
+      if (neutral ? h._impactCss !== 1 : Math.abs(h._impactCss - punch) >= .0006) {
+        const value = neutral ? '1' : punch.toFixed(4);
+        for (const el of targets) el.style.setProperty('--bass-punch', value);
+        h._impactCss = neutral ? 1 : punch;
+      }
+      if (!h.opts.playerScene && (neutral ? h._impactZoom !== 1 : Math.abs(h._impactZoom - zoom) >= .0003)) {
+        for (const el of targets) el.style.setProperty('--bass-zoom', neutral ? '1' : zoom.toFixed(4));
+        h._impactZoom = neutral ? 1 : zoom;
+      }
+      if (neutral ? h._impactLight !== 1 : Math.abs(h._impactLight - light) >= .003) {
+        for (const el of targets) el.style.setProperty('--bass-light', neutral ? '1' : light.toFixed(3));
+        h._impactLight = neutral ? 1 : light;
+      }
+    }
+    if (halo && !h.opts.playerScene) {
+      const split = calm ? '0px' : (Math.min(5, (energy + pulse * 2.8) * resp)).toFixed(1) + 'px';
+      if (h._impactSplit !== split) {
+        halo.style.setProperty('--bass-split', split);
+        h._impactSplit = split;
+      }
+    }
+    // Эти же сглаженные значения использует пользовательское видео в vizscene.js.
+    Viz.impactPunch = punch;
+    Viz.impactZoom = zoom;
+    Viz.impactLight = light;
+    const diag = h.canvas._impactDiag || (h.canvas._impactDiag = {});
+    diag.db = meter.db;
+    diag.onset = live && !calm && meter.onset;
+    diag.energy = energy;
+    diag.pulse = pulse;
+    diag.punch = punch;
+    diag.light = light;
+    diag.waves = h._impactWaves?.length || 0;
+    if (calm) {
+      if (h._impactWaves) h._impactWaves.length = 0;
+      diag.waves = 0;
+      return;
+    }
+
     const g = h.g;
-    const radius = Math.max(w, ht) * (0.12 + h._impactWave * 0.46);
-    g.globalAlpha = (1 - h._impactWave) * energy * 0.24;
-    g.strokeStyle = accent;
-    g.lineWidth = 2 * dpr;
+    const points = h._impactPoints || (h._impactPoints = new Float32Array(72));
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+
+    // Большой мягкий свет заполняет кадр, но не образует линию у его границ.
+    const auraR = Math.max(c.r * 3.1, Math.min(w, ht) * (0.68 + drive * 0.08));
+    const aura = g.createRadialGradient(c.x, c.y, c.r * 0.25, c.x, c.y, auraR);
+    aura.addColorStop(0, rgba(acc2RGB, 0.08 + drive * 0.15));
+    aura.addColorStop(0.42, rgba(accRGB, 0.05 + drive * 0.1));
+    aura.addColorStop(1, rgba(accRGB, 0));
+    g.fillStyle = aura;
     g.beginPath();
-    g.arc(w / 2, ht / 2, radius, 0, Math.PI * 2);
-    g.stroke();
-    g.globalAlpha = 1;
+    g.arc(c.x, c.y, auraR, 0, Math.PI * 2);
+    g.fill();
+
+    // Три шелковых контура текут с разной скоростью; широкий нижний штрих даёт свечение без blur.
+    for (let j = 0; j < 3; j++) {
+      const phase = tIdle * (0.52 + j * 0.11) * (j === 1 ? -1 : 1) + j * 2.1;
+      const radius = c.r * (1.13 + j * 0.18 + pulse * 0.14 + idle * 0.012);
+      const warp = 0.034 + energy * 0.06 + pulse * 0.052 + j * 0.007;
+      impactFluidPath(g, c, radius, phase, warp, points);
+      g.strokeStyle = rgba(j === 1 ? acc2RGB : accRGB, 0.08 + drive * 0.12);
+      g.lineWidth = (12 - j * 2) * dpr;
+      g.stroke();
+      g.strokeStyle = rgba(j === 1 ? acc2RGB : accRGB, 0.28 + drive * 0.4);
+      g.lineWidth = (1.6 + j * 0.45) * dpr;
+      g.stroke();
+    }
+
+    // На ударе рождается не жёсткое кольцо, а расходящаяся деформированная волна.
+    const waves = h._impactWaves || (h._impactWaves = []);
+    if (live && meter.onset) {
+      waves.push({ age: 0, life: 1.35 + energy * 0.25, seed: tIdle * 1.7 + waves.length });
+      if (waves.length > 3) waves.shift();
+    }
+    for (let i = waves.length - 1; i >= 0; i--) {
+      const wave = waves[i];
+      wave.age += dt;
+      const progress = wave.age / wave.life;
+      if (progress >= 1) {
+        waves.splice(i, 1);
+        continue;
+      }
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const alpha = Math.sin(Math.PI * progress) * (0.34 + energy * 0.3);
+      const radius = c.r * (1.03 + eased * 2.4);
+      impactFluidPath(g, c, radius, wave.seed + eased * 1.8, 0.045 + energy * 0.035, points);
+      g.strokeStyle = rgba(i % 2 ? acc2RGB : accRGB, alpha * 0.22);
+      g.lineWidth = (14 - progress * 8) * dpr;
+      g.stroke();
+      g.strokeStyle = rgba(i % 2 ? acc2RGB : accRGB, alpha);
+      g.lineWidth = Math.max(0.8, (2.2 - progress) * dpr);
+      g.stroke();
+    }
+
+    // Короткие дуги-блики скользят по обложке, подчёркивая упругий импульс без вспышки белым.
+    for (let j = 0; j < 2; j++) {
+      const start = tIdle * (0.38 + j * 0.13) + j * Math.PI;
+      g.strokeStyle = rgba(j ? acc2RGB : accRGB, 0.26 + drive * 0.38);
+      g.lineWidth = (2.5 + pulse * 2.4) * dpr;
+      g.beginPath();
+      g.arc(c.x, c.y, c.r * (1.035 + pulse * 0.035 + j * 0.055), start, start + Math.PI * (0.48 + energy * 0.22));
+      g.stroke();
+    }
+    g.restore();
+    diag.waves = waves.length;
   }
 
   /** Аура: мягкое свечение вокруг обложки + расходящиеся круги на сильных долях. */
@@ -875,11 +1589,13 @@
     gr.addColorStop(0, rgba(accRGB, 0.6));
     gr.addColorStop(1, rgba(acc2RGB, 0.04));
     g.fillStyle = gr;
+    g.beginPath();
     for (let i = 0; i < n; i++) {
       const v = vals[i];
       const bh = Math.max(2 * dpr, v * ht * (h.opts.barH || 0.36));
-      roundBar(g, i * (bw + gap) + gap / 2, ht - bh, bw, bh, bw / 2);
+      g.roundRect(i * (bw + gap) + gap / 2, ht - bh, bw, bh, Math.min(bh,bw)/2);
     }
+    g.fill();
   }
 
   /** Кольцо лучей вокруг круглой кнопки или обложки: «дышит» в покое и пульсирует под музыку. */
@@ -1638,6 +2354,11 @@
   }
 
   const mixRGB = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+  /** Разброс частиц без случайных скачков: один и тот же id всегда даёт один и тот же угол. */
+  const dustRand = (i, salt = 0) => {
+    const x = Math.sin(i * 91.73 + salt * 311.7) * 43758.5453;
+    return x - Math.floor(x);
+  };
   const SATURN_ICE = [
     { r: 1.36, w: 2, a: 0.18, tone: 0 },
     { r: 1.45, w: 5, a: 0.16, tone: 2 },
@@ -1916,6 +2637,7 @@
     const padB = (h.opts.padBottom || 0) * dpr;
     const area = ht - pad - padB;
     const ydb = (db) => pad + area / 2 - (db / 12) * (area / 2);
+    if (h.opts.spectrumOnly && !live) return;
     // сетка
     g.strokeStyle = 'rgba(255,255,255,0.07)';
     g.lineWidth = 1 * dpr;
@@ -1945,6 +2667,7 @@
       g.fill();
       g.globalAlpha = 1;
     }
+    if (h.opts.spectrumOnly) return;
     // кривая АЧХ
     if (!eqFreqs) {
       eqFreqs = new Float32Array(EQ_POINTS);

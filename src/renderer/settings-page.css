@@ -1,0 +1,375 @@
+/* Только страница настроек. Размеры зависят от доступного места между боковыми панелями. */
+body.design-liquid #view .ns {
+
+  [hidden] { display:none!important }
+  & { --fg:#f4f6ff; --dim:#a0acc4; --line:#c0d7ff1a; --ac:var(--accent,#a7d5ff); --tone:color-mix(in srgb,var(--ac) 14%,#151827); color-scheme:dark; color:var(--fg); font:440 15px/1.38 var(--font); width:100%; max-width:1180px; margin:0 auto; container:novaSettings/inline-size; scroll-margin:76px 0 120px; isolation:isolate; text-align:left; letter-spacing:0 }
+  b,h1,h2,p { margin:0 }
+  :where(button:not(.btn,[data-yt])),:where(input:not(.input)),select,summary { font:inherit; color:inherit; transition:color .16s,background .16s,box-shadow .16s,opacity .2s }
+  button,summary,select { cursor:pointer }
+  :where(button:not(.btn,[data-yt])),select,:where(input:not(.input,.range)) { background:none; padding:0; border:none }
+  :where(button:not(.btn,[data-yt])) { display:inline-flex; align-items:center; justify-content:center; gap:8px; font-weight:550 }
+  button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible { outline:2px solid var(--ac); outline-offset:3px }
+  button:disabled { cursor:default; opacity:.36 }
+  .ns-ico { display:inline-flex; width:1.28em; height:1.28em; align-items:center; justify-content:center; flex:none }
+  .ns-ico svg { width:100%; height:100%; display:block }
+  header,nav,.ns-row,summary,h2,.ns-search,.ns-step,.ns-group,.ns-dots,.ns-range,.ns-person,.ns-mini,.ns-stack { display:flex; align-items:center }
+  header { justify-content:space-between; gap:16px }
+  h1 { font:720 2.45em/1.2 var(--font-display); letter-spacing:-.036em }
+  .ns-search { width:clamp(250px,31cqw,380px); min-width:0; border:1px solid #b1caff24; border-radius:14px; background:#1c22327d; padding:0 13px; gap:10px; height:43px; color:var(--dim) }
+  .ns-search:focus-within { border-color:var(--ac); box-shadow:0 0 0 3px var(--tone) }
+  .ns-search input { width:0; flex:1; color:var(--fg); outline:0; font-weight:480; font-size:.97em }
+  .ns-search input::placeholder { color:var(--dim) }
+  input::-webkit-search-cancel-button { display:none }
+  kbd { font:500 .86em var(--font); padding:3px 8px; border-radius:6px; background:#d5deff0a; color:#c6d2ea; border:1px solid var(--line) }
+  nav { margin:clamp(15px,1.9cqw,23px) 0 clamp(18px,2.1cqw,26px); box-shadow:inset 0 -1px var(--line); gap:clamp(13px,2.7cqw,35px); position:relative; overflow-x:auto; scrollbar-width:none }
+  nav button { position:relative; flex-shrink:0; height:48px; padding:0 3px 9px; color:var(--dim); font-size:1.01em; white-space:nowrap; outline-offset:-2px!important }
+  nav button:hover,button.ns-more:hover { color:white }
+  nav button[aria-current] { color:var(--ac) }
+  #nsCursor { position:absolute; top:0; left:0; pointer-events:none; height:3px; background:var(--ac); box-shadow:0 -1px 14px color-mix(in srgb,var(--ac) 35%,transparent); border-radius:5px; transition:transform .28s cubic-bezier(.18,.76,.25,1),width .28s }
+  .ns-columns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:clamp(14px,1.6cqw,22px); align-items:start }
+  section,.ns-hero,.ns-sample { position:relative; border-radius:23px; box-shadow:0 8px 23px #02030b19,inset 0 1px 0 #fff1; background:linear-gradient(145deg,#1c2231f2,#151927fa); border:1px solid #c9ceff17; min-width:0 }
+  section { padding:0 clamp(18px,2.1cqw,27px) 8px }
+  h2 { font:660 1.37em/1.2 var(--font); letter-spacing:-.025em; gap:10px; justify-content:space-between }
+  section h2 { padding:1.12em 0 .48em }
+  .ns-more { color:var(--ac); font-size:.68em; font-weight:550; gap:3px }
+  .ns-more .ns-ico { width:1em }
+  p,.ns-label small,.ns-mini small,small { display:block; color:var(--dim); font-size:.89em; line-height:1.45; font-weight:420 }
+  section p { padding:6px 0 15px }
+  .ns-hero,.ns-sample { display:flex; align-items:center; overflow:hidden; min-height:clamp(164px,18cqw,212px); margin-bottom:clamp(17px,1.8cqw,24px); padding:clamp(22px,2.6cqw,32px) 3cqw; isolation:isolate }
+  .ns-hero { background:radial-gradient(ellipse at 73% 99%,#5e5eca69,transparent 53%),radial-gradient(ellipse at 95% 5%,#8b67c46b,transparent 44%),linear-gradient(120deg,#1b263f,#192641 42%,#244377 66%,#1c2046 100%); border-color:#a7c9ff2e }
+  .ns-hero:before { content:''; position:absolute; inset:0; background:radial-gradient(ellipse at 64% 50%,#37daff35,transparent 29%),radial-gradient(ellipse at 86% 57%,#d27cff30,transparent 30%); z-index:-2 }
+  /* Статичные нити остаются в SVG. У каждого столбца меняется лишь transform. */
+  .ns-bars { position:absolute; right:0; top:50%; transform:translateY(-50%); width:52%; height:112%; z-index:-1; pointer-events:none; container-type:size }
+  .ns-bar-field { position:absolute; left:50%; top:50%; translate:-50% -50%; width:min(100%,230.77cqh); aspect-ratio:600/260 }
+  .ns-bar-field svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible }
+  .ns-bar {
+    position:absolute; translate:-50% -50%; rotate:12deg; width:2.8%; border-radius:999px;
+    background-image:linear-gradient(90deg,#d7e6ffb3,#daeeff20 13%,#ffffff57 26%,#eff2ff05 39%,#09154733 70%,#b7dfff85 93%,#fcfcffb3),
+      linear-gradient(#ffffff66,transparent 19%,#24268a0d 64%,#292d9973);
+    box-shadow:inset 0 0 0 .6px #e7fcff88,inset 1px 2px 2px #ffffff90,0 6px 12px #080b3866;
+    animation:nsBreath 2.9s ease-in-out calc(var(--s) * -1.9) both;
+  }
+  .ns-copy { display:flex; flex-direction:column; align-items:flex-start; max-width:52% }
+  .ns-copy h2 { font-size:1.9em; letter-spacing:-.035em }
+  .ns-copy p { margin:6px 0 0; color:#c3cfe4; font-size:1em }
+  .ns-group,.ns-step,.ns-select { background:#0d10216b; border:1px solid #d7e2ff20; border-radius:13px; gap:3px; padding:4px; width:max-content; max-width:100%; display:inline-flex; align-items:center }
+  .ns-group button { font-size:.92em; padding:9px 14px; border-radius:9px; color:#b8c4dc; white-space:nowrap; line-height:1.3; text-align:center; flex:1 0 auto }
+  .ns-group button[aria-pressed=true] { background:var(--ac); color:#10162a; font-weight:680; box-shadow:0 3px 9px #06072123 }
+  .ns-group button[aria-pressed=false]:hover,.ns-step button:hover:not([disabled]),.ns-select:hover,.ns-extra:hover { background:#ffffff12 }
+  .ns-hero .ns-group { margin-top:clamp(16px,2cqw,26px); background:#0a132891 }
+  .ns-hero .ns-group button { min-width:90px; padding:10px 18px }
+  .ns-row,summary { position:relative; gap:13px; min-height:clamp(60px,6.6cqw,79px); padding:12px 0; width:100%; text-align:left; justify-content:flex-start }
+  .ns-row>.ns-ico:first-child,summary>.ns-ico:first-child { color:var(--ac); width:21px; height:21px }
+  .ns-row+.ns-row,.ns-row+details,details+details,details+.ns-row,.ns-stack+details,.ns-seek+.ns-row,.ns-mode+.ns-row { border-top:1px solid var(--line) }
+  .ns-label,.ns-result b,.ns-stack b,.ns-jump b { flex:1; min-width:0 }
+  .ns-agata { padding:6px 0 4px; container:agataCard/inline-size }
+  .ns-portraits { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:clamp(6px,2.4cqw,12px); padding:3px 0 4px }
+  .ns-portraits button {
+    --light:#ffb666;
+    position:relative; min-width:0; flex-direction:column; gap:0; padding:0 0 8px; overflow:hidden;
+    font-size:clamp(12px,3.8cqw,14px); font-weight:600; color:var(--fg);
+    border-radius:14px; border:1px solid #ffffff24;
+    background:radial-gradient(ellipse at 50% 42%,color-mix(in srgb,var(--light) 36%,#151720),#14151e 75%);
+  }
+  .ns-portraits button:nth-child(2) { --light:#73deff }
+  .ns-portraits button:nth-child(3) { --light:#c997ff }
+  .ns-portraits button:nth-child(4) { --light:#ff8792 }
+  .ns-portraits img { width:100%; height:auto; aspect-ratio:1; object-fit:contain; margin:0 0 6px; mask-image:linear-gradient(#000 84%,transparent) }
+  .ns-portraits button:hover { border-color:var(--light) }
+  .ns-portraits button[aria-pressed=true] { border-color:var(--light); color:var(--light); box-shadow:inset 0 0 0 1px var(--light) }
+  .ns-portraits button[aria-pressed=true]::after {
+    content:'✓'; position:absolute; top:5px; right:5px; width:17px; height:17px;
+    background:var(--light); color:#10111a; border-radius:50%; font:800 12px/17px "Segoe UI";
+  }
+  .ns-agata-footer { display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center; justify-content:space-between; border-top:1px solid var(--line); padding-top:5px }
+  .ns-agata-footer button { color:var(--dim); min-height:32px; font-size:.9em }
+  .ns-agata-footer button:hover,.ns-agata-footer button[data-act=back] { color:var(--ac) }
+  @container agataCard (max-width:276px) {
+    .ns-portraits { grid-template-columns:repeat(2,minmax(0,1fr)) }
+    .ns-portraits img { max-width:110px }
+  }
+  .ns-label b,b,.ns-seek>b { font-weight:560; display:block }
+  .ns-label small { margin-top:4px }
+  .ns-jump .ns-ico:last-child,summary .ns-ico:last-child,.ns-result .ns-ico:last-child { color:#8996ae; width:17px }
+  .ns-jump:hover,.ns-result:hover,.ns-sel,summary:hover { color:var(--ac) }
+  .ns-value { color:#b9c5dd; font-size:.96em; font-weight:500 }
+  .ns-select { max-width:55%; position:relative; padding:0; border-radius:10px; font-size:.94em; min-width:81px }
+  select { appearance:none; padding:8px 30px 8px 13px; border-radius:10px; width:100%; font-weight:500 }
+  option { color:#edf2ff; background:#1b2130 }
+  .ns-select .ns-ico { position:absolute; right:9px; color:#abb7d3; width:15px; pointer-events:none }
+  .ns-step { padding:3px; gap:0; border-radius:11px }
+  .ns-step button { width:31px; height:29px; color:var(--ac); border-radius:7px }
+  .ns-step output { font-weight:550; text-align:center; width:57px; font-size:.92em; font-variant-numeric:tabular-nums }
+  .ns-switch { background:#414c63; position:relative; width:46px; height:26px; border-radius:18px; flex:none; box-shadow:inset 0 0 0 1px var(--line) }
+  .ns-switch:after { content:''; width:20px; height:20px; background:#fafbff; box-shadow:0 1px 4px #0004; position:absolute; left:3px; top:3px; border-radius:50%; transition:transform .25s cubic-bezier(.3,.84,.25,1.24) }
+  .ns-switch[aria-checked=true] { background:var(--ac) }
+  .ns-switch[aria-checked=true]:after { transform:translateX(20px); background:#101624 }
+  .ns-dots { gap:10px; flex-wrap:wrap; justify-content:flex-end }
+  .ns-dot,.ns-extra,.ns-dots input { padding:0; width:23px; height:23px; border-radius:50%; background:var(--dot); color:#172639; flex:none }
+  .ns-dot .ns-ico { visibility:hidden; width:14px }
+  .ns-dot svg { stroke-width:3 }
+  .ns-dot[aria-pressed=true] { box-shadow:0 0 0 2px #161c2a,0 0 0 3.5px var(--dot) }
+  .ns-dot[aria-pressed=true] .ns-ico { visibility:visible }
+  .ns-dot:hover { transform:scale(1.12) }
+  .ns-extra { background:#ffffff12; color:var(--fg) }
+  .ns-dots input { cursor:pointer; background:conic-gradient(#f77,orange,#bef994,#5beaff,#9992fe,#fa99d3,#f77); padding:3px; border:0 }
+  .ns-dots input::-webkit-color-swatch-wrapper { padding:0 }
+  .ns-dots input::-webkit-color-swatch { border:none; border-radius:100% }
+  .ns-stack { flex-direction:column; align-items:stretch }
+  .ns-stack .ns-dots { justify-content:flex-start; gap:12px; padding:2px 4px 20px }
+  .ns-stack .ns-group button { font-size:.86em; padding:7px 12px }
+  .ns-sample { background:linear-gradient(125deg,#24325d,#3c5892); justify-content:space-between; gap:12px }
+  .ns-mini { position:relative; padding:21px 22px 38px; gap:14px; width:min(52%,448px); border:1px solid #ffffff44; box-shadow:0 12px 34px #1011374d,inset 0 1px #fff2; background:rgb(24 30 56 / clamp(.05,calc(.69 - var(--lg-clarity) * .6 + var(--ns-density) * .1),.95)); border-radius:var(--radius); backdrop-filter:blur(var(--glass-blur)); font-size:1.04em }
+  .ns-mini img,.ns-person img { width:53px; height:53px; border-radius:14px }
+  .ns-mini small { color:#dbe6ff; margin-top:3px }
+  .ns-mini .ns-ico:nth-of-type(1) { margin-left:auto }
+  .ns-mini .ns-ico:nth-of-type(2) { width:39px; height:39px; padding:11px; color:#111828; background:var(--ac); border-radius:50% }
+  .ns-miniLine { position:absolute; bottom:18px; left:22px; right:22px; border-radius:10px; height:var(--seek-user-h); background:linear-gradient(to right,var(--ac) 42%,#ffffff40 42%) }
+  .ns-range { width:47%; gap:12px }
+  .ns-range input { min-width:0; flex:1; width:0; accent-color:var(--ac) }
+  .ns-range .range-val { min-width:48px; font-size:.93em; text-align:right }
+  summary { cursor:pointer; list-style:none }
+  summary::-webkit-details-marker { display:none }
+  summary .ns-ico:last-child { transition:transform .22s ease }
+  details[open] summary .ns-ico:last-child { transform:rotate(180deg) }
+  .ns-inner { padding-bottom:8px }
+  .ns-inner .ns-row { font-size:.95em; min-height:53px }
+  .ns-inner .ns-group { margin:0 auto 8px }
+  .ns-inner .ns-group button { padding:7px 10px }
+  details[open] .ns-inner { animation:nsReveal .23s ease-out both }
+  .ns-mode { padding:13px 0 6px }
+  .ns-mode .ns-group { width:100%; margin-bottom:10px }
+  .ns-person { gap:19px; margin:12px 0 10px }
+  .ns-person input { display:block; margin-top:5px; padding:8px 12px; max-width:100%; border-radius:12px; border:1px solid var(--line); background:#141827 }
+  .ns-seek { padding:14px 0 }
+  .ns-seekGrid { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-top:14px }
+  .ns-seekGrid button { display:flex; flex-direction:column; gap:8px; padding:14px 3px 10px; font-size:.85em; color:var(--dim); border:1px solid var(--line); border-radius:11px }
+  .ns-seekGrid button[aria-pressed=true] { border-color:var(--ac); background:var(--tone); color:var(--fg) }
+  .ns-target { outline:2px solid var(--ac); outline-offset:1px }
+  .ns-row.ns-target, details.ns-target { border-radius:12px; background:var(--tone) }
+  .ns-result,summary,.ns-row,[data-field],input,button,select { scroll-margin:70px 0 114px }
+  .ns-result.ns-sel { background:var(--tone) }
+  #nsResults .ns-row { min-height:58px }
+  @container novaSettings (max-width:960px){
+    nav { gap:clamp(12px,2.2cqw,23px) }
+    nav button { font-size:.96em; gap:6px }
+    .ns-columns .ns-row,.ns-columns summary { gap:10px; min-height:62px }
+    .ns-dots { gap:8px }
+    .ns-dot,.ns-extra { width:21px; height:21px }
+    .ns-label { font-size:.96em }
+    .ns-hero .ns-group button { min-width:70px; padding:9px 12px }
+    .ns-hero .ns-copy { max-width:51% }
+    .ns-copy p { font-size:.93em }
+    .ns-stack .ns-group button,.ns-inner .ns-group button,.ns-mode .ns-group button { padding:7px 8px }
+    .ns-stack .ns-row { flex-wrap:wrap }
+    .ns-stack .ns-group { margin-left:auto }
+    .ns-value { font-size:.9em }
+    .ns-mini { gap:7px; padding:14px 14px 36px }
+  }
+  @container novaSettings (max-width:800px){
+    nav button .ns-ico { display:none }
+    nav { justify-content:space-between; gap:9px }
+    .ns-row>.ns-ico:first-child,summary>.ns-ico:first-child { display:none }
+    .ns-columns { gap:12px }
+    .ns-hero { padding:20px; min-height:144px }
+    .ns-copy h2 { font-size:1.63em }
+    .ns-hero .ns-copy { max-width:58% }
+    .ns-bars { width:43%; right:1% }
+    .ns-mini img { width:40px; height:40px }
+    .ns-mini { font-size:.92em }
+    .ns-group button { font-size:.85em }
+    .ns-row .ns-select { max-width:52% }
+  }
+  @media(max-height:740px){
+    header h1 { font-size:2.1em }
+    .ns-search { height:36px }
+    nav { margin:6px 0 12px }
+    nav button { height:40px; padding-bottom:5px }
+    .ns-hero,.ns-sample { min-height:129px; padding-block:15px; margin-bottom:13px }
+    .ns-hero .ns-group { margin-top:11px }
+    .ns-hero .ns-group button { padding-block:7px }
+    .ns-copy p { margin-top:3px }
+    .ns-columns .ns-row,.ns-columns summary { min-height:49px; padding-block:7px }
+    section h2 { font-size:1.22em; padding:14px 0 5px }
+    section { border-radius:17px; padding-bottom:5px }
+    .ns-step button { height:25px }
+  }
+  @container novaSettings (max-width:665px){
+    .ns-columns { grid-template-columns:minmax(0,1fr) }
+    header h1 { font-size:1.98em }
+    .ns-search { width:45% }
+    .ns-row>.ns-ico:first-child,summary>.ns-ico:first-child { display:inline-flex }
+    .ns-hero .ns-copy { max-width:70% }
+    .ns-group button { padding:9px 10px }
+    nav { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:2px 6px }
+    nav button { height:36px; padding:0 2px 3px; font-size:.92em }
+    .ns-bars { right:-10%; opacity:.8 }
+    .ns-copy p { font-size:.89em }
+    .ns-sample { align-items:start; flex-direction:column }
+    .ns-mini { width:100% }
+    .ns-mini,.ns-sample .ns-copy { max-width:100% }
+    .ns-copy h2 { font-size:1.46em }
+  }
+  @container novaSettings (max-width:495px){
+    header { flex-direction:column; align-items:stretch; gap:12px }
+    .ns-search { width:100% }
+    .ns-hero .ns-copy { max-width:100%; width:100% }
+    .ns-hero { padding:18px }
+    .ns-bars { opacity:.18; right:0 }
+    .ns-hero .ns-group { width:100% }
+    .ns-hero .ns-group button { min-width:0; padding-inline:6px }
+    .ns-stack .ns-group { width:100% }
+    .ns-row>.ns-ico:first-child,summary>.ns-ico:first-child { display:none }
+    .ns-range { width:54% }
+    .ns-inner .ns-group button { font-size:.78em }
+    .ns-result small { display:none }
+    .ns-dots { gap:8px }
+    .ns-label { font-size:.93em }
+    .ns-dot,.ns-extra { width:19px; height:19px }
+    .ns-mode .ns-group button { font-size:.83em; padding-inline:5px }
+    .ns-seekGrid { grid-template-columns:repeat(2,1fr) }
+    .ns-mini { padding-inline:10px }
+  }
+  .ns-sample { min-height:150px; padding-block:18px }
+  .ns-columns[data-pane="2"] .ns-row,.ns-columns[data-pane="2"] summary { min-height:63px; padding-block:10px }
+  .ns-stack .ns-dots { display:grid; grid-template-columns:repeat(8,1fr); gap:13px 5px; justify-items:center; padding-block:5px 15px }
+  .ns-columns[data-pane="2"] .ns-row>.ns-select { max-width:58% }
+  .ns-copy p { line-height:1.32 }
+  @media(max-height:740px){
+    .ns-sample { min-height:90px; padding-block:11px }
+    .ns-sample .ns-mini { padding-block:8px 22px }
+    .ns-miniLine { bottom:9px }
+    .ns-columns[data-pane="2"] .ns-row,.ns-columns[data-pane="2"] summary { min-height:42px; padding-block:5px }
+    .ns-columns[data-pane="2"] summary .ns-label small,.ns-columns[data-pane="2"] .ns-row .ns-label small { display:none }
+    .ns-columns[data-pane="2"] .ns-row select { padding-block:5px }
+    .ns-columns[data-pane="2"] .ns-stack .ns-dots { padding-block:2px 9px; gap:9px 4px }
+    .ns-columns[data-pane="2"] .ns-stack .ns-dots>* { width:19px; height:19px }
+    .ns-columns[data-pane="2"] h2 { padding:11px 0 3px }
+    .ns-seek { padding:7px 0 }
+    .ns-seekGrid { margin-top:6px }
+    .ns-seekGrid button { gap:1px; padding:4px 0 }
+    .ns-columns:has(.ns-seek) :is(.ns-row,summary) { padding-block:6px; min-height:42px }
+  }
+  @container novaSettings (max-width:470px){
+    .ns-stack .ns-dots { gap:12px 4px }
+    .ns-mini .ns-ico:nth-of-type(1),.ns-mini .ns-ico:last-of-type { display:none }
+    .ns-mini .ns-ico:nth-of-type(2) { margin-left:auto }
+    .ns-inner .ns-group { flex-wrap:wrap }
+    .ns-hero .ns-group button { min-width:64px; white-space:nowrap }
+    .ns-hero .ns-group { flex-wrap:wrap }
+    .ns-person label { min-width:0 }
+    .ns-person img { width:40px; height:40px }
+    .ns-result { font-size:.93em }
+  }
+  @media(max-height:740px){
+    .ns-sample { min-height:62px; padding-block:7px; margin-bottom:10px; border-radius:18px }
+    .ns-sample>.ns-copy h2 { font-size:1.28em }
+    .ns-sample>.ns-copy p { font-size:.83em; margin-top:0 }
+    .ns-sample .ns-mini { padding-block:4px 13px; border-radius:15px }
+    .ns-sample .ns-mini img { width:32px; height:32px; border-radius:9px }
+    .ns-sample .ns-mini small { display:none }
+    .ns-sample .ns-mini .ns-ico:nth-of-type(2) { width:30px; height:30px; padding:8px }
+    .ns-sample .ns-miniLine { bottom:6px; height:3px }
+    .ns-columns[data-pane="2"] .ns-row,.ns-columns[data-pane="2"] summary { min-height:40px; padding-block:4px }
+    .ns-columns[data-pane="2"] .ns-stack .ns-row { min-height:37px; padding-block:2px }
+  }
+  @container novaSettings (max-width:380px){
+    nav { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  }
+  @container novaSettings (max-width:450px){
+    .ns-mini small { display:none }
+    .ns-mini img { width:34px; height:34px }
+    .ns-mini .ns-ico:nth-of-type(2) { width:30px; height:30px; padding:8px }
+    .ns-dots { max-width:57%; gap:7px }
+    .ns-stack .ns-dots { max-width:100% }
+    .ns-step { flex-shrink:0 }
+    .ns-group { flex-wrap:wrap }
+  }
+  [data-pane] { scroll-margin-bottom:120px }
+  .ns-row,.ns-copy,.ns-stack,.ns-person>label,.ns-song,#quickColors,.ns-hero,.ns-inner { min-width:0 }
+  .ns-row .ns-select { max-width:55% }
+  .ns-hero .ns-group,.ns-inner .ns-group,.ns-mode .ns-group { flex-wrap:wrap }
+  .ns-song { flex:1 }
+  .ns-song :is(b,small) { text-overflow:ellipsis; overflow:hidden; white-space:nowrap }
+  .ns-wall { position:absolute; z-index:-3; inset:-12%; background-position:center; background-size:cover; opacity:.85 }
+  .ns-wall canvas { width:100%; height:100%; object-fit:cover }
+  .ns-sample::after { content:""; position:absolute; z-index:-1; inset:0; background:linear-gradient(115deg,#101831bc,#15183133) }
+  .ns-sample.ns-shine::before { content:""; position:absolute; inset:0; z-index:-2; background:radial-gradient(ellipse at 70% 110%,#9677fb80,transparent 57%),radial-gradient(ellipse at 95% -30%,#8cdbffb3,transparent 67%) }
+  .ns-lens .ns-mini { box-shadow:0 10px 30px #08092330,inset 1px 1px 2px #ffffff6b,inset -1px -1px 2px #ffffff4f }
+  .ns-mini { transition:box-shadow .2s,border-radius .15s,background .15s }
+  .ns-sample .ns-copy { text-shadow:0 1px 10px #070b1f66 }
+  .ns-row .ns-range .range { flex:1; min-width:44px; width:100% }
+  .ns-range .range-val { font-variant-numeric:tabular-nums; color:var(--fg) }
+  .ns-seekGrid button .slider { width:86%; pointer-events:none; min-height:22px }
+  .ns-seekGrid button:hover,.ns-row.ns-jump:hover,.ns-reset:hover { color:var(--ac) }
+  .ns-reset { font-size:.9em; color:var(--dim) }
+  .ns-row.ns-reset { min-height:48px }
+  #quickColors { max-width:54% }
+  .ns-dots .ns-dot { transition:transform .18s,box-shadow .18s }
+  #nsUndo { display:flex; gap:14px; align-items:center; border-radius:14px; padding:12px 17px; background:var(--tone); margin-bottom:16px; scroll-margin:80px 0 112px }
+  #nsUndo button[data-undo] { color:var(--ac); margin-left:auto }
+  .ns-gradients { display:grid; grid-template-columns:repeat(auto-fit,minmax(86px,1fr)); gap:7px; margin:8px 0 }
+  .ns-gradients button { font-size:.82em; min-height:58px; border-radius:10px }
+  .ns-gradients span { overflow-wrap:anywhere; border-radius:20px; padding:3px 6px; background:#111425c9 }
+  .ns-gradients button.on { box-shadow:0 0 0 2px #161827,0 0 0 4px var(--ac) }
+  .ns-media { display:flex; align-items:center; gap:14px; padding:10px 0 }
+  .ns-media img { width:24%; border-radius:10px; aspect-ratio:1.35; object-fit:cover }
+  .ns-media .btn { padding:7px 10px; margin:4px 4px 0 0 }
+  .ns-media > .ns-ico { color:var(--ac); width:42px; height:42px; border-radius:12px; padding:10px; background:var(--tone) }
+  #aboutCard { border-top:1px solid var(--line); padding:17px 0 0 }
+  #aboutCard h3 { font-size:1.12em; margin:0 0 8px }
+  #aboutCard p { padding:8px 0 }
+  #updCtrl { flex-wrap:wrap; display:flex; gap:8px }
+  .kbd-list { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:10px 14px; padding-top:4px }
+  .kbd-list span { font-size:.91em }
+  [data-field="youtube"] { padding-block:22px }
+  #ytCard { border-radius:16px; scroll-margin:90px 0 116px }
+  #ytCard .yt-connected-body { flex-wrap:wrap }
+  #ytCard .yt-connected-actions { display:flex; flex-wrap:wrap }
+  #ytCard .yt-connection-head { align-items:center }
+  #ytCard [data-yt] { font-family:var(--font) }
+  #clipPrefs { margin-top:18px; border-top:1px solid var(--line) }
+  .ns-group button, .ns-miniLine { transition:background .18s,color .18s }
+  #nsResults .ns-row .ns-ico:last-child { margin-left:2px }
+  .ns-result b { text-align:left }
+  #nsResults .ns-row { padding-inline:8px }
+  .ns-jump,.ns-result { justify-content:flex-start; text-align:left }
+  .ns-person label { display:block }
+  .ns-person input { width:100% }
+  .ns-row[data-field=id] span:last-child { overflow-wrap:anywhere }
+  .ns-row .ns-label,.ns-row .ns-value,.ns-result b { overflow-wrap:anywhere }
+  .ns-inner [data-field] { scroll-margin-top:98px }
+  .ns-mode .ns-group,.ns-inner .ns-group { width:100% }
+  /* Успокаиваем декор после входа, когда пользователь читает настройки. */
+  .ns-hero:is(:hover,:focus-within) .ns-bar { animation-iteration-count:infinite; animation-direction:alternate }
+  .ns-hero.ns-still .ns-bar, &:is(body.win-hidden *,body.doc-hidden *) .ns-bar { animation-play-state:paused; will-change:auto }
+  @container novaSettings (max-width:800px){
+    .ns-columns[data-pane="3"],.ns-columns[data-pane="4"] { grid-template-columns:minmax(0,1fr) }
+  }
+  @container novaSettings (max-width:530px){
+    .ns-gradients { grid-template-columns:repeat(2,1fr) }
+    .ns-person { gap:9px }
+    .ns-stack .ns-dots { max-width:100%; grid-template-columns:repeat(8,minmax(0,1fr)) }
+    .ns-inner .ns-row { flex-wrap:wrap }
+    .ns-row>.ns-ico:first-child,summary>.ns-ico:first-child { display:none }
+    .ns-group { flex-wrap:wrap }
+    .ns-hero .ns-copy { max-width:100% }
+    .ns-hero .ns-group button { padding-inline:4px; min-width:65px }
+    .ns-row .ns-select { max-width:49% }
+    .ns-person img { width:34px; height:34px }
+    .kbd-list { grid-template-columns:auto }
+    .ns-mini .ns-ico:nth-of-type(2) { margin-left:auto }
+  }
+  @media (max-height:740px){
+    .ns-row.ns-reset { min-height:39px }
+    .ns-columns:has(.ns-seek) .ns-seek { padding-block:4px }
+    .ns-columns:has(.ns-seek) .ns-row,.ns-columns:has(.ns-seek) summary { min-height:36px }
+  }
+}
+@keyframes nsBreath { 0%{transform:scaleY(.76)} 50%{transform:scaleY(1)} 100%{transform:scaleY(.91)} }
+@keyframes nsReveal { from{transform:translateY(-4px);opacity:.2} }
+body.design-liquid:is(.reduce-motion,.perf-eco) #view .ns *,
+body.design-liquid:is(.reduce-motion,.perf-eco) #view .ns *::after { animation:none!important;transition:none!important }
+@media(prefers-reduced-motion:reduce) {
+  body.design-liquid #view .ns *,body.design-liquid #view .ns *::after { animation:none!important;transition:none!important }
+}

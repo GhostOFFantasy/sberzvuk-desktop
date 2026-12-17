@@ -18,6 +18,13 @@ body .login { position: fixed; inset: 0; z-index: 40; display: block; overflow: 
 .login-nav-actions { display: flex; align-items: center; gap: 8px; flex: none; -webkit-app-region: no-drag; }
 .login-nav-actions .icon-btn { width: 36px; height: 36px; }
 .login-nav-actions .btn { white-space: nowrap; }
+.login-browser:not(.is-slow) .login-retry { display:none; }
+.login-browser.is-slow [data-act="login-refresh"] { display:inline-flex; align-items:center; justify-content:center; width:auto; padding-inline:12px; gap:7px; font-size:13px; }
+.login-browser.is-slow .login-loading .login-retry { color:var(--text); margin-top:16px; }
+@media (max-width:900px) {
+  .login-browser.is-slow .login-nav-brand > div { display:none; }
+  .login-browser.is-slow .login-origin #loginStatus { display:block; }
+}
 .login-loading { position: absolute; inset: 76px 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 30px; box-sizing: border-box; text-align: center; background: radial-gradient(45% 45% at 50% 42%, color-mix(in srgb, var(--accent) 10%, transparent), transparent), #0b0d12; }
 .login-loading h2 { margin: 26px 0 8px; font: 550 23px var(--font-display); letter-spacing: -.35px; }
 .login-loading p { margin: 0; max-width: 400px; color: var(--text-3); font-size: 13px; line-height: 1.6; }
@@ -29,6 +36,12 @@ body .login { position: fixed; inset: 0; z-index: 40; display: block; overflow: 
 
 body .login-manual { position: absolute; inset: 76px 0 0; display: grid; place-items: center; overflow: auto; box-sizing: border-box; padding: 28px 24px; background: radial-gradient(65% 80% at 20% 25%, color-mix(in srgb, var(--accent) 8%, transparent), transparent), #0b0d12; }
 body .login-card.manual-card { width: min(510px, calc(100vw - 48px)); max-height: none; box-sizing: border-box; display: block; padding: 30px 32px 24px; overflow: visible; border-radius: 24px; text-align: center; }
+/* Карточки входа: 0.35s вместо 0.6s — вход больше не самая долгая анимация приложения. */
+body .login-card { animation: loginCardIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) both; }
+/* Ручной вход появляется растворением с масштабом. */
+body .login-card.manual-card { animation: loginManualIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes loginCardIn { from { opacity: 0; transform: scale(0.94) translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes loginManualIn { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
 .manual-card .brand-logo.big { width: 62px; height: 62px; margin: 0 auto 15px; border-radius: 19px; }
 .manual-card .page-kicker { justify-content: center; margin-bottom: 9px; }
 body .manual-card h1 { margin: 0 0 8px; font: 650 28px var(--font-display); letter-spacing: -.6px; }
@@ -59,6 +72,11 @@ body .win-ctrls { z-index: 2001; }
   .manual-card .steps li { min-height: 54px; padding-top: 7px; padding-bottom: 7px; }
   .manual-card .divider { margin-top: 15px; }
 }
+body.reduce-motion .login-loader-orbit i,
+body.reduce-motion .login-card,
+body.reduce-motion .login-card.manual-card { animation: none !important; }
 @media (prefers-reduced-motion: reduce) {
   .login-loader-orbit i { animation: none; }
+  body .login-card,
+  body .login-card.manual-card { animation: none !important; }
 }

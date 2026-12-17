@@ -1,0 +1,75 @@
+dialog.recap-film[open]{background:radial-gradient(ellipse at 55% 40%,#683950,#0d0a1b 80%);--light:#ffdc95}
+dialog.recap-film[open]::before,dialog.recap-film[open]:has(.split:not(.depart))::before{
+ background:linear-gradient(90deg,#090818bc,#0c0a1840 43%,transparent 62%),linear-gradient(0deg,#070614ed,transparent 30%,transparent 78%,#080712b3)}
+dialog.recap-film .rf-header{padding:3vh 3.3vw 0}
+dialog.recap-film .rf-header nav{background:#12101f80;gap:0;box-shadow:0 6px 24px #10091b30}
+dialog.recap-film .rf-header nav button{border:1px solid transparent;letter-spacing:.01em;font-size:clamp(12px,1vw,18px);font-weight:550;padding:.72em 1.17em;gap:.55em}
+dialog.recap-film .rf-header nav [aria-current=step]{background:#ffcf8326;color:#ffdea6;border-color:#ffe8a52e}
+dialog.recap-film .rf-stage{z-index:1;pointer-events:none}
+dialog.recap-film .rf-scene{justify-content:flex-start;align-items:center;text-align:left;padding:0 6.1vw;gap:3vw}
+dialog.recap-film .rf-scene .rf-copy{width:43vw;align-items:flex-start;filter:drop-shadow(0 3px 14px #08041266)}
+dialog.recap-film .rf-copy .rf-tag{font-size:clamp(12px,min(1.15vw,2.1vh),22px);font-weight:680;letter-spacing:.18em;color:#ffdd9e;text-shadow:0 1px 5px #1a0b22}
+dialog.recap-film .rf-copy .rf-tag:before{width:1.75em;height:2px;background:#ffca76}
+dialog.recap-film .rf-scene.center .rf-tag:after,dialog.recap-film .rf-scene.center .rf-copy:before{display:none}
+dialog.recap-film .rf-scene .rf-copy h2{padding:.02em .08em .12em 0;letter-spacing:-.043em;font-size:min(5.5vw,9vh);line-height:1.02;max-width:100%}
+dialog.recap-film .rf-scene .rf-copy h2.medium{font-size:min(4vw,6.65vh)}
+dialog.recap-film .rf-scene .rf-copy h2.long{font-size:min(3.1vw,5.2vh)}
+dialog.recap-film .rf-scene .rf-copy strong{font-size:min(2.2vw,3.8vh);margin-top:.65vh}
+dialog.recap-film .rf-scene .rf-copy p{margin-top:1.8vh;padding:0;line-height:1.38;color:#fffbf6;font-size:clamp(15px,min(1.68vw,2.95vh),34px);font-weight:480;max-width:38ch;text-shadow:0 2px 7px #08030d,0 0 24px #100814}
+dialog.recap-film .rf-scene .rf-visual{width:23vw;animation:rvFlight 1.32s cubic-bezier(.14,.81,.21,1) both}
+dialog.recap-film .rf-scene .rf-record{width:min(17vw,29vh)}
+dialog.recap-film .rf-scene .rf-portrait{width:min(19vw,33vh)}
+dialog.recap-film .rf-scene .rf-rank{font-size:min(10vw,16vh);text-shadow:0 3px 19px #22111b}
+dialog.recap-film .rf-scene.rf-intro .rf-copy h2{font-size:min(10vw,15vh);letter-spacing:-.069em;line-height:.91;font-style:italic;max-width:6.25ch;color:#fff4d8;background:linear-gradient(180deg,#fff 30%,#ffeba7 56%,#ff985d 90%);background-clip:text;-webkit-text-fill-color:transparent;text-shadow:none;padding-right:.15em}
+dialog.recap-film .rf-intro .rf-copy p{max-width:32ch}
+dialog.recap-film .rf-scene[data-shot=count] .rf-copy h2{font-size:min(12vw,18vh);color:#ffdc9c;line-height:.94;letter-spacing:-.065em;font-variant-numeric:tabular-nums}
+dialog.recap-film .rf-scene[data-shot=count]{padding-left:9vw}
+dialog.recap-film .rf-scene[data-shot=single] .rf-copy,dialog.recap-film .rf-scene[data-shot=podium] .rf-copy{width:37vw}
+dialog.recap-film .rf-scene[data-shot=reverse]{flex-flow:column-reverse;align-items:flex-start;justify-content:center;gap:2.6vh}
+dialog.recap-film .rf-scene[data-shot=reverse] .rf-visual{width:19vw;margin:2.5vh 0 1vh 2.5vw}
+dialog.recap-film .rf-scene[data-shot=reverse] .rf-copy h2{font-size:min(3.9vw,6vh);margin-top:1.4vh;-webkit-line-clamp:2}
+dialog.recap-film .rf-scene[data-shot=reverse] .rf-copy strong{margin-top:0;font-size:min(2vw,3.35vh)}
+dialog.recap-film .rf-scene[data-shot=reverse] :is(.rf-record,.rf-stack){width:min(16vw,26vh)}
+dialog.recap-film .rf-stack em{font-size:min(5vw,8vh);bottom:-7%;left:55%;white-space:nowrap}
+dialog.recap-film .rf-scene[data-shot=reverse] .rf-copy p{margin-top:1.2vh;font-size:min(1.55vw,2.5vh)}
+dialog.recap-film .rf-scene[data-shot=sleeve]{gap:0}
+dialog.recap-film .rf-scene[data-shot=sleeve] .rf-copy{width:37vw}
+dialog.recap-film .rf-scene[data-shot=sleeve] .rf-visual{width:36vw}
+dialog.recap-film .rf-scene[data-shot=sleeve] canvas.ns-issue{width:min(36vw,58vh)}
+dialog.recap-film .rf-scene.rf-end .rf-copy{width:46vw}
+dialog.recap-film .rf-scene.rf-end .rf-visual{width:42vw}
+dialog.recap-film .rf-scene.rf-end canvas.ns-issue{width:min(42vw,66vh)}
+dialog.recap-film .rf-graph{max-width:45vw;gap:2px;margin-top:3vh;padding:0 12px 8px;background:linear-gradient(0deg,#0d0a1e9e,transparent);border-radius:16px}
+dialog.recap-film .rf-graph b{font-size:min(1.15vw,1.96vh)}
+dialog.recap-film .rf-graph i{background:linear-gradient(#febab3,#fd823559)}
+dialog.recap-film .rf-graph .peak i{background:#ffe5a7}
+dialog.recap-film .rf-scene .rf-people{margin-left:1vw}
+dialog.recap-film .rf-scene .rf-people .yr-art{width:min(9vw,14vh);animation:rvFlight 1.3s var(--ease) both}
+dialog.recap-film .rf-people .yr-art:nth-child(even){animation-delay:.19s}
+dialog.recap-film .rf-scene.rf-question .rf-copy{width:54vw}
+dialog.recap-film .rf-scene.rf-question .rf-copy h2{font-size:min(3.85vw,6.35vh);margin-top:1.45vh}
+dialog.recap-film .rf-scene .rf-copy .rf-options{width:100%;margin:2.7vh 0 0;grid-template-columns:1fr;gap:1.1vh}
+dialog.recap-film .rf-options button{min-height:7vh;padding:1vh 1.4vw;border-radius:14px;min-width:0;font-size:clamp(14px,min(1.49vw,2.53vh),28px)}
+dialog.recap-film .rf-options button:not(:disabled){background:#100d1ed6;border-color:#ffdcb955}
+dialog.recap-film .rf-options button:enabled:hover{background:#503027eb;border-color:#ffce86}
+dialog.recap-film .rf-options button span{-webkit-line-clamp:2}
+dialog.recap-film .rf-hint{margin-top:1.3vh;font-size:min(1.65vw,2.4vh)}
+dialog.recap-film .rf-copy button.rf-clue{margin-top:1vh;height:5.5vh}
+dialog.recap-film .rf-cta{margin:2vh 0 0;max-width:100%;gap:7px}
+dialog.recap-film .rf-cta button{padding:0 1em;font-size:clamp(13px,min(1.3vw,2.32vh),22px);height:clamp(36px,5.7vh,65px)}
+dialog.recap-film .rf-copy .rv-ticket{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:12px 18px;font-size:min(1.3vw,2.3vh);margin-top:2.2vh;background:linear-gradient(115deg,#ffe9ba,#ffbb77);color:#371c18;border-radius:10px;text-shadow:none;box-shadow:0 8px 40px #461b262e}
+.rv-ticket span{font-weight:780}.rv-ticket b{border-left:1px dashed #7c452f78;padding-left:12px}.rv-ticket em{font-style:normal}
+@keyframes rvFlight{from{opacity:0;transform:perspective(70vw) translate3d(20%,0,-42vw) rotateY(-46deg) rotateZ(9deg)}}
+dialog.recap-film .rf-scene:not(.settled) .rf-copy>*{animation-name:rvTitles;animation-duration:1s}
+dialog.recap-film .rf-scene.depart{animation:rvCut .48s ease both}
+@keyframes rvTitles{0%,15%{opacity:0;transform:translate(1.6vw,1.3vh)}}
+@keyframes rvCut{to{opacity:0;transform:scale(1.05) translateX(-1.5%)}}
+@media(max-height:700px){.rf-header nav button{padding-block:.42em!important}.recap-film .rf-controls{padding:1.4vh 4vw}}
+@media(max-width:900px){dialog.recap-film .rf-header nav button{padding:.51em .62em}dialog.recap-film .rf-header nav b{display:none}}
+@media(max-width:700px){dialog.recap-film .rf-header nav button{font-size:0}dialog.recap-film .rf-header nav b{display:block;font-size:14px;padding:7px}dialog.recap-film .rf-scene .rf-copy p{font-size:13px}dialog.recap-film .rf-scene.rf-end .rf-copy{width:55vw}}
+body.reduce-motion .recap-film :is(.rf-scene,.rf-scene *),body.perf-eco .recap-film :is(.rf-scene,.rf-scene *){transition:none!important;animation:none!important}
+@media(prefers-reduced-motion:reduce){dialog.recap-film :is(.rf-scene,.rf-scene *){animation:none!important;transition:none!important}}
+dialog.recap-film[data-kind=season] .rf-scene[data-shot=reverse] .rf-visual{margin:4.5vh 0 1vh 4.5vw}
+dialog.recap-film[data-kind=season] .rf-scene[data-shot=reverse] .rf-stack{width:min(14vw,23vh)}
+dialog.recap-film .rv-portrait{background:radial-gradient(circle at 30% 20%,#945854,#371e39 70%);font:800 min(5vw,7.2vh)/1 var(--font);color:#fff3cd}
+dialog.recap-film .rf-people .rv-portrait{font-size:min(2.4vw,4vh)}

@@ -2,6 +2,10 @@
 /* Полноэкранный плеер: 3D-карусель очереди, наклон карточек за курсором, режимы текста и визуализатора */
 (function () {
   const root = document.getElementById('nowPlaying');
+  const shell = document.getElementById('app');
+  // Та же клавиатурная навигация, что в других диалогах. Не меняем inert
+  // у тысяч элементов медиатеки во время пролёта полноэкранной панели.
+  trapFocus(root);
   const flow = document.getElementById('npFlow');
   const items = new Map(); // индекс в очереди → элемент
   const RANGE = 3;
@@ -14,6 +18,11 @@
   const OP = [1, 1, 0.75, 0.35, 0];
 
   let scene = null;
+  // При переходах между вкладками оставляем один очищенный холст. Сама сцена,
+  // обработчики, видео и анализ звука отключаются при каждом уходе с вкладки.
+  let sceneCanvas = null;
+  // Плеер считается закрытым сразу после close(): уход только доигрывается.
+  let openState = false;
   const layout = { classic: false, width: 0, size: 0 };
 
   function ringRadius(size) {
@@ -206,6 +215,20 @@
     if (root.classList.contains('hidden')) return;
     const q = Player.queue;
     const idx = Player.index;
+    if (document.body.classList.contains('design-liquid')) {
+      // Liquid Glass не создаёт скрытую карусель: меняются только реальные данные трека и очереди.
+      for (const el of items.values()) el.remove();
+      items.clear();
+      const count = document.getElementById('npQueueCount');
+      const source = document.getElementById('npSource');
+      const text = q.length ? `∞ ${tracksWord(q.length)}` : '';
+      const label = Player.endless ? 'Очередь подгружается автоматически' : 'Треков в текущей очереди';
+      const title = Player.source?.title ? `Сейчас играет · ${Player.source.title}` : 'Сейчас играет';
+      if (count.textContent !== text) count.textContent = text;
+      if (count.title !== label) count.title = label;
+      if (source.textContent !== title) source.textContent = title;
+      return;
+    }
     const classic = document.body.classList.contains('design-classic');
     layout.classic = classic;
     layout.width = flow.clientWidth;
@@ -279,7 +302,8 @@
 
   /** Центр и радиус текущей обложки (для кольца и ауры визуализатора). */
   function coverCenter(canvas) {
-    const cur = flow.querySelector('.cf-item.cur .cf-tilt');
+    const liquidCover = document.body.classList.contains('design-liquid') ? document.getElementById('liquidCoverLens') : null;
+    const cur = liquidCover || flow.querySelector('.cf-item.cur .cf-tilt');
     const c = canvas.getBoundingClientRect();
     if (!cur) return { x: c.width / 2, y: c.height / 2, r: Math.min(c.width, c.height) * 0.18 };
     const e = cur.getBoundingClientRect();
@@ -292,15 +316,36 @@
   let eqBuilt = false;
   function eqBuild() {
     const E = Views.eq;
-    eqBox.innerHTML = `<div class="ne-head"><b>Эквалайзер</b><span class="ne-state"></span><button class="switch" data-ne="on" role="switch" aria-label="Включить эквалайзер" aria-checked="false" title="Включить / выключить"></button></div>
+    eqBox.innerHTML = `<div class="ne-head"><b>Эквалайзер</b><span class="ne-state"></span><button class="icon-btn" data-ne="close" title="Закрыть" aria-label="Закрыть эквалайзер">${icon('close')}</button></div>
+      <div class="ne-row">Обработка звука<button class="switch" data-ne="on" role="switch" aria-label="Включить эквалайзер" aria-checked="false" title="Включить / выключить"></button></div>
+      <button class="ne-choice" data-ne="choices" aria-expanded="false" aria-controls="npPresets"><span></span>${icon('chevronDown')}</button>
       <div class="ne-bands">${AudioFX.FREQS.map((f, i) => E.slider(i, AudioFX.LABELS[i])).join('')}</div>
-      <div class="ne-presets" data-ne="presets"></div>
-      <div class="ne-foot"><div class="ne-opt"><button class="switch" data-ne="comp" role="switch" aria-label="Компрессор" aria-checked="false"></button>Компрессор</div>
+      <div class="ne-presets" id="npPresets" data-ne="presets" hidden></div>
+      <div class="ne-opt ne-row">Компрессор<button class="switch" data-ne="comp" role="switch" aria-label="Компрессор" aria-checked="false"></button></div>
+      <div class="ne-foot">
         <button class="chip" data-ne="reset" title="Все полосы на 0 дБ">${icon('refresh')}Сброс</button>
         <button class="chip" data-ne="full" title="Открыть полный эквалайзер">Подробнее${icon('chevronRight')}</button></div>`;
-    E.bind(eqBox.querySelector('.ne-bands'), eqSync);
+    E.bind(eqBox.querySelector('.ne-bands'));
     const presets = eqBox.querySelector('.ne-presets');
-    // Колесо и тачпад прокручивают и горизонтальный ряд, и сетку пресетов.
+    const choices = eqBox.querySelector('.ne-choice');
+    const setChoices = (show) => {
+      presets.hidden = !show;
+      eqBox.querySelector('.ne-bands').hidden = show;
+      choices.setAttribute('aria-expanded',String(show));
+      if (show) {
+        const preset = presets.querySelector('.on') || presets.firstElementChild;
+        preset?.focus({preventScroll:true});
+        preset?.scrollIntoView({block:'nearest'});
+      } else choices.focus({preventScroll:true});
+    };
+    eqBox.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !presets.hidden) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        setChoices(false);
+      }
+    });
+    // Колесо и тачпад остаются внутри сетки пресетов.
     presets.addEventListener('wheel', (e) => {
       e.preventDefault();
       const vertical = getComputedStyle(presets).overflowY !== 'hidden';
@@ -310,17 +355,20 @@
     eqBox.addEventListener('click', (e) => {
       const p = e.target.closest('[data-eqp]');
       if (p) {
-        AudioFX.setPreset(p.dataset.eqp);
-        if (!AudioFX.eq.enabled) AudioFX.setEnabled(true);
+        if (AudioFX.eq.locked) return;
+        AudioFX.setPreset(p.dataset.eqp,true);
+        setChoices(false);
         return;
       }
       const b = e.target.closest('[data-ne]');
       if (!b) return;
       const k = b.dataset.ne;
+      if (AudioFX.eq.locked && (k === 'comp' || k === 'reset')) return;
+      if (k === 'close') return NP.closeEq();
+      if (k === 'choices') return setChoices(presets.hidden);
       if (k === 'on') AudioFX.setEnabled(!AudioFX.eq.enabled);
       else if (k === 'comp') {
-        AudioFX.setCompressor(!AudioFX.eq.compressor);
-        if (AudioFX.eq.compressor && !AudioFX.eq.enabled) AudioFX.setEnabled(true);
+        AudioFX.setCompressor(!AudioFX.eq.compressor,true);
       } else if (k === 'reset') AudioFX.reset();
       else if (k === 'full') {
         NP.close();
@@ -340,15 +388,68 @@
     enabled.setAttribute('aria-checked', String(e.enabled));
     compressor.classList.toggle('on', e.compressor);
     compressor.setAttribute('aria-checked', String(e.compressor));
-    eqBox.querySelector('.ne-state').textContent = e.enabled ? AudioFX.presetName() : 'выключен';
+    eqBox.querySelector('.ne-state').textContent = e.locked ? 'Заблокирован' : '';
+    const choice = eqBox.querySelector('.ne-choice');
+    choice.disabled = !!e.locked;
+    choice.firstElementChild.textContent = AudioFX.presetName();
+    choice.title = 'Пресет · ' + AudioFX.presetName();
+    if (e.locked) {
+      choice.setAttribute('aria-expanded','false');
+      eqBox.querySelector('.ne-presets').hidden = true;
+      eqBox.querySelector('.ne-bands').hidden = false;
+    }
     Views.eq.paint(eqBox, '');
     // ряд пресетов перерисовываем только при смене пресета — иначе сбрасывается прокрутка
-    if (lastPreset !== e.preset) {
-      lastPreset = e.preset;
+    const signature = JSON.stringify([e.preset, e.user?.map(p => [p.id,p.name])]);
+    if (lastPreset !== signature) {
+      lastPreset = signature;
       const row = eqBox.querySelector('.ne-presets');
       const x = row.scrollLeft;
       row.innerHTML = Views.eq.presets();
       row.scrollLeft = x;
+    }
+    for (const b of eqBox.querySelectorAll('[data-eqp],[data-ne="comp"],[data-ne="reset"]')) b.disabled = !!e.locked;
+    eqBox.querySelector('.ne-bands').inert = !!e.locked;
+  }
+  /** Точка роста эквалайзера — реальная кнопка, из которой он вырос. */
+  function eqOrigin() {
+    const btn = eqBtn.getBoundingClientRect();
+    if (!btn.width) return;
+    // Гасим только анимацию появления и меряем панель в её обычном виде:
+    // точка роста — это точка внутри самой панели, а не её плановое смещение.
+    const prevAnimation = eqBox.style.animation;
+    eqBox.style.animation = 'none';
+    const box = eqBox.getBoundingClientRect();
+    eqBox.style.animation = prevAnimation;
+    const width = eqBox.offsetWidth;
+    if (!box.width || !width) return;
+    // Если панель лежит в масштабированном контейнере, координаты приводим к её системе.
+    const scale = box.width / width || 1;
+    const cx = (btn.left + btn.width / 2 - box.left) / scale;
+    const cy = (btn.top + btn.height / 2 - box.top) / scale;
+    eqBox.style.transformOrigin = `${cx.toFixed(1)}px ${cy.toFixed(1)}px`;
+  }
+  // Тему и положение панели задаёт правило по ID, а у «призрака» ID нет:
+  // переносим вычисленные стили оригинала, чтобы призрак остался на месте.
+  const EQ_GHOST_STYLE = [
+    'position', 'left', 'right', 'top', 'bottom',
+    'max-width', 'max-height', 'min-width', 'min-height',
+    'margin-top', 'margin-right', 'margin-bottom', 'margin-left',
+    'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
+    'box-sizing', 'border-top-width', 'border-right-width', 'border-bottom-width', 'border-left-width',
+    'border-top-style', 'border-right-style', 'border-bottom-style', 'border-left-style',
+    'border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color',
+    'border-radius', 'background-color', 'background-image', 'background-size', 'background-position',
+    'box-shadow', 'color', 'font-family', 'font-size', 'font-weight', 'letter-spacing', 'line-height',
+    'opacity', 'visibility', 'display', 'overflow-x', 'overflow-y', 'z-index',
+    'transform', 'transform-origin', 'translate', 'scale', 'rotate',
+    '-webkit-backdrop-filter', 'backdrop-filter', 'scrollbar-width',
+  ];
+  function eqGhostPaint(from, to) {
+    const cs = getComputedStyle(from);
+    for (const p of EQ_GHOST_STYLE) {
+      const v = cs.getPropertyValue(p);
+      if (v) to.style.setProperty(p, v);
     }
   }
   window.addEventListener('zg:eq', eqSync);
@@ -361,6 +462,7 @@
   let closeTimer = 0;
   let eqFocus = null;
   let eqTrigger = null;
+  let playerTrigger = null;
   eqBtn.setAttribute('aria-controls', 'npEq');
   eqBtn.setAttribute('aria-expanded', 'false');
   const NP = {
@@ -370,20 +472,40 @@
     toggleEq() {
       if (this.eqOpen) return this.closeEq();
       eqTrigger = document.activeElement;
+      // Убираем «призрак» от предыдущего закрытия — панель не должна двоиться.
+      for (const ghost of eqBox.parentElement.querySelectorAll('.np-eq.eq-out')) ghost.remove();
       if (!eqBuilt) eqBuild();
       lastPreset = null;
+      eqBox.querySelector('.ne-choice').setAttribute('aria-expanded','false');
+      eqBox.querySelector('.ne-presets').hidden = true;
+      eqBox.querySelector('.ne-bands').hidden = false;
       eqBox.classList.remove('hidden');
       eqBtn.classList.add('on');
       eqBtn.setAttribute('aria-expanded', 'true');
+      // Сначала наполняем панель: её высота меняется, и точку роста считаем от готовой раскладки.
       eqSync();
+      eqOrigin();
       if (!eqFocus) eqFocus = trapFocus(eqBox, { initial: '[data-ne="on"]', onEscape: () => this.closeEq() });
       eqFocus.focus();
-      const row = eqBox.querySelector('.ne-presets');
-      const on = row.querySelector('.chip.on');
-      row.scrollLeft = on ? on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2 : 0;
+      eqBox.scrollTop = 0;
     },
     closeEq(restoreFocus = true) {
       const wasOpen = this.eqOpen;
+      if (wasOpen) {
+        // Панель закрывается сразу: оригинал уходит из документа, призрак доигрывает выход.
+        const ghost = eqBox.cloneNode(true);
+        ghost.classList.remove('hidden');
+        ghost.classList.add('eq-out');
+        ghost.removeAttribute('id');
+        ghost.querySelector('#npPresets')?.removeAttribute('id');
+        ghost.setAttribute('aria-hidden', 'true');
+        ghost.inert = true;
+        // Вид и положение переносим с оригинала: тема задаёт панель правилом по ID.
+        eqGhostPaint(eqBox, ghost);
+        ghost.style.pointerEvents = 'none';
+        eqBox.parentNode.insertBefore(ghost, eqBox.nextSibling);
+        setTimeout(() => ghost.remove(), 200);
+      }
       eqBox.classList.add('hidden');
       eqBtn.classList.remove('on');
       eqBtn.setAttribute('aria-expanded', 'false');
@@ -391,55 +513,100 @@
       eqTrigger = null;
     },
     get isOpen() {
-      return !root.classList.contains('hidden');
+      return openState;
     },
     lyricsOn: localStorage.getItem('zg.npLyrics') === '1',
+    /* У режима клипа свой выбор текста: поездка в клип не стирает общий и наоборот. */
+    clipLyrics: localStorage.getItem('zg.npClipLyrics') === '1',
     vizOn: localStorage.getItem('zg.npViz') === '1',
     open() {
+      if (openState) return;
       clearTimeout(closeTimer);
-      if (this.lyricsOn && this.vizOn) this.vizOn = false;
+      playerTrigger = document.activeElement.closest?.('[data-act="nowplaying"]');
+      document.body.classList.add('np-moving');
+      const liquidClip = document.body.classList.contains('design-liquid') && root.classList.contains('liquid-cinema');
+      if (this.lyricsOn && this.vizOn && !liquidClip) this.vizOn = false;
       root.classList.remove('hidden', 'closing');
+      root.inert = false;
+      root.classList.add('np-enter');
+      openState = true;
+      if (!root.contains(document.activeElement)) root.querySelector(".np-close")?.focus({ preventScroll: true });
       root.classList.toggle('lyrics-on', this.lyricsOn);
       root.classList.toggle('viz-on', this.vizOn);
       this._buttons();
       render();
       if (this.vizOn) this._mountScene();
-      // после анимации появления прячем интерфейс под плеером, чтобы он не отрисовывался
-      clearTimeout(openTimer);
-      openTimer = setTimeout(() => this.isOpen && document.body.classList.add('np-open'), 520);
-      if (window.ClipOffer) ClipOffer.npOpened(); // предложить клип и подстройку
+      // Не пересоздаём разметку и слои приложения под непрозрачным плеером.
+      const shown = () => {
+        if (!this.isOpen) return;
+        document.body.classList.add('np-open');
+        shell.setAttribute('aria-hidden','true');
+        document.body.classList.remove('np-moving');
+        root.classList.remove('np-enter');
+      };
+      window.LiquidPlayer?.syncQueue();
+      if (!window.LiquidPlayer?.onOpen?.(shown)) openTimer = setTimeout(shown, 520);
     },
     close() {
-      const returnFocus = root.contains(document.activeElement) ? document.querySelector('.pl-cover') : null;
+      if (!openState) return;
+      const returnFocus = (root.contains(document.activeElement) || document.activeElement === document.body) ? playerTrigger || document.querySelector('.pl-cover') : null;
+      playerTrigger = null;
       this.closeEq(false);
       if (window.ClipOffer) ClipOffer.hide();
       clearTimeout(openTimer);
+      document.body.classList.add('np-moving');
       document.body.classList.remove('np-open');
+      shell.removeAttribute('aria-hidden');
+      // Плеер закрыт: с этого момента его не считают открытым, уход только доигрывается.
+      openState = false;
+      root.classList.remove('np-enter');
       root.classList.add('closing');
-      clearTimeout(closeTimer);
-      closeTimer = setTimeout(() => {
-        // open() снимает closing и отменяет таймер; обычное закрытие обязано дойти до hidden.
-        if (!root.classList.contains('closing')) return;
+      root.inert = true;
+      const hidden = () => {
+        // Видео и все элементы сцены остаются на месте до последнего видимого кадра.
+        if (this.isOpen || !root.classList.contains('closing')) return;
         root.classList.add('hidden');
         root.classList.remove('closing');
+        document.body.classList.remove('np-moving');
         this._unmountScene();
         for (const el of items.values()) el.remove();
         items.clear();
-        if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
-      }, 360);
+        // За время анимации пользователь мог уже перейти в поиск или другой раздел.
+        if (returnFocus?.isConnected && (document.activeElement === document.body || root.contains(document.activeElement))) {
+          returnFocus.focus({ preventScroll: true });
+        }
+      };
+      if (!window.LiquidPlayer?.onClose?.(hidden)) closeTimer = setTimeout(hidden, 200);
     },
     toggleLyrics() {
-      this.lyricsOn = !this.lyricsOn;
-      if (this.lyricsOn && this.vizOn) this.toggleViz();
-      localStorage.setItem('zg.npLyrics', this.lyricsOn ? '1' : '0');
-      root.classList.toggle('lyrics-on', this.lyricsOn);
+      const next = !this.lyricsOn;
+      const liquid = document.body.classList.contains('design-liquid') && window.LiquidPlayer;
+      if (liquid && !root.classList.contains('liquid-cinema')) {
+        liquid.setMode(next ? 'lyrics' : 'cover', true);
+        return this.lyricsOn;
+      }
+      if (!liquid && next && this.vizOn) this.toggleViz();
+      return this.setLyrics(next);
+    },
+    /** Применяет состояние текста без переключения: вход в клип и выход из него. */
+    setLyrics(on, persist = true) {
+      const next = Boolean(on);
+      if (next === this.lyricsOn) return next;
+      this.lyricsOn = next;
+      const liquidClip = document.body.classList.contains('design-liquid') && root.classList.contains('liquid-cinema');
+      if (persist) {
+        if (liquidClip) { this.clipLyrics = next; localStorage.setItem('zg.npClipLyrics', next ? '1' : '0'); }
+        else localStorage.setItem('zg.npLyrics', next ? '1' : '0');
+      }
+      root.classList.toggle('lyrics-on', next);
       this._buttons();
       this._relayout();
-      return this.lyricsOn;
+      return next;
     },
     toggleViz() {
       this.vizOn = !this.vizOn;
-      if (this.vizOn && this.lyricsOn) {
+      const liquidClip = document.body.classList.contains('design-liquid') && root.classList.contains('liquid-cinema');
+      if (this.vizOn && this.lyricsOn && !liquidClip) {
         this.lyricsOn = false;
         localStorage.setItem('zg.npLyrics', '0');
         root.classList.remove('lyrics-on');
@@ -452,22 +619,31 @@
       return this.vizOn;
     },
     _buttons() {
-      document.getElementById('npLyricsBtn').classList.toggle('on', this.lyricsOn);
+      const lyricsButton = document.getElementById('npLyricsBtn');
+      lyricsButton.classList.toggle('on', this.lyricsOn);
+      lyricsButton.setAttribute('aria-pressed', String(this.lyricsOn));
       document.getElementById('npVizBtn').classList.toggle('on', this.vizOn);
     },
     _relayout() {
       // размер обложек меняется плавно — пересчитываем положение по ходу анимации
       render();
+      if (document.body.classList.contains('design-liquid')) return;
       setTimeout(render, 330);
       setTimeout(render, 650);
     },
     _mountScene() {
-      if (scene) return;
-      scene = VizScene.mount({ layer: document.getElementById('npScene'), host: root, kind: 'np', centerFn: coverCenter });
+      if (scene || !this.isOpen) return;
+      sceneCanvas ||= document.createElement('canvas');
+      scene = VizScene.mount({ layer: document.getElementById('npScene'), host: root, kind: 'np', centerFn: coverCenter, canvas: sceneCanvas });
     },
     _unmountScene() {
       if (scene) scene.destroy();
+      if (!this.isOpen) sceneCanvas = null;
       scene = null;
+    },
+    openSceneSettings() {
+      if (!this.vizOn) this.toggleViz();
+      requestAnimationFrame(() => root.querySelector('.vz-gear')?.click());
     },
     trackChanged(t) {
       if (scene) scene.setTrack(t);

@@ -1,5 +1,3 @@
-/* Адаптивность сцены визуализатора и мини-эквалайзера. */
-
 /* Абсолютная панель ограничивается контейнером, а не только высотой окна. */
 @media (min-width: 1101px) {
   body .vz-stage .vz-panel.vz-controls { max-height: calc(100% - 78px); }
@@ -21,22 +19,14 @@
   }
 }
 
-/* Длинные названия пресетов получают столько колонок, сколько реально помещается. */
-body.theme-orbit .np-eq .ne-presets {
-  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
-}
-@media (max-width: 360px) {
-  body.theme-orbit .np-eq .ne-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
 /* На узком экране сцена важнее навигации: отдаём ей всю рабочую ширину. */
 @media (max-width: 720px) {
-  body:has(#view[data-page="visualizer"]) #app { grid-template-columns: minmax(0, 1fr); }
-  body:has(#view[data-page="visualizer"]) .sidebar,
-  body:has(#view[data-page="visualizer"]) .side-panel { display: none; }
-  body:has(#view[data-page="visualizer"]) .main { grid-column: 1 / -1; }
-  body:has(#view[data-page="visualizer"]) #view.full { padding: 10px; }
-  body:has(#view[data-page="visualizer"]) .vz-stage { min-height: 0; }
+  body[data-route="visualizer"] #app { grid-template-columns: minmax(0, 1fr); }
+  body[data-route="visualizer"] .sidebar,
+  body[data-route="visualizer"] .side-panel { display: none; }
+  body[data-route="visualizer"] .main { grid-column: 1 / -1; }
+  body[data-route="visualizer"] #view.full { padding: 10px; }
+  body[data-route="visualizer"] .vz-stage { min-height: 0; }
 }
 
 /* Компактная командная панель погружения: сначала трек и управление, потом подсказки. */

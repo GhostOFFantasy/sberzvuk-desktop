@@ -18,29 +18,62 @@
     if (s.includes('{size}')) return s.replace('{size}', `${size}x${size}`);
     return s;
   }
+  // Community audio has no official artwork. A local sleeve stays consistent
+  // across a release; no album titles or artist names are interpolated into SVG.
+  const sleeves = new Map();
+  function localSleeve(item){
+    const key=(item.artists?.[0]?.title||'')+'|'+(item.catalogAlbum||item.title||item.id);
+    if(sleeves.has(key))return sleeves.get(key);
+    let seed=5;
+    for(const c of key)seed=(Math.imul(seed,31)+c.codePointAt(0))>>>0;
+    const tones=['#65cecf','#dd9fff','#90aaff','#ff9885','#b6d671','#fd78b6','#88d3ff','#ffc371'];
+    const a=tones[seed%tones.length],b=tones[(seed+1+(seed>>6&3))%tones.length];
+    const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 100 100">
+      <defs><linearGradient id="a" x2="1" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>
+      <radialGradient id="b"><stop stop-color="#292443"/><stop offset="1" stop-color="#0d1226"/></radialGradient></defs>
+      <rect width="100" height="100" fill="url(#a)"/>
+      <g transform="rotate(${seed%360} 50 50)"><circle cx="45" cy="68" r="52" fill="url(#b)"/>
+      <path d="M-15 0 45 68 19 -10 M105 120 45 68 70 120" fill="url(#a)" opacity=".32"/>
+      <circle cx="45" cy="68" r="37" fill="none" stroke="#fff" stroke-width="24" stroke-dasharray=".22 1" pathLength="300" opacity=".14"/>
+      <circle cx="45" cy="68" r="20" fill="url(#a)"/><circle cx="45" cy="68" r="4" fill="#12152a"/></g></svg>`;
+    const sleeve={src:'data:image/svg+xml,'+encodeURIComponent(svg),colors:[a,b]};
+    if(sleeves.size>=128)sleeves.delete(sleeves.keys().next().value);
+    sleeves.set(key,sleeve);
+    return sleeve;
+  }
   /** Обложка сущности (трек, релиз, плейлист, исполнитель). */
   function cover(item, size = 300) {
     if (!item) return '';
     if (item.coverV1?.src) return img(item.coverV1.src, size);
+    if (item.id && String(item.id).startsWith('nova-') && !item.release?.image?.src) return localSleeve(item).src;
     if (item.release?.image?.src) return img(item.release.image.src, size);
     if (item.image?.src) return img(item.image.src, size);
     return '';
   }
   /** Обложка плейлиста: своя, мозаика 2×2 из альбомов треков или одна обложка трека. */
-  function playlistArt(p, size = 300) {
+  function playlistArt(p, size = 300, deferFixed = false) {
     if (!p) return '';
-    if (p.coverV1?.src) return `<img loading="lazy" decoding="async" src="${esc(img(p.coverV1.src, size))}" alt="">`;
+    const image = (source, width) => {
+      const url = img(source, width);
+      const small = Math.round(width * 0.8);
+      const variant = size === 300 ? img(source, small) : url;
+      const responsive = variant !== url && !/[\s,]/.test(variant + url);
+      const attr = deferFixed && !responsive && window.IntersectionObserver ? 'data-pending-cover' : 'src';
+      const sizes = responsive ? ` sizes="auto, ${small}px" srcset="${esc(variant)} ${small}w, ${esc(url)} ${width}w"` : '';
+      return `<img loading="lazy" decoding="async"${sizes} ${attr}="${esc(url)}" alt="">`;
+    };
+    if (p.coverV1?.src) return image(p.coverV1.src, size);
     const m = p.mosaic || [];
     if (m.length >= 4)
-      return `<div class="mosaic">${m.slice(0, 4).map((s) => `<img loading="lazy" decoding="async" src="${esc(img(s, Math.round(size / 2)))}" alt="">`).join('')}</div>`;
-    if (m.length) return `<img loading="lazy" decoding="async" src="${esc(img(m[0], size))}" alt="">`;
-    if (p.image?.src && !p.image.src.startsWith('/')) return `<img loading="lazy" decoding="async" src="${esc(img(p.image.src, size))}" alt="">`;
+      return `<div class="mosaic">${m.slice(0, 4).map(s => image(s, Math.round(size / 2))).join('')}</div>`;
+    if (m.length) return image(m[0], size);
+    if (p.image?.src && !p.image.src.startsWith('/')) return image(p.image.src, size);
     return '';
   }
 
   function palette(item) {
     const p = item?.release?.image?.palette || item?.image?.palette;
-    if (!p) return null;
+    if (!p) return item?.id && String(item.id).startsWith('nova-') && !item.release?.image?.src ? localSleeve(item).colors:null;
     return p.split(',').map((x) => x.trim()).filter((x) => /^#[0-9a-f]{6}$/i.test(x));
   }
 
@@ -72,7 +105,7 @@
   const releaseType = (t) => RELEASE_TYPES[t] || 'Альбом';
   const artistsText = (arr) => (arr || []).map((a) => a.title).join(', ');
   const artistsLinks = (arr) =>
-    (arr || []).map((a) => `<span class="lnk" role="link" tabindex="0" data-act="nav" data-view="artist" data-id="${esc(a.id)}" aria-label="Открыть исполнителя: ${esc(a.title)}">${esc(a.title)}</span>`).join(', ');
+    (arr || []).map((a) => !a.id ? esc(a.title) : `<span class="lnk" role="link" tabindex="0" data-act="nav" data-view="artist" data-id="${esc(a.id)}" aria-label="Открыть исполнителя: ${esc(a.title)}">${esc(a.title)}</span>`).join(', ');
 
   function debounce(fn, ms) {
     let t;
@@ -107,29 +140,27 @@
   }
   const hsl = (h, s, l) => `hsl(${Math.round(h)} ${Math.round(s * 100)}% ${Math.round(l * 100)}%)`;
 
-  /** Из палитры обложки делает цвета темы: акценты и пятна фона. */
+  /** Из палитры обложки делает цвета темы: акценты и пятна фона — почти как на самой обложке. */
   function themeFromPalette(colors) {
     if (!colors || !colors.length) return null;
     const hs = colors.map(hexToHsl);
-    // Самый «живой» цвет — тот, у кого насыщенность выше и светлота не крайняя.
     const score = ([, s, l]) => s * (1 - Math.abs(l - 0.5) * 1.4);
+    // Самый «живой» цвет обложки — тот, у кого насыщенность выше и светлота не крайняя.
     const sorted = hs.slice().sort((a, b) => score(b) - score(a));
     const main = sorted[0];
     // Почти бесцветная обложка — оставляем фирменные цвета, иначе интерфейс станет серым
-    if (main[1] < 0.18 || score(main) < 0.08) return null;
+    if (main[1] < 0.16 || score(main) < 0.06) return null;
     const second = sorted[1] || [(main[0] + 40) % 360, main[1], main[2]];
     const third = sorted[2] || [(main[0] + 300) % 360, main[1], main[2]];
-    const vivid = (c, l) => {
-      const s = c[1] < 0.12 ? 0.08 : Math.min(0.95, Math.max(0.55, c[1] * 1.25));
-      return hsl(c[0], s, l);
-    };
+    // Оттенок и насыщенность берём с обложки, светлоту только приводим в рабочий диапазон.
+    const fit = (c, lo, hi) => hsl(c[0], Math.min(0.96, Math.max(0.22, c[1])), Math.min(hi, Math.max(lo, c[2])));
     const secondHue = Math.abs(second[0] - main[0]) < 18 && second[1] > 0.12 ? (main[0] + 35) % 360 : second[0];
     return {
-      accent: vivid(main, 0.68),
-      accent2: vivid([secondHue, Math.max(second[1], main[1] * 0.8), 0], 0.66),
-      c1: vivid(main, 0.42),
-      c2: vivid(second, 0.4),
-      c3: vivid(third, 0.36),
+      accent: fit(main, 0.52, 0.74),
+      accent2: fit([secondHue, Math.max(second[1], main[1] * 0.8), second[2]], 0.5, 0.72),
+      c1: fit(main, 0.3, 0.46),
+      c2: fit(second, 0.28, 0.44),
+      c3: fit(third, 0.26, 0.42),
     };
   }
   const DEFAULT_THEME = { accent: '#9d8cff', accent2: '#ff7ab6', c1: '#6d4dff', c2: '#ff4f9a', c3: '#20c9c0' };
@@ -147,7 +178,12 @@
   const cache = new Map();
   const CACHE_TTL = 5 * 60 * 1000;
   const CACHE_MAX = 180;
-  const CACHE_TTLS = new Map([['getSubscription', 30 * 1000]]);
+  // Короткое окно повторного использования для переходов с главной и обратно.
+  // После правок коллекции сбрасываем эти ключи сразу, не дожидаясь TTL.
+  const CACHE_TTLS = new Map([
+    ['getSubscription', 30000], ['getCollectionIds', 45000], ['getLikedTracks', 45000],
+    ['listeningHistory', 20000], ['popularTop', 300000], ['popularShelves', 300000],
+  ]);
   const CACHEABLE = new Set(['getRelease', 'getArtist', 'getPlaylist', 'search', 'getWaves', 'getLyrics', 'recommendations', 'synthesisPlaylists', 'getSubscription']);
   function cacheSet(key, value) {
     cache.delete(key);
@@ -155,7 +191,7 @@
     while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value);
   }
   async function api(method, ...args) {
-    const key = CACHEABLE.has(method) ? method + ':' + JSON.stringify(args) : null;
+    const key = CACHEABLE.has(method) || CACHE_TTLS.has(method) ? method + ':' + JSON.stringify(args) : null;
     if (key) {
       const hit = cache.get(key);
       if (hit && Date.now() - hit.t < (CACHE_TTLS.get(method) || CACHE_TTL)) {
@@ -169,7 +205,11 @@
     const p = window.zvuk.call(method, ...args);
     if (key) {
       cacheSet(key, { t: Date.now(), p });
-      p.catch(() => cache.delete(key));
+      if (method === 'search') p.then(v => {
+        if (cache.get(key)?.p === p && (v?.limited || v?.limited === false)) cache.delete(key);
+      }, () => {});
+      // Старый ответ после обновления страницы не должен удалить свежий запрос.
+      p.catch(() => { if (cache.get(key)?.p === p) cache.delete(key); });
     }
     return p;
   }
@@ -192,19 +232,44 @@
     }, 40);
   }
   window.announce = announce;
-  function toast(msg, { error = false, iconName = null, ms = 3200 } = {}) {
+  function toast(msg, { error = false, iconName = null, ms = 3200, action, onAction, key } = {}) {
     const box = $('#toasts');
-    const el = document.createElement('div');
+    // Уведомления с отменой и ошибки остаются отдельными, пока их можно прочитать.
+    const merge = key && !error && !action;
+    const previous = merge && box.querySelector(`.toast[data-toast-key="${CSS.escape(key)}"]`);
+    const el = previous || document.createElement('div');
+    if (merge) el.dataset.toastKey = key;
+    clearTimeout(el._toastTimer);
     el.className = 'toast glass-menu' + (error ? ' err' : '');
     el.setAttribute('role', error ? 'alert' : 'status');
     el.setAttribute('aria-atomic', 'true');
     el.innerHTML = (iconName ? icon(iconName) : '') + `<span>${esc(msg)}</span>`;
-    box.appendChild(el);
-    setTimeout(() => {
+    if (action && onAction) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'toast-action';
+      button.textContent = action;
+      button.addEventListener('click', () => { el.remove(); onAction(); }, { once:true });
+      el.appendChild(button);
+    }
+    // Соседние тосты не прыгают: запоминаем их место, возвращаем сдвигом и мягко доводим до нового.
+    const prev = previous ? [] : [...box.querySelectorAll('.toast:not(.out)')].map((t) => [t, t.getBoundingClientRect().top]);
+    if (!previous) box.appendChild(el);
+    for (const [t, top] of prev) {
+      const dy = top - t.getBoundingClientRect().top;
+      if (!dy) continue;
+      t.animate([{ translate: `0 ${dy}px` }, { translate: '0 0' }], { duration: 220, easing: 'cubic-bezier(.22, 1, .36, 1)' });
+    }
+    el._toastTimer = setTimeout(() => {
       el.classList.add('out');
-      setTimeout(() => el.remove(), 320);
+      el._toastTimer = setTimeout(() => el.remove(), 170);
     }, ms);
+    return el;
   }
+  toast.dismiss = key => {
+    const el = $('#toasts').querySelector(`.toast[data-toast-key="${CSS.escape(key)}"]`);
+    if (el) { clearTimeout(el._toastTimer); el.remove(); }
+  };
 
   // ---------- Общий фокус диалогов ----------
   function trapFocus(back, { initial = null, onEscape = null } = {}) {
@@ -240,27 +305,93 @@
   }
   window.trapFocus = trapFocus;
 
+  // ---------- Выход всплывающей поверхности ----------
+  // Поверхность закрывается мгновенно: элемент сразу уходит из документа (дальше его уже не считают
+  // открытым), а «призрак» с тем же видом доигрывает анимацию и исчезает сам.
+  const GHOST_MS = 170;
+  const GHOST_PAINT = ['background-color', 'background-image', 'background-size', 'background-position', 'border-color', 'border-width', 'border-style', 'border-radius', 'box-shadow', 'color', 'font-family', 'font-size', 'font-weight', 'letter-spacing', 'line-height', '-webkit-backdrop-filter', 'backdrop-filter'];
+  const GHOST_ITEM_PAINT = ['border-radius', 'color', 'background-color'];
+  function ghostPaint(from, to, props, deep) {
+    const cs = getComputedStyle(from);
+    for (const p of props) {
+      const v = cs.getPropertyValue(p);
+      if (v) to.style.setProperty(p, v);
+    }
+    if (!deep) return;
+    const a = from.children, b = to.children;
+    for (let i = 0; i < a.length; i++) ghostPaint(a[i], b[i], props, true);
+  }
+  function ghostOut(el, { drop = 'ctx', add = 'ctx-out', ms = GHOST_MS } = {}) {
+    if (!el || !el.isConnected) return null;
+    const ghost = el.cloneNode(true);
+    ghost.classList.remove(drop);
+    ghost.classList.add(add);
+    ghost.removeAttribute('id');
+    ghost.setAttribute('aria-hidden', 'true');
+    ghost.inert = true;
+    ghost.style.pointerEvents = 'none';
+    // Вид призрака снимаем с оригинала: тема, скругления и стекло остаются теми же.
+    ghostPaint(el, ghost, GHOST_PAINT, false);
+    ghostPaint(el, ghost, GHOST_ITEM_PAINT, true);
+    el.parentNode.insertBefore(ghost, el.nextSibling);
+    el.remove();
+    setTimeout(() => ghost.remove(), ms);
+    return ghost;
+  }
+
   // ---------- Контекстное меню ----------
   let menuEl = null;
   let menuTrigger = null;
+  let menuGhosts = [];
   function closeMenu(restoreFocus = true) {
     const trigger = menuTrigger;
     menuTrigger = null;
-    if (menuEl) {
-      menuEl.remove();
-      menuEl = null;
+    const el = menuEl;
+    menuEl = null;
+    if (el) {
+      const sub = el.subEl;
+      el.subEl = null;
+      for (const node of [sub, el]) {
+        const g = ghostOut(node);
+        if (g) menuGhosts.push(g);
+      }
     }
+    if (el?._menuButton && trigger?.isConnected) trigger.setAttribute('aria-expanded', 'false');
     if (restoreFocus && trigger?.isConnected) trigger.focus({ preventScroll: true });
   }
+  function isMenuOpen(trigger) {
+    return Boolean(menuEl && trigger && menuTrigger === trigger);
+  }
+  window.isMenuOpen = isMenuOpen;
   const menuItems = (root) => [...root.querySelectorAll('.mi')].filter((el) => !el.disabled && el.getClientRects().length);
   function focusMenuItem(item, root) {
     if (!item) return;
     menuItems(root).forEach((el) => { el.tabIndex = -1; });
     item.tabIndex = 0;
     item.focus({ preventScroll: true });
+    // Длинный список плейлистов прокручиваем внутри меню, сохраняя позицию страницы.
+    const top = item.offsetTop;
+    const bottom = top + item.offsetHeight;
+    if (top < root.scrollTop) root.scrollTop = top;
+    else if (bottom > root.scrollTop + root.clientHeight) root.scrollTop = bottom - root.clientHeight;
   }
   document.addEventListener('keydown', (e) => {
     if (!menuEl) return;
+    const sub = menuEl.subEl;
+    if (sub && (e.key === 'ArrowLeft' || e.key === 'Escape')) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const parent = sub._parentItem;
+      const g = ghostOut(sub);
+      if (g) menuGhosts.push(g);
+      menuEl.subEl = null;
+      if (parent) {
+        parent.classList.remove('open');
+        parent.setAttribute('aria-expanded', 'false');
+        focusMenuItem(parent, menuEl);
+      }
+      return;
+    }
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -269,20 +400,6 @@
     }
     if (e.key === 'Tab') {
       closeMenu(true);
-      return;
-    }
-    const sub = menuEl.subEl;
-    if (e.key === 'ArrowLeft' && sub) {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      const parent = sub._parentItem;
-      sub.remove();
-      menuEl.subEl = null;
-      if (parent) {
-        parent.classList.remove('open');
-        parent.setAttribute('aria-expanded', 'false');
-        focusMenuItem(parent, menuEl);
-      }
       return;
     }
     if (e.key === 'ArrowRight') {
@@ -310,22 +427,33 @@
   /**
    * items: [{ label, icon, onClick, danger, sub: [...], sep: true, header: html }]
    */
-  function openMenu(x, y, items) {
+  function openMenu(x, y, items, options = {}) {
+    // Слой меню показывает одно меню: призраки прошлого убираем, чтобы они не ловили запросы.
+    for (const g of menuGhosts) g.remove();
+    menuGhosts = [];
     closeMenu(false);
-    const trigger = document.activeElement;
+    const trigger = options.trigger || options.avoid || document.activeElement;
     const layer = $('#menuLayer');
     const build = (list) => {
       const m = document.createElement('div');
       m.className = 'ctx glass-menu';
+      const trackMenu = (options.avoid || options.trigger)?.matches?.('[data-act="current-menu"]');
+      if (trackMenu) m.classList.add('np-track-menu');
       m.setAttribute('role', 'menu');
-      m.setAttribute('aria-label', 'Контекстное меню');
+      m.setAttribute('aria-label', trackMenu ? 'Действия с треком' : 'Контекстное меню');
+      let n = 0;
+      // Пункты раскрываются лесенкой: каждому свой номер, по нему и задержка.
+      const step = (el) => { if (el) el.style.setProperty('--mi', String(n++)); };
       for (const it of list) {
         if (it.sep) {
           m.insertAdjacentHTML('beforeend', '<div class="sep" role="separator"></div>');
+          step(m.lastElementChild);
           continue;
         }
         if (it.header) {
           m.insertAdjacentHTML('beforeend', `<div class="mh" role="presentation">${it.header}</div><div class="sep" role="separator"></div>`);
+          step(m.lastElementChild.previousElementSibling);
+          m.lastElementChild.style.setProperty('--mi', String(n - 1));
           continue;
         }
         const b = document.createElement('button');
@@ -346,12 +474,14 @@
             menuEl.subEl?.remove();
             const sub = build(typeof it.sub === 'function' ? it.sub() : it.sub);
             sub.classList.add('sub');
+            sub.setAttribute('aria-label', it.label);
             sub._parentItem = b;
             b.classList.add('open');
             b.setAttribute('aria-expanded', 'true');
             document.body.appendChild(sub);
             const r = b.getBoundingClientRect();
             place(sub, r.right + 4, r.top - 6, r.left - 4);
+            setOrigin(sub, r.left + r.width / 2, r.top + r.height / 2);
             sub.dataset.parent = '1';
             menuEl.subEl = sub;
             focusMenuItem(menuItems(sub)[0], sub);
@@ -364,12 +494,45 @@
           });
         }
         m.appendChild(b);
+        step(b);
       }
       return m;
+    };
+    // Угол, из которого поверхность выросла: считаем по её настоящему положению относительно опоры.
+    const setOrigin = (el, ax, ay) => {
+      const r = el.getBoundingClientRect();
+      el.style.transformOrigin = `${ax < r.left + r.width / 2 ? 'left' : 'right'} ${ay < r.top + r.height / 2 ? 'top' : 'bottom'}`;
     };
     const place = (m, px, py, altX) => {
       const w = m.offsetWidth, h = m.offsetHeight;
       let left = px, top = py;
+      const avoid = options.avoid?.getBoundingClientRect();
+      if (avoid && m.classList.contains('np-track-menu')) {
+        const ceiling = document.body.classList.contains('lg-window-fullscreen') ? 8 : 46;
+        if (altX == null) {
+          m.style.maxHeight = Math.max(100, avoid.top - ceiling - 12) + 'px';
+          left = Math.max(8, Math.min(avoid.right - w, innerWidth - w - 8));
+          top = avoid.top - m.offsetHeight - 12;
+        } else {
+          const parent = menuEl.getBoundingClientRect();
+          const toLeft = parent.left > innerWidth - parent.right;
+          const space = (toLeft ? parent.left : innerWidth - parent.right) - 16;
+          m.style.maxWidth = Math.max(192,space) + 'px';
+          m.style.maxHeight = Math.max(100,innerHeight - ceiling - 8) + 'px';
+          left = toLeft ? parent.left - m.offsetWidth - 8 : parent.right + 8;
+          top = Math.min(py,innerHeight - m.offsetHeight - 8);
+        }
+        m.style.left = Math.max(8, Math.min(innerWidth - m.offsetWidth - 8,left)) + 'px';
+        m.style.top = Math.max(ceiling,top) + 'px';
+        return;
+      }
+      if (avoid && altX == null) {
+        const above = avoid.top - h - 8;
+        const below = avoid.bottom + 8;
+        if (options.preferAbove) top = above >= 8 ? above : below;
+        else if (options.preferBelow) top = below + h <= innerHeight - 8 ? below : above;
+        if (options.alignRight) left = avoid.right - w;
+      }
       if (left + w > innerWidth - 8) left = altX != null ? altX - w : innerWidth - w - 8;
       if (top + h > innerHeight - 8) top = Math.max(8, innerHeight - h - 8);
       m.style.left = Math.max(8, left) + 'px';
@@ -378,8 +541,15 @@
     const m = build(items);
     layer.appendChild(m);
     place(m, x, y);
+    const anchor = options.avoid?.getBoundingClientRect();
+    setOrigin(m, anchor ? anchor.left + anchor.width / 2 : x, anchor ? anchor.top + anchor.height / 2 : y);
     menuEl = m;
     menuTrigger = trigger;
+    if (options.avoid) {
+      m._menuButton = true;
+      trigger.setAttribute('aria-haspopup', 'menu');
+      trigger.setAttribute('aria-expanded', 'true');
+    }
     const origRemove = m.remove.bind(m);
     m.remove = () => {
       if (m.subEl) m.subEl.remove();
@@ -396,6 +566,8 @@
   // ---------- Модальные окна ----------
   function modal({ title, text = '', input = null, okText = 'Готово', danger = false, cancelText = 'Отмена' }) {
     return new Promise((resolve) => {
+      // Прежний диалог ещё доигрывает выход — убираем его, чтобы в документе был один.
+      $('#modalLayer').querySelectorAll('.modal-back-out').forEach((el) => el.remove());
       const trigger = document.activeElement;
       const back = document.createElement('div');
       back.className = 'modal-back';
@@ -412,7 +584,8 @@
       const done = (v) => {
         if (completed) return;
         completed = true;
-        back.remove();
+        // Выход единый: подложка гаснет, карточка собирается. Сам диалог уже снят с экрана.
+        ghostOut(back, { drop: 'modal-back', add: 'modal-back-out' });
         if (trigger?.isConnected) trigger.focus({ preventScroll: true });
         resolve(v);
       };
@@ -433,7 +606,7 @@
   }
 
   // ---------- Слайдер ----------
-  function slider(el, { onInput, onCommit }) {
+  function slider(el, { onInput, onCommit, signal }) {
     let dragging = false;
     const clamp = (v) => Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0));
     let lastValue = clamp((parseFloat(el.querySelector('.fill')?.style.width) || 0) / 100);
@@ -443,17 +616,51 @@
     el.setAttribute('aria-label', isVolume ? 'Громкость' : 'Позиция трека');
     el.setAttribute('aria-valuemin', '0');
     el.setAttribute('aria-valuemax', '100');
+    const fillEl = el.querySelector('.fill');
+    const thumbEl = el.querySelector('.thumb');
+    const bufEl = el.querySelector('.buf');
+    let trackWidth = 0;
+    let lastPx = -1;
+    let lastNow = -1;
+    let lastSeconds = -1;
+    let lastDuration = -1;
+    let lastBufPx = -1;
+    // Ширина меняется и без resize окна: панель очереди, свёрнутое меню, вкладки плеера.
+    const size = new ResizeObserver(([entry]) => {
+      trackWidth = Math.round(entry.contentRect.width);
+      lastPx = lastBufPx = -1;
+    });
+    size.observe(el);
+    signal?.addEventListener('abort', () => size.disconnect(), { once: true });
+    /* Пишем стили только когда меняется пиксель полосы: иначе каждый кадр перезапускал стили и вёрстку. */
     const paint = (v, buf) => {
       lastValue = clamp(v);
-      el.querySelector('.fill').style.width = lastValue * 100 + '%';
-      el.querySelector('.thumb').style.left = lastValue * 100 + '%';
-      el.setAttribute('aria-valuenow', String(Math.round(lastValue * 100)));
-      if (isVolume) el.setAttribute('aria-valuetext', `${Math.round(lastValue * 100)}%`);
-      else {
-        const duration = Player.audio.duration || Player.current?.duration || 0;
+      const px = Math.round(lastValue * (trackWidth || 1000));
+      if (px !== lastPx) {
+        lastPx = px;
+        const pct = (lastValue * 100).toFixed(3) + '%';
+        if (fillEl) fillEl.style.width = pct;
+        if (thumbEl) thumbEl.style.left = pct;
+      }
+      const now = Math.round(lastValue * 100);
+      const duration = isVolume ? 0 : (Player.audio.duration || Player.current?.duration || 0);
+      // Каждый атрибут пишется сам по себе: иначе смена секунды переписывала и процент, который не менялся.
+      if (now !== lastNow) {
+        lastNow = now;
+        el.setAttribute('aria-valuenow', String(now));
+        if (isVolume) el.setAttribute('aria-valuetext', now + '%');
+      }
+      const seconds = Math.floor(lastValue * duration);
+      if (!isVolume && (seconds !== lastSeconds || duration !== lastDuration)) {
+        lastSeconds = seconds;
+        lastDuration = duration;
         el.setAttribute('aria-valuetext', `${fmtTime(lastValue * duration)} из ${fmtTime(duration)}`);
       }
-      if (buf != null && el.querySelector('.buf')) el.querySelector('.buf').style.width = clamp(buf) * 100 + '%';
+      if (buf != null && bufEl) {
+        const value = clamp(buf);
+        const bufPx = Math.round(value * (trackWidth || 1000));
+        if (bufPx !== lastBufPx) { lastBufPx = bufPx; bufEl.style.width = (value * 100).toFixed(3) + '%'; }
+      }
     };
     paint(lastValue);
     const valueAt = (e) => {
@@ -467,8 +674,20 @@
       lastValue = value;
       onInput && onInput(value);
     };
+    const precisePointerStart = (event) => {
+      const frame = el.getBoundingClientRect();
+      const fill = el.querySelector('.fill')?.getBoundingClientRect();
+      const pseudoHeight = parseFloat(getComputedStyle(el, '::before').height) || 5;
+      const centerY = fill && fill.height ? (fill.top + fill.height / 2) : frame.top + frame.height / 2;
+      /* У полосы в мини-плеере зона попадания шире: дорожка тонкая, а попадать по ней должно быть легко. */
+      const slack = el.closest('.pl-seek') ? 9 : 2;
+      const onTrack = Math.abs(event.clientY - centerY) <= pseudoHeight / 2 + slack;
+      const thumb = el.querySelector('.thumb')?.getBoundingClientRect();
+      const onThumb = thumb && thumb.width > 0 && thumb.height > 0 && event.clientX >= thumb.left && event.clientX <= thumb.right && event.clientY >= thumb.top && event.clientY <= thumb.bottom;
+      return onTrack || onThumb;
+    };
     el.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 || e.isPrimary === false) return;
+      if (e.button !== 0 || e.isPrimary === false || !precisePointerStart(e)) return;
       e.preventDefault();
       e.stopPropagation();
       dragging = true;
@@ -520,6 +739,9 @@
         if (!Number.isFinite(v)) return;
         paint(v);
       },
+      get pixelWidth() {
+        return trackWidth;
+      },
       get dragging() {
         return dragging;
       },
@@ -529,6 +751,8 @@
   // ---------- Блик за курсором на стеклянных панелях ----------
   let raf = 0, lastEv = null;
   document.addEventListener('pointermove', (e) => {
+    // В теме Liquid Glass блика под курсором нет — не тратим кадр и запись стилей.
+    if (document.body.classList.contains('design-liquid')) return;
     lastEv = e;
     if (raf) return;
     raf = requestAnimationFrame(() => {
@@ -542,21 +766,28 @@
     });
   });
 
+  // Сразу ставим индикатор на выбранную вкладку, в том числе после возврата назад.
+  // Переходы включаем после первого кадра. Размеры кнопок читаются до записи стилей.
+  function positionTabMarker(line, width, x, y = 0) {
+    if (!width) return;
+    if (!line.style.width) {
+      line.style.transition = 'none';
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (line.isConnected) line.style.removeProperty('transition');
+      }));
+    }
+    const transform = `translate(${x}px, ${y}px)`;
+    if (line.style.width !== width + 'px') line.style.width = width + 'px';
+    if (line.style.transform !== transform) line.style.transform = transform;
+  }
+
   // ---------- Синхронизированный текст (LRC) ----------
   function parseLyrics(l) {
-    if (!l || !l.text) return null;
-    const lines = [];
-    const re = /^\s*\[(\d+):(\d+(?:[.,]\d+)?)\]\s*(.*)$/;
-    for (const raw of l.text.split(/\r?\n/)) {
-      const m = raw.match(re);
-      if (m) lines.push({ t: +m[1] * 60 + parseFloat(m[2].replace(',', '.')), text: m[3] });
-    }
-    if (lines.length > 3) return { synced: true, lines: lines.filter((x, i) => x.text || (lines[i + 1] && lines[i + 1].t - x.t > 4)).sort((a, b) => a.t - b.t) };
-    return { synced: false, text: l.text.replace(/^\s*\[[^\]]*\]\s*/gm, '') };
+    return VerseCore.parse(l);
   }
 
   Object.assign(window, {
     $, $$, esc, img, cover, playlistArt, palette, fmtTime, fmtTotal, plural, tracksWord, year, releaseType, artistsText, artistsLinks,
-    debounce, shuffleArr, themeFromPalette, applyTheme, api, toast, openMenu, closeMenu, modal, slider, parseLyrics,
+    debounce, shuffleArr, themeFromPalette, applyTheme, api, toast, openMenu, closeMenu, modal, slider, parseLyrics, positionTabMarker,
   });
 })();

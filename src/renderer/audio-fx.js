@@ -23,7 +23,9 @@
   // preset: id готового пресета, 'custom' («Свой») или 'u:…' (сохранённый пользователем).
   // custom — последние ручные настройки, user — свои пресеты с названиями. Ничего из этого не теряется
   // при переключении на готовые пресеты.
-  const DEFAULT_EQ = { enabled: false, locked: false, preset: 'flat', bands: PRESETS.flat.bands.slice(), preamp: 0, compressor: false, custom: null, user: [] };
+  const DEFAULT_EQ = { enabled: false, locked: false, preset: 'flat', bands: PRESETS.flat.bands.slice(), preamp: 0, compressor: false, custom: null, user: [], enhancers: { boost: 0, bass: 0, crystal: 0 } };
+  const ENHANCERS = ['boost', 'bass', 'crystal'];
+  const clamp01 = (v) => Math.max(0, Math.min(1, (Number(v) || 0) / 100));
   const isUser = (id) => typeof id === 'string' && id.startsWith('u:');
   const MAX_USER = 30;
   const dbToGain = (db) => Math.pow(10, db / 20);
@@ -48,6 +50,7 @@
         if (isUser(this.eq.preset) && !this.userPreset(this.eq.preset)) this.eq.preset = 'custom';
       }
       try {
+        this._audioRoute = null;
         this.ctx = new AudioContext({ latencyHint: 'playback' });
         const c = this.ctx;
         this.src = c.createMediaElementSource(audio);
@@ -71,6 +74,26 @@
         this.analyser.fftSize = 2048;
         this.analyser.smoothingTimeConstant = 0.78;
         this.vol = c.createGain();
+        // Улучшатели звука: басы, чистые верха и запас громкости с ограничителем пиков.
+        this.bass = c.createBiquadFilter();
+        this.bass.type = 'lowshelf';
+        this.bass.frequency.value = 90;
+        this.bass.gain.value = 0;
+        this.crystalHp = c.createBiquadFilter();
+        this.crystalHp.type = 'highpass';
+        this.crystalHp.frequency.value = 10;
+        this.crystalHp.Q.value = 0.7;
+        this.crystal = c.createBiquadFilter();
+        this.crystal.type = 'highshelf';
+        this.crystal.frequency.value = 8500;
+        this.crystal.gain.value = 0;
+        this.boost = c.createGain();
+        this.limiter = c.createDynamicsCompressor();
+        this.limiter.threshold.value = -2;
+        this.limiter.knee.value = 0;
+        this.limiter.ratio.value = 20;
+        this.limiter.attack.value = 0.002;
+        this.limiter.release.value = 0.12;
 
         this.src.connect(this.pre);
         let node = this.pre;
@@ -98,14 +121,29 @@
       const on = this.eq.enabled;
       this.filters.forEach((f, i) => f.gain.setTargetAtTime(on ? this.eq.bands[i] || 0 : 0, t, 0.03));
       this.pre.gain.setTargetAtTime(on ? dbToGain(this.eq.preamp || 0) : 1, t, 0.03);
+      // Улучшатели работают независимо от эквалайзера и его пресетов.
+      const enh = this.eq.enhancers || {};
+      const boost = clamp01(enh.boost), bass = clamp01(enh.bass), crystal = clamp01(enh.crystal);
+      this.bass.gain.setTargetAtTime(bass * 8, t, 0.03);
+      this.crystal.gain.setTargetAtTime(crystal * 6, t, 0.03);
+      this.crystalHp.frequency.setTargetAtTime(crystal > 0 ? 32 : 10, t, 0.03);
+      this.boost.gain.setTargetAtTime(dbToGain(boost * 6), t, 0.03);
+      // Движение ручки меняет коэффициенты. Пересобираем цепь лишь при смене её состава.
+      const route = Number(on && !!this.eq.compressor) + 2 * Number(boost > 0);
+      if (route === this._audioRoute) return;
+      this._audioRoute = route;
       try {
-        this.last.disconnect();
-        this.comp.disconnect();
+        for (const node of [this.last, this.comp, this.bass, this.crystalHp, this.crystal, this.boost, this.limiter]) node.disconnect();
       } catch {}
-      if (on && this.eq.compressor) {
-        this.last.connect(this.comp);
-        this.comp.connect(this.post);
-      } else this.last.connect(this.post);
+      let node = this.last;
+      if (on && this.eq.compressor) { node.connect(this.comp); node = this.comp; }
+      node.connect(this.bass); node = this.bass;
+      node.connect(this.crystalHp); node = this.crystalHp;
+      node.connect(this.crystal); node = this.crystal;
+      node.connect(this.boost); node = this.boost;
+      // Ограничитель пиков включается только при поднятой громкости, чтобы не менять звук зря.
+      if (boost > 0) { node.connect(this.limiter); node = this.limiter; }
+      node.connect(this.post);
     },
 
     _changed() {
@@ -150,12 +188,12 @@
       this._changed();
     },
     setPreamp(db) {
-      this.eq.preamp = Math.round(Math.max(-12, Math.min(6, db)) * 2) / 2;
+      this.eq.preamp = Math.round(Math.max(-12, Math.min(6, db)) * 10) / 10;
       // общий уровень у готовых пресетов подбирается сам; у своих — запоминается вместе с полосами
       if (this.eq.preset === 'custom' || isUser(this.eq.preset)) this._remember();
       this._changed();
     },
-    setPreset(id) {
+    setPreset(id, enable = false) {
       let bands;
       let preamp;
       const hp = window.HeadphoneEQ?.get(id);
@@ -179,7 +217,7 @@
       this.eq.preset = id;
       this.eq.bands = bands.slice(0, 10);
       this.eq.preamp = preamp;
-      this.eq.enabled = id !== 'flat' || this.eq.enabled;
+      this.eq.enabled = enable || id !== 'flat' || this.eq.enabled;
       this._changed();
     },
     /** Сохранить текущие настройки как свой пресет с названием; он сразу становится выбранным. */
@@ -213,8 +251,21 @@
       }
       this._changed();
     },
-    setCompressor(v) {
+    /** Улучшатели звука: 0…100 каждый, работают независимо от эквалайзера. */
+    setEnhancer(name, value) {
+      if (!ENHANCERS.includes(name)) return;
+      const enh = { boost: 0, bass: 0, crystal: 0, ...(this.eq.enhancers || {}) };
+      enh[name] = Math.round(Math.max(0, Math.min(100, Number(value) || 0)));
+      this.eq.enhancers = enh;
+      this._changed();
+    },
+    resetEnhancers() {
+      this.eq.enhancers = { boost: 0, bass: 0, crystal: 0 };
+      this._changed();
+    },
+    setCompressor(v, enable = false) {
       this.eq.compressor = Boolean(v);
+      if (enable && v) this.eq.enabled = true;
       this._changed();
     },
     /** «Сбросить» — все полосы на 0 (пресет «Ровный»); «Свой» и свои пресеты не трогаем. */
@@ -234,6 +285,31 @@
     duck(on) {
       this.ducked = Boolean(on);
       if (this.ready) this.vol.gain.setTargetAtTime(on ? 0 : this.volume ?? 1, this.ctx.currentTime, 0.02);
+    },
+
+    // Расчёт целевой линейной характеристики не зависит от паузы и плавного изменения
+    // AudioParam. Пробный фильтр не подключён к выходу. Компрессор и лимитер нелинейны.
+    targetResponse(frequencies) {
+      if (!this.ready) return null;
+      const s = this.eq, e = s.enhancers || {};
+      const out = new Float32Array(frequencies.length);
+      const magnitude = new Float32Array(out.length), phase = new Float32Array(out.length);
+      const probe = this._probe ??= this.ctx.createBiquadFilter();
+      const add = (node, gain, frequency = node.frequency.value) => {
+        if (!gain && node.type !== 'highpass') return;
+        probe.type = node.type;
+        probe.frequency.value = frequency;
+        probe.Q.value = node.Q.value;
+        probe.gain.value = gain;
+        probe.getFrequencyResponse(frequencies, magnitude, phase);
+        for (let i = 0; i < out.length; i++) out[i] += 20 * Math.log10(magnitude[i] || 1e-6);
+      };
+      out.fill(6 * clamp01(e.boost));
+      this.filters.forEach((filter,i) => add(filter, s.bands[i] || 0));
+      add(this.bass, 8 * clamp01(e.bass));
+      add(this.crystalHp, 0, e.crystal > 0 ? 32 : 10);
+      add(this.crystal, 6 * clamp01(e.crystal));
+      return out;
     },
 
     /** АЧХ эквалайзера в дБ для массива частот. */

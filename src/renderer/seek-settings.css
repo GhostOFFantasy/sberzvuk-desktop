@@ -1,0 +1,169 @@
+/* Единые настройки полосы времени. Подключается после всех тем плеера. */
+body .slider.seek {
+  --sh: var(--seek-user-h, var(--seek-h, 5px));
+  --kg: linear-gradient(90deg, rgba(255,255,255,.82), #fff, rgba(255,255,255,.82));
+  --seek-thumb-scale: 0;
+  --seek-beat-scale: 1;
+}
+body.seek-style-liquid .slider.seek:not(.demo),
+body .slider.seek.demo.st-liquid { --sh: calc(var(--seek-user-h, var(--seek-h, 5px)) * 1.6); }
+body.seek-color-accent .slider.seek:not(.demo),
+body .slider.seek.demo.sc-accent { --kg: linear-gradient(90deg, var(--accent), var(--accent-2), var(--accent)); }
+body.seek-color-rainbow .slider.seek:not(.demo),
+body .slider.seek.demo.sc-rainbow { --kg: linear-gradient(90deg, #ff5f6d, #ffc371, #47e891, #4fc3f7, #b388ff, #ff5f6d); }
+
+body .slider.seek::before,
+body.design-liquid .slider.seek::before,
+body .slider.seek .buf,
+body .slider.seek .fill { height: var(--sh); }
+body .slider.seek:hover::before,
+body .slider.seek:hover .buf,
+body .slider.seek:hover .fill,
+body .slider.seek.drag::before,
+body .slider.seek.drag .buf,
+body .slider.seek.drag .fill { height: calc(var(--sh) + 2px); }
+body .slider.seek::before,
+body.design-liquid .slider.seek::before,
+body .slider.seek .buf { background: rgba(255,255,255,.14); }
+body .slider.seek .fill,
+body .slider.seek:hover .fill,
+body .slider.seek.drag .fill {
+  background: var(--kg);
+  background-size: 200% 100%;
+  box-shadow: none;
+  animation: none;
+}
+
+/* Ползунок: одна переменная для режима, вторая для дешёвого пульса. */
+body.seek-thumb-hover .slider.seek:not(.demo):hover,
+body.seek-thumb-hover .slider.seek:not(.demo).drag,
+body.seek-thumb-hover .slider.seek:not(.demo):focus-visible,
+body .slider.seek.demo.th-hover:hover,
+body .slider.seek.demo.th-hover:focus-visible,
+body.seek-thumb-always .slider.seek:not(.demo),
+body .slider.seek.demo.th-always { --seek-thumb-scale: 1; }
+body .slider.seek .thumb,
+body.design-liquid .pl-seek .slider.seek .thumb,
+body.design-liquid #nowPlaying #liquidSeekSlot .slider.seek .thumb {
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  background: radial-gradient(circle at 35% 30%, #fff, #e8e8ef);
+  box-shadow: 0 2px 8px rgba(0,0,0,.45), inset 0 -1px 2px rgba(0,0,0,.15);
+  transform: scale(var(--seek-thumb-scale)) scale(var(--seek-beat-scale));
+  transition: transform .18s ease;
+}
+body.seek-thumb-never .slider.seek:not(.demo) .thumb,
+body .slider.seek.demo.th-never .thumb,
+body.design-liquid #nowPlaying #liquidSeekSlot .slider.seek.th-never .thumb { display: none; }
+
+/* Сияние: статичное свечение и блик, без перекраски больших областей на каждом кадре. */
+body.seek-style-glow .slider.seek:not(.demo) .fill,
+body .slider.seek.demo.st-glow .fill {
+  /* Единственный блик даёт движение и не требует ещё одной перекраски
+     градиента на каждом кадре. Перелив радуги сохраняем отдельно. */
+  box-shadow: 0 0 16px color-mix(in srgb, var(--accent) 65%, transparent);
+}
+body.seek-style-glow .slider.seek:not(.demo) .fill::after,
+body .slider.seek.demo.st-glow .fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.8), transparent) no-repeat;
+  background-size: 30% 100%;
+  animation: seekSweep 2.2s steps(16) infinite;
+}
+
+/* Волна: толщина управляет амплитудой и здесь, и в плеере. */
+body.seek-style-wave .slider.seek:not(.demo) .fill,
+body .slider.seek.demo.st-wave .fill {
+  height: calc(var(--sh) * 2.4 + 6px);
+  border-radius: 0;
+  box-shadow: none;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='12' viewBox='0 0 22 12' preserveAspectRatio='none'%3E%3Cpath d='M0 6 C5.5 0 5.5 0 11 6 S16.5 12 22 6' fill='none' stroke='%23000' stroke-width='2.6' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") repeat-x 0 50% / 22px 100%;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='12' viewBox='0 0 22 12' preserveAspectRatio='none'%3E%3Cpath d='M0 6 C5.5 0 5.5 0 11 6 S16.5 12 22 6' fill='none' stroke='%23000' stroke-width='2.6' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") repeat-x 0 50% / 22px 100%;
+  animation: seekWave .9s steps(22) infinite;
+}
+body.seek-style-wave .slider.seek:not(.demo) .buf,
+body .slider.seek.demo.st-wave .buf { display: none; }
+
+/* Жидкость: более толстая трубка, перетекающий цвет и стеклянная капля. */
+body.seek-style-liquid .slider.seek:not(.demo)::before,
+body .slider.seek.demo.st-liquid::before {
+  background: rgba(255,255,255,.1);
+  box-shadow: inset 0 1px 3px rgba(0,0,0,.4), inset 0 0 0 1px rgba(255,255,255,.06);
+}
+body.seek-style-liquid .slider.seek:not(.demo) .fill,
+body .slider.seek.demo.st-liquid .fill {
+  animation: seekFlow 3s steps(72) infinite;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.55), inset 0 -2px 3px rgba(0,0,0,.18), 0 0 14px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+body.seek-style-liquid .slider.seek:not(.demo) .thumb,
+body .slider.seek.demo.st-liquid .thumb,
+body.design-liquid #nowPlaying #liquidSeekSlot .slider.seek.st-liquid .thumb {
+  width: 22px;
+  height: 22px;
+  margin-left: -11px;
+  background: radial-gradient(circle at 35% 28%, #fff, rgba(255,255,255,.6) 48%, rgba(255,255,255,.25));
+  box-shadow: 0 4px 12px rgba(0,0,0,.4), inset 0 -2px 4px rgba(0,0,0,.15), 0 0 0 1px rgba(255,255,255,.5);
+}
+
+/* Радуга сохраняет собственное движение цвета у линии; специальные стили выше задают свой ритм. */
+body.seek-color-rainbow.seek-style-line .slider.seek:not(.demo) .fill,
+body .slider.seek.demo.sc-rainbow.st-line .fill,
+body.seek-color-rainbow.seek-style-glow .slider.seek:not(.demo) .fill,
+body .slider.seek.demo.sc-rainbow.st-glow .fill { animation: seekFlow 4s steps(120) infinite; }
+@keyframes seekFlow { to { background-position: -200% 0; } }
+/* Четыре отрезка сохраняют плавный разгон и торможение. Ограничиваем
+   только движение света внутри полосы. Позиция и ввод идут в ритме экрана. */
+@keyframes seekSweep {
+  from { background-position: -50% 0; }
+  25%  { background-position: -23% 0; }
+  50%  { background-position: 50% 0; }
+  75%  { background-position: 123% 0; }
+  to   { background-position: 150% 0; }
+}
+@keyframes seekWave { to { -webkit-mask-position: 22px 50%; mask-position: 22px 50%; } }
+
+/* Пульс: только opacity и transform; --beat обновляется из app.js не чаще 12,5 Гц. */
+body .slider.seek .fill { filter: none; }
+body .slider.seek .fill::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+}
+body.seek-beat .slider.seek { --seek-beat-scale: calc(1 + var(--beat, 0) * .12); }
+body.seek-beat .slider.seek .fill::before { opacity: calc(var(--beat, 0) * .3); }
+body:is(.paused,.win-hidden,.reduce-motion) .slider.seek:not(.demo) .fill,
+body:is(.paused,.win-hidden,.reduce-motion) .slider.seek:not(.demo) .fill::after {
+  animation-play-state: paused !important;
+}
+body.reduce-motion .slider.seek { --seek-beat-scale: 1; }
+body.reduce-motion.seek-beat .slider.seek .fill::before { opacity: 0; }
+
+/* Плитки выбора и основной предпросмотр используют те же правила, что и плеер. */
+.seek-tiles { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; width: 100%; }
+.seek-tile { padding: 16px 14px 12px; border-radius: var(--r-m); background: rgba(255,255,255,.05); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); display: flex; flex-direction: column; gap: 12px; text-align: left; transition: transform .35s var(--spring), background .25s, box-shadow .25s; }
+.seek-tile:hover { transform: translateY(-2px); background: rgba(255,255,255,.08); }
+.seek-tile.on { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 80%, transparent), 0 8px 24px color-mix(in srgb, var(--accent) 20%, transparent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.seek-tile .slider { pointer-events: none; flex: none; width: 100%; }
+.seek-tile b { font-size: 13px; }
+.seek-preview { width: 100%; padding: 12px 4px 4px; }
+.seek-preview .slider { pointer-events: auto; cursor: default; }
+
+/* В Liquid Glass демонстрации не перерисовывают скрытые за пределами экрана
+   настройки непрерывно. Движение доступно по наведению и с клавиатуры;
+   реальная полоса плеера этими правилами не затрагивается. */
+body.design-liquid .slider.seek.demo .fill,
+body.design-liquid .slider.seek.demo .fill::after {
+  animation-play-state: paused;
+}
+body.design-liquid :is(.seek-tile, .seek-preview):is(:hover, :focus-within) .slider.seek.demo .fill,
+body.design-liquid :is(.seek-tile, .seek-preview):is(:hover, :focus-within) .slider.seek.demo .fill::after {
+  animation-play-state: running;
+}
