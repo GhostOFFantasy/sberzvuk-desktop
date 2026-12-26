@@ -10,7 +10,8 @@ const source = fs.readFileSync(path.join(__dirname, '../src/renderer/bridge.js')
 function createBridge() {
   const timers = new Map(), writes = [];
   let id = 0;
-  function invoke(command, {patch}) {
+  function invoke(command, {patch} = {}) {
+    if (command === 'settings_get') return Promise.resolve(writes.at(-1)?.patch);
     assert.equal(command, 'settings_set');
     return new Promise((resolve, reject) => writes.push({patch: structuredClone(patch), resolve, reject}));
   }
@@ -77,4 +78,45 @@ test('ошибка одной записи не блокирует послед�
   assert.deepEqual(writes[1].patch, {volume: .3});
   writes[1].resolve();
   await next;
+});
+
+test('настройки потока сохраняются по порядку, другие элементы управления остаются отзывчивыми', async () => {
+  const {settings, writes} = createBridge();
+  const first = settings.set({wave: {lang: 'foreign'}});
+  const second = settings.set({wave: {lang: 'foreign', mood: 'fun'}});
+  const last = settings.set({flowProvider: 'zvuk'});
+  const read = settings.get();
+  const volume = settings.set({volume: 0.1});
+  let closed = false;
+  const closing = settings.flush().then(() => { closed = true; });
+  assert.equal(writes.length, 2);
+  assert.deepEqual(writes[1].patch, {volume: 0.1});
+  writes[1].resolve(true);
+  await volume;
+  writes[0].resolve(true);
+  await first;
+  assert.equal(writes.length, 3);
+  assert.deepEqual(writes[2].patch, {wave: {lang: 'foreign', mood: 'fun'}});
+  writes[2].resolve(true);
+  await second;
+  assert.equal(writes.length, 4);
+  assert.equal(closed, false);
+  assert.deepEqual(writes[3].patch, {flowProvider: 'zvuk'});
+  writes[3].resolve(true);
+  await Promise.all([last, closing]);
+  assert.deepEqual(await read, {flowProvider: 'zvuk'});
+  assert.equal(closed, true);
+});
+
+test('последняя вкладка сохраняется, даже если предыдущая запись не удалась', async () => {
+  const {settings, writes} = createBridge();
+  const first = settings.set({flowProvider: 'nova'});
+  const last = settings.set({flowProvider: 'zvuk'});
+  assert.equal(writes.length, 1);
+  writes[0].reject(new Error('preference error'));
+  await assert.rejects(first, /preference error/);
+  assert.equal(writes.length, 2);
+  writes[1].resolve(true);
+  assert.equal(await last, true);
+  await settings.flush();
 });

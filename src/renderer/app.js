@@ -27,6 +27,7 @@
     hydrateIcons();
     Clip.bindPlayer();
     App.settings = await window.zvuk.settings.get();
+    App.settings.flowProvider = App.flowProvider();
     App.settings.viz = { style: 'bars', color: 'accent', sensitivity: 1, dim: 35, pulse: true, syncVideo: true, ...(App.settings.viz || {}) };
     App.settings.profileLocal = App.settings.profileLocal || {};
     // эффект преломления (SVG-фильтр) на телефоне слишком тяжёл — там только размытое стекло
@@ -1010,28 +1011,36 @@
   let waveOrbitHandle = null;
   let waveOrbitToken = 0;
 
+  // Вкладка задаёт следующий запуск. У уже играющей очереди свой источник.
+  App.flowProvider = () => App.settings.flowProvider === 'zvuk' ? 'zvuk' : 'nova';
+  App.isMyWave = (source = Player.source) => source?.kind === 'wave' &&
+    (source.provider || source.params?.provider || 'nova') === App.flowProvider();
+
   function syncWaveTransport() {
     const control = $('#sidebar .flow-action');
-    if (control) {
-      const wave = Player.source?.kind === 'wave';
-      const running = wave && Player.playing;
-      const pause = wave && (running || Player.waitingForNetwork);
-      control.innerHTML = icon(pause ? 'pause' : 'play');
-      control.title = pause ? (Player.waitingForNetwork ? Player.toggleLabel : 'Приостановить мой поток') : 'Включить мой поток';
-      control.setAttribute('aria-label', control.title);
-      control.parentElement.classList.toggle('streaming', running);
+    if (!control) return;
+    const wave = App.isMyWave() && Player.current;
+    const running = Boolean(wave && Player.playing);
+    const pause = wave && (running || Player.waitingForNetwork);
+    const title = pause ? (Player.waitingForNetwork ? Player.toggleLabel : 'Приостановить мой поток') : 'Включить мой поток';
+    const action = pause ? 'pause' : 'play';
+    if (control.dataset.action !== action) {
+      control.dataset.action = action;
+      control.innerHTML = icon(action);
     }
-    const title = $('#waveTransportTitle');
-    if (!title) return;
-    const active = Player.source?.kind === 'wave';
-    const liquid = document.body.classList.contains('design-liquid');
-    title.textContent = liquid ? (active && Player.playing ? 'Поток в движении' : active ? 'Поток на паузе' : 'Запустить поток') : active && Player.playing ? 'Орбита в движении' : active ? 'Орбита на паузе' : 'Запустить орбиту';
+    if (control.title !== title) {
+      control.title = title;
+      control.setAttribute('aria-label', title);
+    }
+    control.parentElement.classList.toggle('streaming', running);
   }
+  window.addEventListener('zg:flow', syncWaveTransport);
 
   function setWaveFocus(on) {
     // В Liquid Glass погружения нет: запрещаем и действие кнопки, и программный вход.
     if (on && document.body.classList.contains('design-liquid')) return;
     const hero = $('.wv-hero');
+    if (on && !hero) return;
     const portal = hero?.querySelector('.wv-portal');
     const canvas = $('#waveCosmos');
     const token = ++waveOrbitToken;
@@ -1344,11 +1353,9 @@
     for (const id of App.likes.track) if (!received.has(String(id))) return null;
     return tracks;
   };
-  App.waveIds = Array.from({ length: 16 }, (_, i) => String(i + 1));
   const PREFETCH = {
     liked: () => App.likedTracks(),
     popular: () => api('popularTop'),
-    wave: () => api('getWaves', App.waveIds),
     history: () => api('listeningHistory', 100),
     albums: () => prefetchCards('releases', 'getReleasesShort'),
     artists: () => prefetchCards('artists', 'getArtistsShort'),
@@ -1379,7 +1386,7 @@
     schedule();
   }
   const prefetchedAt = new Map();
-  const PREFETCH_TTL = { liked: 40000, history: 16000, popular: 240000, wave: 240000, albums: 240000, artists: 240000 };
+  const PREFETCH_TTL = { liked: 40000, history: 16000, popular: 240000, albums: 240000, artists: 240000 };
   let prefetchTimer = 0;
   function canPrefetch(view) {
     return App.route && App.route.view !== view && !document.hidden && navigator.onLine !== false
@@ -1682,24 +1689,18 @@
   App.setPerformanceMode = setPerformanceMode;
 
   function startMyWave() {
-    return Player.startEndless(MyFlow.buildSource(UI.waveOptions(), Player.current));
+    const provider = App.flowProvider();
+    const opts = provider === 'zvuk' ? UI.waveOptions() : {};
+    return Player.startEndless(MyFlow.buildSource(opts, Player.current, provider));
   }
-  function startWaveWorld(id) {
-    const world = OrbitWorlds.get(id);
-    if (App.settings.wave?.world === world.id && Player.source?.kind === 'wave' && Player.current) {
-      if (!Player.playing && !Player.waitingForNetwork) Player.play();
-      return;
-    }
-    const w = OrbitWorlds.settings(world.id);
-    App.settings.wave = w;
-    window.zvuk.settings.set({ wave: w });
-    const summary = $('#waveSummary');
-    if (summary && !summary.closest('.zero-gravity')) summary.textContent = UI.waveSummary(w);
-    Views._waveTune?.(w);
-    startMyWave();
-    toast(`${world.name} · ${world.short}`, { iconName: world.icon, ms: 2800 });
+  function toggleMyWave() {
+    if (Player._waitingSource && MyFlow.state?.starting && App.isMyWave(MyFlow.state.starting)) return;
+    if (!App.isMyWave() || !Player.current) return startMyWave();
+    // Если запрос другого потока ещё идёт, он не должен заменить выбранную очередь.
+    Player._cancelSource();
+    Player.toggle();
   }
-  document.addEventListener('orbit-world', (e) => startWaveWorld(e.detail?.id));
+
   async function startEditorialWave(id) {
     let title = 'Волна';
     try {
@@ -1735,8 +1736,12 @@
     if (!d || store !== Player.store || seq !== Player._sourceSeq || Player.current) return;
     const s = d.source || {};
     let source = { kind: 'list', title: s.title || '', collectionKey:s.collectionKey || null, originKey:s.originKey || null, trackPageKey: s.trackPageKey || null };
-    if (s.kind === 'wave') source = MyFlow.buildSource(App.settings.wave ? UI.waveOptions() : s.params?.opts || {});
-    else if (s.kind === 'radio' && s.params) {
+    if (s.kind === 'wave') {
+      const provider = (s.params?.provider || s.provider) === 'zvuk' ? 'zvuk' : 'nova';
+      // Settings may have changed after the last queue snapshot, even offline.
+      const filters = App.settings.wave ? UI.waveOptions() : s.params?.opts || {};
+      source = MyFlow.buildSource(provider === 'zvuk' ? filters : {}, null, provider);
+    } else if (s.kind === 'radio' && s.params) {
       let cursor = 0;
       source = { kind: 'radio', title: s.title, params: s.params, fetchMore: async () => { const r = await window.zvuk.call('radio', s.params.type, s.params.id, cursor); cursor = r.cursor || cursor + r.tracks.length; return r.tracks; } };
     } else if (s.kind === 'ewave' && s.params) {
@@ -1951,14 +1956,6 @@
         button.title = id === 'plPlay' ? label + ' (Пробел)' : label;
       }
       $('#plEq').style.display = playing ? 'flex' : 'none';
-      const orb = $('#waveOrb');
-      if (orb) {
-        const wavePlaying = playing && Player.source?.kind === 'wave';
-        orb.classList.toggle('playing', wavePlaying);
-        orb.querySelector(':scope > .i').innerHTML = ICONS[wavePlaying ? 'pause' : 'play'];
-        const label = orb.querySelector(':scope > .wv-play-label');
-        if (label) label.textContent = wavePlaying ? 'Пауза' : 'Слушать';
-      }
       syncWaveTransport();
     });
     // Время приходит несколько раз в секунду: в DOM пишем только то, что реально изменилось,
@@ -3291,7 +3288,7 @@
     const source = list.source || { kind:'list', title:'' };
     const restore = source.fromSearch && Player.rememberSource();
     if (shuffle != null && shuffle !== Player.shuffle && !Player.endless) Player.toggleShuffle();
-    if (source.fromSearch && (App.route?.view==='search'||source.title?.startsWith('Поиск: '))) MyFlow.picked(list.tracks[index]);
+    MyFlow.picked(list.tracks[index], !!(source.fromSearch && (App.route?.view==='search'||source.title?.startsWith('Поиск: '))));
     Player.playList(list.tracks, index, source);
     if (!restore) return;
     const seq = Player._sourceSeq;
@@ -3573,8 +3570,7 @@
         qualityMenu(el);
         break;
       case 'wave-toggle':
-        if (Player.source?.kind === 'wave' && Player.current) Player.toggle();
-        else startMyWave();
+        toggleMyWave();
         break;
       case 'wave-focus':
         setWaveFocus(!document.body.classList.contains('wave-focus'));
@@ -3724,31 +3720,26 @@
   }
 
   async function saveWave(w) {
+    // Только серверные фильтры Звука. У Nova свои настройки по профилям.
     App.settings.wave = w;
-    window.zvuk.settings.set({ wave: w });
-    // Обновляем отмеченные варианты без перерисовки страницы
-    $$('[data-act="wave-set"]').forEach((b) => {
-      const selected = (w[b.dataset.key] || 'any') === b.dataset.val;
-      b.classList.toggle('on', selected);
-      if (b.hasAttribute('aria-pressed')) b.setAttribute('aria-pressed', String(selected));
-    });
-    $$('[data-act="wave-genre"]').forEach((b) => b.dataset.val !== '__clear' && b.classList.toggle('on', (w.genres || []).includes(b.dataset.val)));
-    const clr = $('#genreClear');
-    if (clr) clr.classList.toggle('hidden', !(w.genres || []).length);
-    const sum = $('#waveSummary');
-    if (sum && !sum.closest('.zero-gravity')) sum.textContent = UI.waveSummary(w);
-    Views._waveTune?.(w);
+    const saved = window.zvuk.settings.set({ wave: w });
     clearTimeout(saveWave.t);
     window.dispatchEvent(new CustomEvent('zg:flow'));
-    const source = Player.source;
-    if (Player._waitingSource) {
-      MyFlow.filtersChanged(UI.waveOptions(w));
-    } else if (source?.kind === 'wave') {
-      saveWave.t = setTimeout(() => {
-        if (App.settings.wave !== w || !App.profile || Player.source !== source) return;
-        Promise.resolve(MyFlow.filtersChanged(UI.waveOptions(w))).catch(e=>toast(e.message,{error:true}));
-      }, 250);
+    for (const b of $$('.ns-mood [data-act="wave-set"]')) {
+      b.setAttribute('aria-pressed', String((w[b.dataset.key] || 'any') === b.dataset.val));
     }
+    const source = Player._waitingSource ? MyFlow.state?.starting : Player.source;
+    if (source?.kind === 'wave' && source.provider === 'zvuk') {
+      const update = () => {
+        if (App.settings.wave !== w || !App.profile) return;
+        const live = Player._waitingSource ? MyFlow.state?.starting : Player.source;
+        if (live !== source) return;
+        Promise.resolve(MyFlow.filtersChanged(UI.waveOptions(w))).catch(e => toast(e.message, { error: true }));
+      };
+      if (Player._waitingSource) update();
+      else saveWave.t = setTimeout(update, 250);
+    }
+    return saved;
   }
 
   // Выделение относится к конкретной выдаче. Один id может встретиться в ней несколько раз.

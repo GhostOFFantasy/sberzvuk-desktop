@@ -128,11 +128,11 @@ window.SettingsPage = (() => {
     const link = (key,img,title,sub,view) => `<button class="ns-row ns-jump" data-field="${key}" data-act="nav" data-view="${view}">
       ${ic(img)}${label(title,sub)}${ic('chevronRight')}</button>`;
     const flow=card('Мой поток',
-      link('flow-mode','wave','Режим и фильтры','Для меня','wave') +
-      toggle('flow-audio','pulse','Сходство по звучанию','Локальный анализ','data-flow-toggle="audio"',false) +
-      toggle('flow-private','lock','Приватный режим','Приостановить обучение потока на этом ПК','data-flow-toggle="private"',false) +
+      link('flow-mode','wave','Выбор потока','Для меня','wave') +
+      toggle('flow-audio','pulse','Nova · Сходство по звучанию','Локальный анализ','data-flow-toggle="audio"',false) +
+      toggle('flow-private','lock','Nova · Приватный режим','Остановить обучение Nova на этом ПК','data-flow-toggle="private"',false) +
       `<button class="ns-row ns-jump" data-field="flow-profile" data-ft="profile">
-        ${ic('user')}${label('Профиль потока','Импорт и статистика')}${ic('chevronRight')}</button>`);
+        ${ic('user')}${label('Профиль Nova','Импорт и статистика')}${ic('chevronRight')}</button>`);
     return flow + versions() + card('Звук',eqSelect() +
       link('equalizer','wave','Настроить эквалайзер','Полосы, пресеты и профили наушников','equalizer') +
       link('visualizer','viz','Визуализатор','Фон и движение под музыку','visualizer') + resetLink('sound')) +
@@ -520,10 +520,10 @@ window.SettingsPage = (() => {
     const shortcutPath = key => key.startsWith('dock-') ? 'Нижняя панель' :
       ['np-wave','np-dim'].includes(key) ? 'Плеер → Обложка' : 'Плеер → Текст';
     const entries = [
-      ['flow-mode',1,'Мой поток · Режим и фильтры','подбор рекомендации открытия новизна ностальгия любимое настроение жанры язык'],
-      ['flow-audio',1,'Мой поток · Сходство по звучанию','анализ музыка нейросеть yamnet аудио похожие рекомендации'],
-      ['flow-private',1,'Мой поток · Приватный режим','история обучение приватность инкогнито'],
-      ['flow-profile',1,'Мой поток · Профиль потока','импорт яндекс музыка статистика скрытые песни артисты предпочтения'],
+      ['flow-mode',1,'Мой поток · Выбор потока','nova нова звук режим фильтры подбор рекомендации открытия новизна ностальгия любимое настроение жанры язык'],
+      ['flow-audio',1,'Nova · Сходство по звучанию','анализ музыка нейросеть yamnet аудио похожие рекомендации'],
+      ['flow-private',1,'Nova · Приватный режим','история обучение приватность инкогнито'],
+      ['flow-profile',1,'Мой поток · Профиль Nova','импорт яндекс музыка статистика скрытые песни артисты предпочтения'],
       ['reset-sound',1,'Сбросить настройки звука','вернуть исходное качество эквалайзер'],
       ['reset-player',1,'Сбросить настройки полосы','вернуть исходное перемотка'],
       ['reset-clips',3,'Сбросить настройки текста и клипов','вернуть исходное'],

@@ -93,14 +93,27 @@
   let pendingSettings = null;
   let saveTimer = 0;
   const settingWrites = new Set();
+  // A tab or filter change replaces a whole preference. Keep those writes
+  // ordered across the WebView boundary, without delaying unrelated controls.
+  let flowWrite = null;
+  function readSettings() {
+    const read = () => invoke('settings_get');
+    return flowWrite ? flowWrite.then(read, read) : read();
+  }
   function writeSettings(patch) {
     clearTimeout(saveTimer);
     saveTimer = 0;
     const changes = pendingSettings ? { ...pendingSettings, ...patch } : patch;
     pendingSettings = null;
-    const write = invoke('settings_set', { patch: changes });
+    const flow = 'flowProvider' in changes || 'wave' in changes;
+    const commit = () => invoke('settings_set', { patch: changes });
+    const write = flow && flowWrite ? flowWrite.then(commit, commit) : commit();
+    if (flow) flowWrite = write;
     settingWrites.add(write);
-    const done = () => settingWrites.delete(write);
+    const done = () => {
+      settingWrites.delete(write);
+      if (flowWrite === write) flowWrite = null;
+    };
     write.then(done, done);
     return write;
   }
@@ -129,7 +142,7 @@
       onEmbedded: (fn) => listen('auth:embedded', (e) => fn(e.payload)),
     },
     settings: {
-      get: () => invoke('settings_get'),
+      get: readSettings,
       set: writeSettings,
       queue: queueSettings,
       flush: flushSettings,

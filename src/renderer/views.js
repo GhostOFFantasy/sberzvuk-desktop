@@ -539,15 +539,6 @@
   const artistCard = (a) => ArtistUI.card(a);
   const playlistCard = (p, options) =>
     card({ kind: 'playlist', id: p.id, title: p.title, art: playlistArt(p, 300, options?.deferFixed) || null, sub: p.trackCount != null ? tracksWord(p.trackCount) : esc(p.description || 'Плейлист') });
-  const WAVE_TINTS = [['#ff4f9a', '#6d4dff'], ['#20c9c0', '#2f6bff'], ['#ffb347', '#ff4f6d'], ['#7ee08a', '#16a3a1'], ['#ff8a5c', '#d64fff'], ['#5ee7df', '#b490ca'], ['#f6d365', '#fda085'], ['#a18cd1', '#fbc2eb'], ['#84fab0', '#8fd3f4'], ['#fccb90', '#d57eeb']];
-  const waveCard = (w, i) => {
-    const [a, b] = WAVE_TINTS[i % WAVE_TINTS.length];
-    const art = w.image?.src
-      ? `<img loading="lazy" decoding="async" src="${esc(img(w.image.src, 300))}" alt="">`
-      : `<div class="tile-art" style="--t1:${a};--t2:${b}"><div class="tile-label">${esc(w.title)}</div></div>`;
-    return card({ kind: 'wave', id: w.id, title: w.title, art, sub: esc(w.description || 'Волна') });
-  };
-
   function entityCard(x) {
     if (x.__typename === 'Release') return releaseCard(x);
     if (x.__typename === 'Artist') return artistCard(x);
@@ -629,109 +620,6 @@
     if (pop) parts.push(pop.label.toLowerCase());
     if (w.genres && w.genres.length) parts.push(GENRES.filter((g) => w.genres.includes(g[0])).map((g) => g[1].toLowerCase()).join(', '));
     return parts.length ? 'Настроено: ' + parts.join(' · ') : 'Персональный поток, который подстраивается под ваш вкус';
-  }
-
-  const wavePlaying = () => Player.source?.kind === 'wave' && Player.playing;
-
-  // Готовые пресеты потока для панели под кнопкой «Настроить».
-  const PRESETS = [
-    { id: 'any', label: 'Любые', w: { mood: 'any', lang: 'any', pop: 'any', genres: [] } },
-    { id: 'heavy', label: 'Тяжёлые', w: { mood: 'energetic', lang: 'any', pop: 'any', genres: ['rock', 'metal'] } },
-    { id: 'calm', label: 'Спокойные', w: { mood: 'calm', lang: 'any', pop: 'any', genres: ['easy_listening_ambient', 'classical', 'instrumental_acoustic'] } },
-    { id: 'words', label: 'Без слов', w: { mood: 'any', lang: 'instrumental', pop: 'any', genres: [] } },
-    { id: 'random', label: 'Рандом', random: true },
-  ];
-  const randomWave = (cur = {}) => {
-    const pick = (list) => list[Math.floor(Math.random() * list.length)];
-    const count = Math.floor(Math.random() * 4);
-    const chosen = new Set();
-    while (chosen.size < count) chosen.add(pick(GENRES)[0]);
-    return { ...cur, mood: pick(MOODS).id, lang: pick(LANGS).id, pop: pick(POPS).id, genres: [...chosen] };
-  };
-
-  const portalHtml = (flow = false) =>
-    `<button class="wv-play${wavePlaying() ? ' playing' : ''}" data-act="wave-toggle" id="waveOrb" title="${flow ? 'Персональный поток — играть / пауза' : 'Музыкальная орбита — играть / пауза'}" aria-label="${flow ? 'Персональный поток — играть или пауза' : 'Музыкальная орбита — играть или пауза'}">${icon(wavePlaying() ? 'pause' : 'play')}<span class="wv-play-label">${wavePlaying() ? 'Пауза' : 'Слушать'}</span></button>`;
-  /** В Liquid Glass — настоящая аудиоволна; орбитальные 3D-миры остаются в погружении. */
-  function attachCosmos(canvas, pointer) {
-    if (!canvas) return;
-    const hero = canvas.closest('.wv-hero, .home-wave');
-    const liquid = document.body.classList.contains('design-liquid');
-    const classic = document.body.classList.contains('design-classic');
-    const lunar = !liquid && !classic && hero?.matches('.lunar-terminal, .lunar-terminal-home');
-    const gravity = !liquid && !classic && !lunar;
-    const zeroGravity = Boolean(gravity && hero?.classList.contains('zero-gravity'));
-    const beatConsumers = Boolean(hero?.matches('.wv-aurora') || hero?.querySelector('.wv-aurora'));
-    hero?.classList.toggle('gravity-orbit', gravity && !zeroGravity);
-    const handle = Viz.attach(canvas, {
-      style: liquid ? 'waves' : lunar || zeroGravity ? 'none' : gravity ? 'gravity' : 'waves',
-      idle: liquid || (!lunar && !zeroGravity),
-      sensitivity: liquid ? 1.22 : 1.05,
-      liveIf: () => Player.source?.kind === 'wave',
-      pointer,
-      centerFn: (target) => {
-        const c = target.getBoundingClientRect();
-        const play = target.parentElement.querySelector('#waveOrb');
-        if (!play) return { x: c.width * 0.72, y: c.height * 0.46, r: 50 };
-        const r = play.getBoundingClientRect();
-        return { x: r.left + r.width / 2 - c.left, y: r.top + r.height / 2 - c.top, r: r.width / 2 };
-      },
-      fps: 0,
-      maxDpr: 1,
-      onFrame: (V) => {
-        if (!hero || lunar || zeroGravity) return;
-        // Эти переменные читает только аврора героя. Когда её нет, запись каждый кадр
-        // пересчитывала стили всего героя: 90 кадров в секунду вместо 118.
-        if (!beatConsumers) return;
-        hero.style.setProperty('--beat', (wavePlaying() ? V.bass * 0.6 + V.beat * 0.6 : 0).toFixed(3));
-        hero.style.setProperty('--energy', (wavePlaying() ? V.level : 0).toFixed(3));
-      },
-    });
-    canvas._cosmos = handle;
-    canvas.dataset.scene = liquid ? 'liquid-flow' : lunar ? 'lunar-terminal' : zeroGravity ? 'zero-gravity' : gravity ? 'gravity' : 'waves';
-    return handle;
-  }
-
-  function waveHero() {
-    const w = App.settings.wave || {};
-    const mood = MOODS.find((m) => m.id === (w.mood || 'any')) || MOODS[0];
-    const liquid = document.body.classList.contains('design-liquid');
-    const flowTrack = liquid && Player.source?.kind === 'wave' ? Player.current : null;
-    return `<section class="wave-hero home-wave glass panel${liquid ? '' : document.body.classList.contains('design-classic') ? '' : ' lunar-terminal-home'}" aria-label="Персональный музыкальный эфир">
-      ${liquid ? '' : '<canvas class="home-wave-cosmos" id="homeRing" aria-hidden="true"></canvas>'}
-      <div class="home-studio-topline"><span><i></i>ZVUK · ПЕРСОНАЛЬНЫЙ ЭФИР</span><span>ОРБИТА / 01</span></div>
-      <div class="wave-text">
-        <div class="home-wave-kicker">ВАША МУЗЫКАЛЬНАЯ СРЕДА</div>
-        <h2>Ваша музыка.<br><em>${liquid ? 'Ваше пространство.' : 'Ваша орбита.'}</em></h2>
-        <p id="waveSummary">${esc(waveSummary())}</p>
-        <div class="chips" aria-label="Настроение потока">${MOODS.map((m) => `<button class="chip${(w.mood || 'any') === m.id ? ' on' : ''}" data-act="wave-set" data-key="mood" data-val="${m.id}">${m.label}</button>`).join('')}
-          <button class="chip home-wave-settings" data-act="nav" data-view="wave">${icon('settings')}Настроить поток</button></div>
-      </div>
-      <div class="home-orbit-stage${liquid ? ' lg-flow-player' : ''}">
-        ${liquid ? `<div class="lg-flow-topline"><span><i></i>ПЕРСОНАЛЬНЫЙ ПОТОК</span><small>LIVE AUDIO</small></div>
-          <div class="lg-flow-sky" id="homeStars"></div>
-          <canvas class="home-wave-cosmos lg-flow-canvas" id="homeRing" aria-hidden="true"></canvas>
-          <div class="lg-flow-playback"><button class="home-wave-play${wavePlaying() ? ' playing' : ''}" data-act="wave-toggle" id="waveOrb" title="Персональный поток — играть / пауза" aria-label="Персональный поток — играть или пауза">${icon(wavePlaying() ? 'pause' : 'play')}</button>
-            <div class="lg-flow-copy"><small>${flowTrack ? 'СЕЙЧАС В ПОТОКЕ' : 'ГОТОВ К ЗАПУСКУ'}</small><b id="homeFlowTitle">${esc(flowTrack?.title || 'Музыка под ваше настроение')}</b><span id="homeFlowArtist">${esc(flowTrack ? artistsText(flowTrack.artists) : 'Нажмите Play — остальное подберёт Zvuk Nova')}</span></div></div>
-          <div class="lg-flow-hint" id="homeStarHint" data-default="Наведите на звезду — услышите трек">Наведите на звезду — услышите трек</div>
-          <div class="home-scope-caption"><span>ЖИВАЯ ВОЛНА</span><b>${esc(mood.label)}</b></div>` : `
-          <div class="home-orbital-map" aria-hidden="true"><i class="home-orbit-line l1"></i><i class="home-orbit-line l2"></i><i class="home-orbit-line l3"></i><i class="home-orbit-moon m1"></i><i class="home-orbit-moon m2"></i><span class="home-orbit-coordinate c1">01 / ВКУС</span><span class="home-orbit-coordinate c2">02 / НАСТРОЕНИЕ</span><span class="home-orbit-coordinate c3">03 / ОТКРЫТИЯ</span></div>
-          <button class="home-wave-play${wavePlaying() ? ' playing' : ''}" data-act="wave-toggle" id="waveOrb" title="Персональная орбита — играть / пауза" aria-label="Персональная орбита — играть или пауза">${icon(wavePlaying() ? 'pause' : 'play')}</button>
-          <div class="home-scope-caption"><span>ПЕРСОНАЛЬНАЯ ОРБИТА</span><b>${esc(mood.label)}</b></div>`}
-      </div>
-    </section>`;
-  }
-
-  function waveNowHtml() {
-    const t = Player.current;
-    if (Player.source?.kind === 'wave' && t) {
-      const liked = App.likes.track.has(String(t.id)) || Originals.isPinned(t.id);
-      const focused = document.body.classList.contains('wave-focus');
-      return `<div class="wv-now"><img class="wv-now-art" src="${esc(cover(t, focused ? 600 : 160))}" alt="">
-        <div class="nt"><div><b>${esc(t.title)}</b></div><div class="a">${artistsLinks(t.artists)}</div></div>
-        <button class="icon-btn like-btn${liked ? ' liked' : ''}" data-act="like" data-type="track" data-id="${esc(t.id)}" title="Нравится">${icon(liked ? 'heartFill' : 'heart')}</button>
-        <button class="icon-btn" data-act="next" title="Дальше">${icon('next')}</button></div>`;
-    }
-    return `<div class="wv-hint">${icon('sparkle')}Запустите поток — он подстроится под ваш вкус и настроение</div>`;
   }
 
   const Views = {};
@@ -856,9 +744,8 @@
       <div class="ft-home-line" data-flow-summary></div>
       <div class="nh-actions">
         <button type="button" class="nh-primary" data-act="wave-toggle">${icon('play')}Слушать</button>
-        <button type="button" class="nh-tune" data-act="nav" data-view="wave" title="Настроить мой поток" aria-label="Настроить мой поток">${icon('eq')}<span>Настроить</span></button>
+        <button type="button" class="nh-tune" data-act="nav" data-view="wave" title="Выбрать поток" aria-label="Выбрать поток">${icon('eq')}<span>Выбрать поток</span></button>
       </div>
-      ${FlowUI.shortcuts()}
     </header>`;
   }
 
@@ -1045,12 +932,13 @@
         week.querySelector('b').textContent = `${text.tracks} · ≈ ${text.minutes}`;
         week.querySelector('strong').textContent = text.artist;
       }
-      const isWave = Player.source?.kind === 'wave' && t;
-      const waveAction = isWave && Player.waitingForNetwork ? 'Отменить' : wavePlaying() ? 'Пауза' : 'Слушать';
+      const isWave = App.isMyWave() && t;
+      const playing = isWave && Player.playing;
+      const waveAction = isWave && Player.waitingForNetwork ? 'Отменить' : playing ? 'Пауза' : 'Слушать';
       if (lastWave !== waveAction) {
         primary.innerHTML = icon(waveAction === 'Слушать' ? 'play' : 'pause') + waveAction;
         primary.setAttribute('aria-label', waveAction + ' · Мой поток');
-        scene.classList.toggle('is-playing', wavePlaying());
+        scene.classList.toggle('is-playing', Boolean(playing));
         lastWave = waveAction;
       }
       if (last !== track || resume.dataset.track !== id) {
@@ -1091,6 +979,7 @@
       else App.navigate('liked');
     });
     for (const name of ['state', 'track', 'queue', 'time', 'seek']) Player.events.addEventListener(name, update, { signal });
+    window.addEventListener('zg:flow', update, { signal });
     update();
     return () => {
       base = homeWeekData(history());
@@ -1162,7 +1051,7 @@
       hist = (data || []).slice(0, 30).filter(t => t?.id);
       return homeUnique(hist);
     }).finally(() => { if (alive()) syncHistory(); });
-    FlowUI.connect(view.querySelector('.nh-scene'),signal);
+    FlowUI.connect(scene, signal);
     homeTools(view, history, historyReady, popular, signal);
     // В самом начале уже запрошены коллекция и история. Пока оба слота
     // заняты, даём первому клику шанс отменить ещё не отправленные запросы.
@@ -1414,293 +1303,15 @@
   };
 
   // ---------- Персональный поток ----------
-  function flowHero() {
-    const shapes = [
-      ['Цветок', 'M12 7c-5-8-10 1-4 3-10-1-5 10 1 5-6 7 6 10 6 1 6 7 12-4 3-5 8-4-1-12-6-4Z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z'],
-      ['Корона', 'M12 2v3m5-1.7L15.5 6M20.7 7 18 8.5M22 12h-3m1.7 5L18 15.5m-1 5.2L15.5 18M12 22v-3m-5 1.7L8.5 18M3.3 17 6 15.5M2 12h3M3.3 7 6 8.5m1-5.2L8.5 6M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0Z'],
-      ['Трилистник', 'M12 15C6 15 2 14 3 10s6-3 11 1 7 8 3 10-7-4-8-10 0-9 3-9 5 5 2 11-7 9-10 6 1-7 5-9 11-4 12 0-4 5-9 5Z'],
-    ];
-    const presetIcons = ['sparkle','bolt','moon','note','shuffle'];
-    return `<section class="nf-stage" aria-label="Мой поток">
-      <div class="nf-deck">
-        <div class="nf-art">
-          <div class="nf-light" aria-hidden="true"></div>
-          <div class="nf-light nf-afterglow" aria-hidden="true"></div>
-          <canvas aria-hidden="true"></canvas>
-        </div>
-        <div class="nf-eyebrow"><span class="nf-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><div class="nf-state"><span class="nf-status" role="status"></span><span class="nf-detail"></span></div></div>
-        <button type="button" id="waveOrb" class="nf-play" data-act="wave-toggle">${icon('play')}<span class="nf-glyph" aria-hidden="true"><i></i><i></i></span><span class="nf-label"></span></button>
-        <div class="nf-track">
-          <div class="nf-copy" aria-live="polite" aria-atomic="true">
-            <h1 class="nf-title"></h1>
-            <p class="nf-sub"></p>
-          </div>
-          <button type="button" class="nf-next" data-act="next" title="Следующий трек" aria-label="Следующий трек" hidden>${icon('next')}</button>
-        </div>
-        <div class="nf-forms" role="group" aria-label="Форма сцены">
-          <i aria-hidden="true"></i>
-          ${shapes.map(([name,d],i)=>`<button type="button" data-shape="${i}" aria-pressed="${i===0}" aria-label="${name}" title="${name}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"><path d="${d}"/></svg></button>`).join('')}
-        </div>
-        <button type="button" class="nf-tune" aria-controls="nfPresets" aria-expanded="false">${icon('eq')}Настроить${icon('chevronDown')}</button>
-      </div>
-      <div class="nf-tray" id="nfPresets" role="group" aria-label="Быстрые настройки потока" inert>
-        <div><div class="nf-options">${PRESETS.map((p,i)=>`<button type="button" data-preset="${p.id}">${icon(presetIcons[i])}${p.random?'Случайно':p.label}</button>`).join('')}<button type="button" data-ft="editor">${icon('eq')}Все настройки</button><span class="nf-filter-summary"></span></div></div>
-      </div>
-    </section>`;
-  }
-
-  function mountFlow(stage, signal) {
-    const find = sel => stage.querySelector(sel);
-    const scene = FlowScene.mount(stage, signal);
-    const copy = find('.nf-copy'), title = find('.nf-title'), sub = find('.nf-sub');
-    const play = find('.nf-play'), next = find('.nf-next'), tune = find('.nf-tune');
-    const tray = find('.nf-tray'), forms = find('.nf-forms'), marker = forms.querySelector('i');
-    const presets = [...tray.querySelectorAll('[data-preset]')];
-    const motion = matchMedia('(prefers-reduced-motion: reduce)');
-    const animate = (el, frames, duration, delay=0) => {
-      el.getAnimations().forEach(a => a.cancel());
-      if (motion.matches || document.body.matches('.reduce-motion,.perf-eco')) return;
-      el.animate(frames, { duration, delay, easing:'cubic-bezier(.2,.8,.2,1)', fill:'backwards' });
-    };
-    const rise = [{opacity:0,transform:'translateY(12px)'},{opacity:1,transform:'none'}];
-    // Две половины треугольника расходятся в полосы паузы.
-    const glyph = [...play.querySelectorAll('.nf-glyph i')];
-    const playPaths = ['polygon(13% 4%, 50% 25%, 50% 75%, 13% 96%)','polygon(49% 24%, 94% 49%, 94% 51%, 49% 76%)'];
-    const pausePaths = ['polygon(17% 9%, 40% 9%, 40% 91%, 17% 91%)','polygon(60% 9%, 83% 9%, 83% 91%, 60% 91%)'];
-    let lastIcon;
-    const sync = () => {
-      const w = App.settings.wave || {};
-      const track = Player.source?.kind === 'wave' ? Player.current : null;
-      const live = wavePlaying();
-      const pending = Player._waitingSource && !track;
-      const buffering = track && Player._wantPlay && (Player._loadingStream || Player.waitingForNetwork);
-      const label = pending ? 'Запуск…' : buffering ? 'Отменить' : live ? 'Пауза' : track ? 'Продолжить' : 'Слушать';
-      const status = Player.waitingForNetwork && track ? 'Ожидание сети' : pending || buffering ? 'Подбираем музыку' : live ? 'Мой поток · В эфире' : track ? 'Мой поток · На паузе' : 'Персональное радио';
-      const heading = track?.title || 'Мой поток';
-      const summary = waveSummary(w).replace(/^Настроено: /,'');
-      const description = track ? artistsText(track.artists) || 'Неизвестный исполнитель' : 'Музыка по вашему вкусу';
-      const filter = Object.keys(waveOptions(w)).length ? summary.charAt(0).toUpperCase()+summary.slice(1) : 'Без фильтров';
-      const filterText = MyFlow.available && (MyFlow.private || MyFlow.state.prefs.mode!=='auto')
-        ? MyFlow.mode + ' · ' + filter : filter;
-      stage.classList.toggle('is-live',live);
-      stage.classList.toggle('has-track',!!track);
-      const info = find('.nf-status'), detail = find('.nf-detail');
-      if (info.textContent !== status) info.textContent = status;
-      if (detail.textContent !== filterText) {
-        detail.title = detail.textContent = filterText;
-        find('.nf-filter-summary').textContent = 'Сейчас · ' + filterText;
-        tune.setAttribute('aria-label','Настроить поток. ' + filterText);
-      }
-      if (title.textContent!==heading || sub.textContent!==description) {
-        title.title = title.textContent = heading;
-        sub.title = sub.textContent = description;
-        animate(copy,rise,470);
-      }
-      play.disabled = !!pending;
-      play.setAttribute('aria-label', label+' · Мой поток');
-      play.querySelector('.nf-label').textContent = label;
-      play.title = label;
-      const showPause = !!(live || buffering);
-      if (lastIcon!==showPause) {
-        const paths = showPause ? pausePaths : playPaths;
-        glyph.forEach((piece,i)=>{
-          const before=getComputedStyle(piece).clipPath;
-          piece.style.clipPath=paths[i];
-          if (lastIcon!=null) animate(piece,[{clipPath:before},{clipPath:paths[i]}],320);
-        });
-        if (lastIcon!=null) animate(play,[{transform:'scale(.89)'},{transform:'scale(1.055)',offset:.55},{transform:'none'}],460);
-        lastIcon=showPause;
-      }
-      next.hidden = !track;
-      for (const btn of presets) {
-        const ref = PRESETS.find(p=>p.id===btn.dataset.preset).w;
-        if (!ref) continue;
-        const genres = w.genres || [];
-        const match = ['mood','lang','pop'].every(k=>(w[k]||'any')===ref[k]) &&
-          ref.genres.length===genres.length && ref.genres.every(g=>genres.includes(g));
-        btn.setAttribute('aria-pressed',String(match));
-      }
-      scene.update(live,w.mood || 'any');
-    };
-    const toggle = open => {
-      const before = getComputedStyle(tray).gridTemplateRows;
-      tune.setAttribute('aria-expanded',String(open));
-      tray.inert = !open;
-      const after = open ? tray.firstElementChild.scrollHeight+'px' : '0px';
-      animate(tray,[{gridTemplateRows:before},{gridTemplateRows:after}],open?360:260);
-      if (open) presets.forEach((b,i)=>animate(b,rise,360,35+i*38));
-    };
-    tune.addEventListener('click',()=>toggle(tray.inert),{signal});
-    stage.addEventListener('keydown',e=>{
-      if (e.key==='Escape' && !tray.inert) {
-        e.stopPropagation();
-        toggle(false);
-        tune.focus({preventScroll:true});
-      }
-    },{signal});
-    tray.addEventListener('click',e=>{
-      const btn=e.target.closest('[data-preset]');
-      if (!btn) return;
-      const preset=PRESETS.find(p=>p.id===btn.dataset.preset);
-      const cur=App.settings.wave || {};
-      App.saveWave(preset.random ? randomWave(cur) : {...cur,...preset.w});
-    },{signal});
-    forms.addEventListener('click',e=>{
-      const btn=e.target.closest('[data-shape]');
-      if (!btn || btn.getAttribute('aria-pressed')==='true') return;
-      const before=getComputedStyle(marker).transform;
-      const index=Number(btn.dataset.shape);
-      const after=`translateX(${index*100}%)`;
-      marker.style.transform=after;
-      animate(marker,[{transform:before},{transform:after}],440);
-      forms.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));
-      scene.shape(index);
-    },{signal});
-    for (const name of ['state','track','queue','loading','stream']) Player.events.addEventListener(name,sync,{signal});
-    // При отмене до получения аудиопотока событие pause может не прийти.
-    play.addEventListener('click',()=>{
-      if (Player._loadingStream) requestAnimationFrame(()=>{ if (!signal.aborted) sync(); });
-    },{signal});
-    stage.addEventListener('flowchange',sync,{signal});
-    window.addEventListener('zg:flow',sync,{signal});
-    sync();
-    animate(find('.nf-art canvas'),[{opacity:0,transform:'scale(.78)'},{opacity:1,transform:'none'}],860);
-    animate(play,[{opacity:0,transform:'scale(.65)'},{opacity:1,transform:'none'}],520);
-  }
-
-
   Views.wave = async (view) => {
-    const w = App.settings.wave || {};
-    const mood = MOODS.find((m) => m.id === (w.mood || 'any')) || MOODS[0];
-    const selectedWorld = OrbitWorlds.get(w.world);
-    const liquid = document.body.classList.contains('design-liquid');
-    const zeroGravity = !liquid && !document.body.classList.contains('design-classic');
-    const heroMarkup = liquid ? flowHero() : `
-      <section class="wv-hero orbit-observatory glass panel${zeroGravity ? ' lunar-terminal' : ''}" style="--mood-a:${mood.c[0]};--mood-b:${mood.c[1]}">
-        <button class="wv-focus-btn" id="waveFocusBtn" data-act="wave-focus" title="Режим погружения (Esc — выход)">${icon('fullscreen')}<span>Погрузиться</span></button>
-        <canvas class="wv-cosmos" id="waveCosmos" aria-hidden="true"></canvas>
-        <div class="wv-ring-seek" id="waveRingSeek" role="slider" tabindex="-1" aria-label="Позиция трека на кольце" aria-valuemin="0" aria-valuenow="0" aria-disabled="true" title="Нажмите на кольцо для перемотки"></div>
-        <div class="wv-vignette" aria-hidden="true"></div>
-        <div class="wv-coordinates" aria-hidden="true"><span>ZVUK / ЭФИР</span><i></i><span>ЖИВОЙ МУЗЫКАЛЬНЫЙ ПОТОК</span></div>
-        <div class="wv-copy">
-          <div class="wv-kicker"><span class="wv-live-dot"></span>Настраивается под ваш вкус</div>
-          <h1 class="wv-title">${zeroGravity ? '<span class="lunar-title-white">Музыкальная</span> <span class="lunar-title-accent">орбита</span>' : 'Музыкальная <span>орбита</span>'}</h1>
-          <p class="wv-sub" id="waveSummary">${esc(waveSummary())}</p>
-          <div class="wv-mood-note" id="waveMoodNote">${icon(mood.icon)}<span>${w.world && selectedWorld.id !== 'any' ? esc(selectedWorld.description) : moodNotes[mood.id]}</span></div>
-          <div class="wv-focus-transport">
-            <div class="wv-focus-play-slot" id="wavePlaySlot"></div>
-            <div class="wv-focus-transport-copy"><b id="waveTransportTitle">Запустить орбиту</b><span>Пробел — старт / пауза</span></div>
-          </div>
-          <div class="wv-focus-volume">
-            <button class="icon-btn" id="waveVolBtn" data-act="mute" title="Выключить / включить звук" aria-label="Выключить или включить звук">${icon(Player.muted || Player.volume === 0 ? 'vol0' : Player.volume < 0.5 ? 'vol1' : 'vol2')}</button>
-            <div class="slider vol" id="waveVol" title="Громкость"><div class="fill"></div><div class="thumb"></div></div>
-            <span id="waveVolVal">${Math.round((Player.muted ? 0 : Player.volume) * 100)}%</span>
-          </div>
-          <div class="wv-focus-seek"><span id="waveSeekCur">${fmtTime(Player.audio.currentTime || 0)}</span><div class="slider seek" id="waveSeek" title="Позиция трека"><div class="buf"></div><div class="fill"></div><div class="thumb"></div></div><span id="waveSeekDur">${fmtTime(Player.audio.duration || 0)}</span></div>
-          ${zeroGravity ? `<div class="lunar-dock"><div class="lunar-terminal-play">${portalHtml()}</div><div id="wvNowSlot">${waveNowHtml()}</div></div>` : `<div id="wvNowSlot">${waveNowHtml()}</div>`}
-          <div class="wv-world-guide">${icon('sparkle')}<span><b id="waveWorldName">${esc(selectedWorld.name)}</b><small id="waveWorldHint">В погружении доступны отдельные музыкальные миры</small></span><kbd>0–6</kbd></div>
-        </div>
-        <div class="wv-portal">
-          <div class="wv-orbital-map" aria-hidden="true"><div class="wv-map-label"><span>ОРБИТАЛЬНАЯ КАРТА</span><i>LIVE</i></div><i class="wv-orbit-line l1"></i><i class="wv-orbit-line l2"></i><i class="wv-orbit-line l3"></i><i class="wv-orbit-moon m1"></i><i class="wv-orbit-moon m2"></i><i class="wv-orbit-moon m3"></i><span class="wv-orbit-coordinate c1">01 / ВКУС</span><span class="wv-orbit-coordinate c2">02 / НАСТРОЕНИЕ</span><span class="wv-orbit-coordinate c3">03 / ОТКРЫТИЯ</span></div>
-            ${zeroGravity ? '' : portalHtml()}
-            <div class="wv-instrument-action"><span>ЦЕНТР ОРБИТЫ</span><small>Старт / пауза персонального потока</small></div>
-        </div>
-        ${zeroGravity ? `<div class="lunar-orbit-caption" aria-hidden="true"><span>ОРБИТА 01 / ${esc(w.world && selectedWorld.id !== 'any' ? selectedWorld.name : (w.genres || []).length ? GENRES.filter((g) => w.genres.includes(g[0])).map((g) => g[1]).join(' · ') : mood.label)}</span><span>СИГНАЛ СТАБИЛЕН</span></div>` : ''}
-        <div class="wv-focus-footer"><div class="wv-portal-label"><span></span>Пространство потока<span></span></div><div class="wv-portal-sub">Музыка формирует пространство вокруг вас</div><div class="wv-orbit-time" aria-hidden="true"><span data-ring-current>0:00</span><i></i><span data-ring-duration>0:00</span></div></div>
-      </section>`;
-    view.innerHTML = `${heroMarkup}
-      <div id="flow-taste">${FlowUI.editor()}</div>
-      <div id="waveNow"></div>
-      <div id="waveEditorial">${skeletonShelf('Волны по жанрам и настроениям')}</div>`;
-    const signal=pageEvents.signal;
-    FlowUI.connect(view,signal);
-    window.addEventListener('zg:flow',()=>Views._waveNow(view),{signal});
-    if (liquid) {
-      mountFlow(view.querySelector('.nf-stage'), pageEvents.signal);
-    } else {
-      const calm = Custom.s.reduceMotion || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
-      const cosmos = attachCosmos(view.querySelector('#waveCosmos'), pointer);
-      Views._bindWaveVolume?.(pageEvents.signal);
-      Views._bindWaveSeek?.(pageEvents.signal);
-      if (calm && cosmos) requestAnimationFrame(() => requestAnimationFrame(() => cosmos.stop()));
-      const hero = view.querySelector('.wv-hero');
-      if (!calm && !zeroGravity) {
-        let px = 0;
-        let py = 0;
-        let raf = 0;
-        const paint = () => {
-          raf = 0;
-          if (!hero.isConnected) return;
-          pointer.tx = px;
-          pointer.ty = py;
-          hero.style.setProperty('--px', px.toFixed(3));
-          hero.style.setProperty('--py', py.toFixed(3));
-        };
-        hero.addEventListener('pointermove', (e) => {
-          const r = hero.getBoundingClientRect();
-          px = (e.clientX - r.left) / r.width - 0.5;
-          py = (e.clientY - r.top) / r.height - 0.5;
-          if (!raf) raf = requestAnimationFrame(paint);
-        });
-        hero.addEventListener('pointerleave', () => {
-          px = py = 0;
-          if (!raf) raf = requestAnimationFrame(paint);
-        });
-      }
-    }
-    Views._waveNow(view);
-    try {
-      const waves = await api('getWaves', App.waveIds);
-      const el = view.querySelector('#waveEditorial');
-      if (el) el.innerHTML = waves.length ? shelf('Волны по жанрам и настроениям', waves.map(waveCard).join('')) : '';
-    } catch {
-      const el = view.querySelector('#waveEditorial');
-      if (el) el.innerHTML = '';
-    }
+    const { signal } = pageEvents;
+    view.innerHTML = `<div id="flow-taste">${FlowUI.page()}</div>`;
+    FlowUI.connect(view, signal);
   };
-  Views._waveTune = (w) => {
-    $('.nf-stage')?.dispatchEvent(new Event('flowchange'));
-    const mood = MOODS.find((m) => m.id === (w.mood || 'any')) || MOODS[0];
-    const world = OrbitWorlds.get(w.world);
-    const hasWorld = w.world && world.id !== 'any';
-    const hero = $('.wv-hero');
-    if (hero) {
-      hero.style.setProperty('--mood-a', hasWorld ? world.color : mood.c[0]);
-      hero.style.setProperty('--mood-b', hasWorld ? world.accent : mood.c[1]);
-    }
-    const note = $('#waveMoodNote');
-    if (note) {
-      const text = {
-        any: 'Доверьтесь музыкальному потоку',
-        energetic: 'Темп, драйв и энергия',
-        fun: 'Светлые треки и хороший настрой',
-        calm: 'Мягкое звучание без спешки',
-        sad: 'Тихие эмоции и атмосфера',
-      }[mood.id];
-      note.innerHTML = `${icon(hasWorld ? world.icon : mood.icon)}<span>${esc(hasWorld ? world.description : text)}</span>`;
-    }
-    const worldName = $('#waveWorldName');
-    if (worldName) worldName.textContent = world.name;
-    const worldHint = $('#waveWorldHint');
-    if (worldHint) worldHint.textContent = hasWorld ? world.short : 'Нажмите на планету — включится её музыкальный мир';
-    const count = $('#genreCount');
-    if (count) count.textContent = (w.genres || []).length ? `Выбрано: ${(w.genres || []).length}` : 'Все жанры';
-    $$('[data-act="wave-set"]').forEach((b) => b.setAttribute('aria-pressed', String((w[b.dataset.key] || 'any') === b.dataset.val)));
-    $$('[data-act="wave-genre"]').forEach((b) => b.dataset.val !== '__clear' && b.setAttribute('aria-pressed', String((w.genres || []).includes(b.dataset.val))));
-  };
+
+  // Старый блок очереди встречается только в автономном режиме диагностики.
   Views._waveNow = (view = document.getElementById('view')) => {
-    const flowTitle = view.querySelector('#homeFlowTitle');
-    if (flowTitle) {
-      const track = Player.source?.kind === 'wave' ? Player.current : null;
-      flowTitle.textContent = track?.title || 'Музыка под ваше настроение';
-      const artist = view.querySelector('#homeFlowArtist');
-      if (artist) artist.textContent = track ? artistsText(track.artists) : 'Нажмите Play — остальное подберёт Zvuk Nova';
-    }
-    const root = document.body.classList.contains('wave-focus') ? document : view;
-    const slot = root.querySelector('#wvNowSlot');
-    if (slot) slot.innerHTML = waveNowHtml();
-    const el = view.querySelector('#waveNow');
+    const el = view?.querySelector('#waveNow');
     if (!el) return;
     if (Player.source?.kind !== 'wave' && Player.source?.kind !== 'ewave' && Player.source?.kind !== 'radio') {
       if (el.dataset.queueList) Lists.delete(el.dataset.queueList);
@@ -1710,7 +1321,8 @@
     }
     const upcoming = Player.queue.slice(Math.max(0, Player.index), Player.index + 8);
     const previous = Lists.get(el.dataset.queueList);
-    const title = Player.source.kind==='wave'?'Мой поток · '+MyFlow.mode:Player.source.title || '';
+    const title = Player.source.kind === 'wave' && Player.source.provider !== 'zvuk'
+      ? 'Мой поток · ' + MyFlow.mode : Player.source.title || '';
     if (previous && previous.index === Player.index && previous.title === title &&
         previous.tracks.length === upcoming.length && upcoming.every((track, i) => previous.tracks[i] === track)) return;
     if (previous) Lists.delete(el.dataset.queueList);
@@ -3076,5 +2688,5 @@
   };
 
   window.Views = Views;
-  window.UI = { trackRow, trackList, registerList, Lists, resetPageLists, card, shelf, waveOptions, waveSummary, waveHero, MOODS, LANGS, POPS, GENRES, entityCard, playlistCard, virtualize, warmImages, resumeImages };
+  window.UI = { trackRow, trackList, registerList, Lists, resetPageLists, card, shelf, waveOptions, waveSummary, MOODS, LANGS, POPS, GENRES, entityCard, playlistCard, virtualize, warmImages, resumeImages };
 })();

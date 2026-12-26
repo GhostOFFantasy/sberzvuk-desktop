@@ -6,6 +6,12 @@ use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
+mod acoustic;
+mod collection;
+mod journey;
+mod learning;
+mod shadow;
+use learning::Taste;
 const DAY: i64 = 86400;
 type R<T> = Result<T, String>;
 fn now() -> i64 {
@@ -28,10 +34,26 @@ fn open(path: &Path) -> R<Connection> {
       seq INTEGER PRIMARY KEY, date INTEGER, id TEXT, song TEXT, artists TEXT, kind TEXT,
       weight REAL, wave INTEGER, novel INTEGER, session TEXT, experiment TEXT, origin TEXT NOT NULL DEFAULT '');
     CREATE INDEX IF NOT EXISTS recent ON signals(date DESC);
+    CREATE TABLE IF NOT EXISTS flow_observation(seq INTEGER PRIMARY KEY,info TEXT NOT NULL);
+    CREATE TRIGGER IF NOT EXISTS flow_observation_cleanup AFTER DELETE ON signals BEGIN
+      DELETE FROM flow_observation WHERE seq=OLD.seq;
+    END;
+    CREATE TABLE IF NOT EXISTS flow_library(id TEXT PRIMARY KEY, song TEXT NOT NULL, artists TEXT NOT NULL, album TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS flow_catalog(id TEXT PRIMARY KEY,date INTEGER NOT NULL,origin TEXT NOT NULL, route TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS flow_sections(id TEXT,part INTEGER,data BLOB NOT NULL, PRIMARY KEY(id,part));
     CREATE TABLE IF NOT EXISTS choices(
       target TEXT PRIMARY KEY, kind TEXT, until INTEGER, info TEXT);
     CREATE TABLE IF NOT EXISTS sounds(id TEXT PRIMARY KEY, date INTEGER, embedding BLOB NOT NULL);
     CREATE TABLE IF NOT EXISTS imports(id TEXT PRIMARY KEY, info TEXT);
+    CREATE TABLE IF NOT EXISTS flow_revision(id INTEGER PRIMARY KEY, value INTEGER NOT NULL);
+    INSERT OR IGNORE INTO flow_revision VALUES(1,0);
+    CREATE TRIGGER IF NOT EXISTS flow_rewrite AFTER DELETE ON signals BEGIN UPDATE flow_revision SET value=value+1; END;
+    CREATE TRIGGER IF NOT EXISTS flow_correct AFTER UPDATE ON signals BEGIN UPDATE flow_revision SET value=value+1; END;
+    CREATE TRIGGER IF NOT EXISTS flow_hide AFTER INSERT ON choices BEGIN UPDATE flow_revision SET value=value+1; END;
+    CREATE TRIGGER IF NOT EXISTS flow_reveal AFTER DELETE ON choices BEGIN UPDATE flow_revision SET value=value+1; END;
+    CREATE TRIGGER IF NOT EXISTS flow_library_remove AFTER DELETE ON flow_library BEGIN UPDATE flow_revision SET value=value+1; END;
+    CREATE TRIGGER IF NOT EXISTS flow_library_insert AFTER INSERT ON flow_library BEGIN UPDATE flow_revision SET value=value+1; END;
+    CREATE TRIGGER IF NOT EXISTS flow_library_edit AFTER UPDATE ON flow_library BEGIN UPDATE flow_revision SET value=value+1; END;
     ",
     )
     .map_err(sql)?;
@@ -69,6 +91,9 @@ struct Track {
     age: Option<f64>,
     affinity: f64,
     imported: bool,
+    album: String,
+    fresh: bool,
+    route: String,
 }
 impl Track {
     fn valid(&self) -> bool {
@@ -88,6 +113,9 @@ impl Track {
     }
 }
 fn state(db: &Connection) -> R<Value> {
+    state_inner(db, false)
+}
+fn state_inner(db: &Connection, comparison: bool) -> R<Value> {
     let entries = |q: &str| -> R<Vec<Value>> {
         let mut st = db.prepare(q).map_err(sql)?;
         let rows = st.query_map([], |r| r.get::<_, String>(0)).map_err(sql)?;
@@ -108,11 +136,27 @@ fn state(db: &Connection) -> R<Value> {
        FROM signals WHERE date>unixepoch()-2592000 AND wave=1
        AND kind IN ('early','skip','listen','full','repeat') GROUP BY experiment",
     )?;
+    let catalogue=entries("SELECT json_object('id',id,'source',origin,'route',route) FROM flow_catalog WHERE date>unixepoch()-864000 ORDER BY date DESC,rowid DESC LIMIT 400")?;
+    let sources=entries("SELECT json_object('source',origin,'total',count(*),'early',sum(kind='early'),
+          'skips',sum(kind in ('skip','early')),'full',sum(kind in ('full','repeat')),
+          'heard',round(avg(json_extract(info,'$.ratio'))*100),
+          'measured',count(json_extract(info,'$.ratio')))
+       FROM signals LEFT JOIN flow_observation USING(seq) WHERE date>unixepoch()-2592000 AND wave=1
+       AND kind IN ('early','skip','listen','full','repeat') GROUP BY origin ORDER BY count(*) DESC")?;
+    let quality=entries("WITH plays AS (
+       SELECT seq,date,artists,song,kind,novel,json_extract(info,'$.ratio') AS coverage,json_extract(info,'$.heard') AS seconds,
+         sum(CASE WHEN kind in ('skip','early') OR json_extract(info,'$.manual')=1 OR kind='listen' THEN 1 ELSE 0 END)
+           OVER(PARTITION BY session ORDER BY seq) AS run,session
+       FROM signals LEFT JOIN flow_observation USING(seq) WHERE wave=1 AND date>unixepoch()-2592000 AND kind in ('early','skip','full','repeat','listen'))
+       SELECT json_object('early',sum(kind='early'),'heard',round(avg(coverage)*100),'samples',count(coverage),
+           'repeatPlays',count(*)-count(distinct song),'run',(select max(seconds) from (select sum(seconds) seconds from plays group by session,run)),
+           'artists',(SELECT count(distinct substr(artists,1,instr(artists||',',',')-1)) FROM plays WHERE novel=1 AND kind IN ('full','repeat') AND artists!=''))
+       FROM plays")?;
     let discoveries:i64=db.query_row("SELECT count(DISTINCT id) FROM signals WHERE date>unixepoch()-2592000 AND wave=1 AND novel=1 AND kind IN ('like','more','playlist')",[],|r|r.get(0)).map_err(sql)?;
-    let seeds=entries("SELECT json_object('id',id,'value',sum(weight)) FROM signals WHERE date>unixepoch()-7776000
+    let seeds=entries("SELECT json_object('id',id,'value',sum(weight)) FROM signals WHERE date>unixepoch()-7776000 AND kind!='search'
        GROUP BY id HAVING sum(weight)>1 ORDER BY max(date) DESC LIMIT 70")?;
     Ok(
-        json!({"prefs":pref(db)?,"choices":choices,"imports":imports,"sounds":count,"metrics":metrics,"discoveries":discoveries,"seeds":seeds}),
+        json!({"prefs":pref(db)?,"choices":choices,"imports":imports,"sounds":count,"metrics":metrics,"discoveries":discoveries,"seeds":seeds,"catalogue":catalogue,"quality":quality.first(),"sources":sources,"shadow":if comparison {shadow::summary(db)?}else{Value::Null}}),
     )
 }
 
@@ -122,7 +166,7 @@ fn weight(kind: &str) -> Option<f64> {
         "unlike" => -10.,
         "repeat" => 8.,
         "playlist" => 7.,
-        "search" => 6.,
+        "search" => 0.,
         "full" => 3.,
         "early" => -5.,
         "skip" => -2.,
@@ -146,12 +190,14 @@ fn handle(db: &mut Connection, op: &str, data: &Value) -> R<Value> {
             [ts - 365 * DAY],
         )
         .map_err(sql)?;
+        db.execute("DELETE FROM flow_catalog WHERE date<?1", [ts - 10 * DAY])
+            .map_err(sql)?;
         db.execute("DELETE FROM choices WHERE until>0 AND until<=?1", [ts])
             .map_err(sql)?;
         return state(db);
     }
     if op == "state" {
-        return state(db);
+        return state_inner(db, true);
     }
     if op == "config" {
         let mode = data["mode"].as_str().filter(|v| modes(v)).unwrap_or("auto");
@@ -171,7 +217,7 @@ fn handle(db: &mut Connection, op: &str, data: &Value) -> R<Value> {
     if op == "clear" {
         let tx = db.transaction().map_err(sql)?;
         tx.execute_batch(
-            "DELETE FROM signals;DELETE FROM imports;DELETE FROM sounds;DELETE FROM choices;",
+            "DELETE FROM signals;DELETE FROM flow_library;DELETE FROM flow_catalog;DELETE FROM flow_sections;DELETE FROM flow_observation;DELETE FROM imports;DELETE FROM sounds;DELETE FROM choices;",
         )
         .map_err(sql)?;
         let version: i64 = tx
@@ -194,6 +240,42 @@ fn handle(db: &mut Connection, op: &str, data: &Value) -> R<Value> {
 
     if pref(db)?["private"] == true {
         return Err("Включено приватное прослушивание".into());
+    }
+    if op == "collection" {
+        return collection::sync(db, data);
+    }
+    if op == "collection_add" {
+        return collection::append(db, data);
+    }
+    if op == "candidates" {
+        let tracks = data.as_array().ok_or("Нет треков")?;
+        let tx = db.transaction().map_err(sql)?;
+        for row in tracks.iter().take(64) {
+            let Some(id) = row["id"].as_str().filter(|v| valid_id(v)) else {
+                continue;
+            };
+            let Some(source) = row["source"].as_str().filter(|v| SOURCES.contains(v)) else {
+                continue;
+            };
+            let route = row["route"]
+                .as_str()
+                .filter(|v| matches!(*v, "radio" | "artist" | "playlist" | "shelf" | "related"))
+                .unwrap_or("");
+            tx.execute(
+                "REPLACE INTO flow_catalog VALUES(?1,?2,?3,?4)",
+                params![id, ts, source, route],
+            )
+            .map_err(sql)?;
+        }
+        tx.execute("DELETE FROM flow_catalog WHERE date<?1 OR rowid IN (SELECT rowid FROM flow_catalog ORDER BY rowid DESC LIMIT -1 OFFSET 400)",[ts-10*DAY]).map_err(sql)?;
+        tx.commit().map_err(sql)?;
+        return Ok(json!(true));
+    }
+    if op == "section" {
+        if pref(db)?["audio"] == false {
+            return Err("Анализ отключён".into());
+        }
+        return acoustic::save_section(db, data);
     }
     if op == "import" {
         let rows = data.as_array().ok_or("Нет списка")?;
@@ -250,9 +332,14 @@ fn handle(db: &mut Connection, op: &str, data: &Value) -> R<Value> {
         .map_err(sql)?;
         return state(db);
     }
-    let mut k = kind;
-    if k=="full" && db.query_row("SELECT EXISTS(SELECT 1 FROM signals WHERE song=?1 AND kind IN ('full','repeat') AND date>?2)",params![song.key,ts-30*DAY],|r|r.get::<_,bool>(0)).map_err(sql)?{k="repeat"}
-    let score = weight(k).ok_or("Нет оценки")?;
+    let play = matches!(kind, "full" | "listen" | "early" | "skip");
+    let (k, score) = if play {
+        learning::outcome(db, &song, kind, data, ts)?
+    } else {
+        (kind, weight(kind).ok_or("Нет оценки")?)
+    };
+    let tx = db.transaction().map_err(sql)?;
+    let db = &tx;
     let mode = data["mode"].as_str().filter(|v| modes(v)).unwrap_or("auto");
     let session = data["session"]
         .as_str()
@@ -286,6 +373,10 @@ fn handle(db: &mut Connection, op: &str, data: &Value) -> R<Value> {
         ],
     )
     .map_err(sql)?;
+    if play {
+        learning::store_observation(db, db.last_insert_rowid(), data)?
+    }
+    tx.commit().map_err(sql)?;
     Ok(json!({"kind":k,"weight":score}))
 }
 
@@ -314,10 +405,40 @@ fn sound(a: &[u8], b: &[u8]) -> f64 {
     } else {
         0.25
     };
-    (0.50 * emb + 0.29 * tags + 0.16 * (1. - 2. * spec) + 0.05 * (1. - tempo)).clamp(0., 1.)
+    // Independent timbral families keep a strong vocal or a single generic
+    // "rock" tag from drowning out the rest. The offsets are AudioSet class IDs.
+    let instruments = |x: &[u8]| {
+        let peak = |lo: usize, hi: usize| {
+            x[1032 + lo - 133..=1032 + hi - 133]
+                .iter()
+                .copied()
+                .max()
+                .unwrap_or(0) as f64
+                / 255.
+        };
+        [
+            peak(135, 140),
+            peak(157, 166),
+            peak(215, 216),
+            peak(271, 276),
+            peak(143, 151),
+            x[1182] as f64 / 255.,
+            peak(271, 271) - peak(272, 273),
+            peak(274, 276),
+        ]
+    };
+    let delta = instruments(a)
+        .iter()
+        .zip(instruments(b))
+        .map(|(x, y)| (x - y).abs())
+        .sum::<f64>()
+        / 8.;
+    (0.50 * emb + 0.29 * tags + 0.16 * (1. - 2. * spec) + 0.05 * (1. - tempo) - 0.07 * delta)
+        .clamp(0., 1.)
 }
 #[derive(Default)]
 struct Profile {
+    journey: journey::Journey,
     song: HashMap<String, f64>,
     artist: HashMap<String, f64>,
     live: HashMap<String, f64>,
@@ -326,11 +447,28 @@ struct Profile {
     blocked: HashMap<String, String>,
     anchors: Vec<(String, f64)>,
     gains: [f64; 5],
+    taste: Taste,
 }
 impl Profile {
+    #[cfg(test)]
     fn load(db: &Connection, time: i64, session: &str) -> R<Self> {
+        Self::build(db, time, session, true, None)
+    }
+    fn build(
+        db: &Connection,
+        time: i64,
+        session: &str,
+        audio: bool,
+        previous: Option<&Taste>,
+    ) -> R<Self> {
+        let mut learner = learning::History::default();
+        let offset = i64::from(chrono::Local::now().offset().local_minus_utc());
+        let weekend = |t: i64| ((t + offset).div_euclid(DAY) + 3).rem_euclid(7) >= 5;
+        let mut seeds = Vec::new();
+        let mut unique = HashSet::new();
+        let mut returned = HashSet::new();
         let mut p = Profile::default();
-        let mut query=db.prepare("SELECT date,id,song,artists,kind,weight,session,origin FROM signals ORDER BY seq DESC LIMIT 6000").map_err(sql)?;
+        let mut query=db.prepare("SELECT date,id,song,artists,kind,weight,session,origin,wave,info FROM signals LEFT JOIN flow_observation USING(seq) ORDER BY signals.seq DESC LIMIT 6000").map_err(sql)?;
         let mut rows = query.query([]).map_err(sql)?;
         let mut live = 0;
         while let Some(row) = rows.next().map_err(sql)? {
@@ -339,13 +477,28 @@ impl Profile {
             let key: String = row.get(2).map_err(sql)?;
             let artists: String = row.get(3).map_err(sql)?;
             let kind: String = row.get(4).map_err(sql)?;
-            let weight: f64 = row.get(5).map_err(sql)?;
+            let base: f64 = row.get(5).map_err(sql)?;
+            let wave = row.get::<_, bool>(8).map_err(sql)?;
+            let info: Value = row
+                .get::<_, Option<String>>(9)
+                .map_err(sql)?
+                .and_then(|v| serde_json::from_str(&v).ok())
+                .unwrap_or_default();
+            // The old 'search' event was emitted before we knew the outcome.
+            let weight = match kind.as_str() {
+                "search" => 0.,
+                "repeat" if wave && info.is_null() => 1.15,
+                _ => base,
+            };
             let age = (time - ts).max(0);
             let short = !session.is_empty()
                 && row.get::<_, String>(6).map_err(sql)? == session
                 && age < 7200
                 && live < 12;
             let origin: String = row.get(7).map_err(sql)?;
+            learner.record(&key, &artists, &kind, age, weight, wave, short, live, &info);
+            p.journey
+                .record(&id, &key, &artists, &kind, age, weight, wave, short, &info);
             if let Some(bucket) = SOURCES.iter().position(|v| *v == origin) {
                 p.gains[bucket] += weight.clamp(-5., 5.) * (-(age as f64) / (14. * 86400.)).exp();
             }
@@ -358,6 +511,29 @@ impl Profile {
             };
             let factor = 0.55 * (-(age as f64) / (120. * 86400.)).exp()
                 + 0.45 * (-(age as f64) / (14. * 86400.)).exp();
+            let context = context
+                * if age > DAY && weekend(time) == weekend(ts) {
+                    1.06
+                } else {
+                    1.
+                };
+            let skip = matches!(kind.as_str(), "early" | "skip");
+            let fatigue = *learner.taste.repeats.get(&key).unwrap_or(&0.);
+            let artist_weight = if skip {
+                weight * 0.28 / (1. + fatigue)
+            } else {
+                weight
+            };
+            if audio && seeds.len() < 96 && weight.abs() > 0.6 && unique.insert(id.clone()) {
+                let w = if skip && fatigue > 1.2 {
+                    0.
+                } else {
+                    weight * factor
+                };
+                if w.abs() > 0.2 {
+                    seeds.push((id.clone(), artists.clone(), w, short, wave && age < 2 * DAY))
+                }
+            }
             *p.song.entry(key.clone()).or_default() += weight * factor;
             if matches!(
                 kind.as_str(),
@@ -365,7 +541,14 @@ impl Profile {
             ) {
                 p.last.entry(key.clone()).or_insert(age);
             }
+            if info["comeback"] == true
+                && weight > 0.
+                && info["ratio"].as_f64().unwrap_or(0.) >= 0.4
+            {
+                returned.insert(key.clone());
+            }
             if matches!(kind.as_str(), "early" | "skip" | "less")
+                && (kind == "less" || !returned.contains(&key))
                 && age
                     < if kind == "less" {
                         14 * DAY
@@ -378,9 +561,10 @@ impl Profile {
                 p.skip.entry(key).or_insert(age);
             }
             for a in artists.split(',').filter(|v| !v.is_empty()) {
-                *p.artist.entry(a.to_string()).or_default() += weight * factor * context;
+                *p.artist.entry(a.to_string()).or_default() += artist_weight * factor * context;
                 if short {
-                    *p.live.entry(a.to_string()).or_default() += weight * (1. - live as f64 / 15.);
+                    *p.live.entry(a.to_string()).or_default() +=
+                        artist_weight * (1. - live as f64 / 15.);
                 }
             }
             if short {
@@ -421,6 +605,12 @@ impl Profile {
             }
             p.blocked.insert(r.get(0).map_err(sql)?, why);
         }
+        p.taste = learner.complete(previous);
+        p.journey.finish(db, audio)?;
+        if audio {
+            collection::enrich(db, &mut p, &mut seeds, &mut unique)?;
+            acoustic::cluster(db, &mut p, seeds)?
+        }
         Ok(p)
     }
 }
@@ -443,14 +633,32 @@ fn read_audio(db: &Connection, id: &str) -> Option<Vec<u8>> {
         .filter(|v| v.len() == 1184)
 }
 struct Item {
+    fit: journey::Fit,
+    rotation: f64,
     t: Track,
     base: f64,
     bucket: usize,
     why: &'static str,
     similar: Option<f64>,
     cached: bool,
+    group: Option<usize>,
+    arm: usize,
+    x: learning::Features,
 }
 fn rank(db: &Connection, data: &Value, ts: i64) -> R<Value> {
+    rank_inner(db, data, ts, &mut None)
+}
+struct Memo {
+    session: String,
+    audio: bool,
+    at: i64,
+    revision: i64,
+    seq: i64,
+    sound: (i64, i64),
+    trained: i64,
+    profile: Profile,
+}
+fn rank_inner(db: &Connection, data: &Value, ts: i64, memo: &mut Option<Memo>) -> R<Value> {
     let mode = data["mode"].as_str().unwrap_or("auto");
     let prefs = pref(db)?;
     let private = prefs["private"] == true;
@@ -461,29 +669,103 @@ fn rank(db: &Connection, data: &Value, ts: i64) -> R<Value> {
     } else {
         data["session"].as_str().unwrap_or("")
     };
-    let p = Profile::load(db, ts, session)?;
-    let mut anchors = Vec::new();
+    // Candidate cache writes must not invalidate training. Changes to
+    // actual feedback, exclusions and collection do. A replacement in
+    // either audio table always receives a new rowid.
+    let (revision,seq,max_sound,max_part) = db.prepare_cached(
+        "SELECT value,(SELECT coalesce(max(seq),0) FROM signals),
+        (SELECT coalesce(max(rowid),0) FROM sounds),(SELECT coalesce(max(rowid),0) FROM flow_sections)
+        FROM flow_revision WHERE id=1"
+    ).map_err(sql)?.query_row([],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,i64>(1)?,r.get::<_,i64>(2)?,r.get::<_,i64>(3)?))).map_err(sql)?;
+    let sound = if audio { (max_sound, max_part) } else { (0, 0) };
+    let valid = memo
+        .as_ref()
+        .filter(|m| m.session == session && m.audio == audio && m.revision == revision);
+    if !valid.is_some_and(|m| m.seq == seq && m.sound == sound && (0..45).contains(&(ts - m.at))) {
+        // Re-anchor age decay periodically, or when the 6000-event window
+        // may have shifted. Drop the checkpoint when events are removed.
+        let prior = valid.filter(|m| {
+            (0..900).contains(&(ts - m.trained)) && seq >= m.seq && (seq == m.seq || seq <= 6000)
+        });
+        *memo = Some(Memo {
+            session: session.to_owned(),
+            audio,
+            at: ts,
+            revision,
+            seq,
+            sound,
+            trained: prior.map_or(ts, |m| m.trained),
+            profile: Profile::build(db, ts, session, audio, prior.map(|m| &m.profile.taste))?,
+        });
+    }
+    let p = &memo.as_ref().unwrap().profile;
+    let taste = &p.taste;
+    let streak = if mode == "auto" {
+        taste.streak.min(5)
+    } else {
+        0
+    };
+    let anchor = data["anchor"].as_str().unwrap_or("");
+    let rows = data["rows"].as_array().ok_or("Нет треков")?;
+    let mut probe = Vec::new();
     if audio {
-        if let Some(id) = data["anchor"].as_str().filter(|id| valid_id(id)) {
-            if let Some(a) = read_audio(db, id) {
-                anchors.push((id.to_string(), a, if mode == "same" { 22. } else { 9. }))
-            }
+        probe.extend(
+            rows.iter()
+                .take(360)
+                .filter_map(|r| r["id"].as_str())
+                .filter(|s| valid_id(s)),
+        );
+        probe.extend(
+            data["recent"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .rev()
+                .take(8)
+                .filter_map(|r| r["id"].as_str())
+                .filter(|s| valid_id(s)),
+        );
+        probe.extend(p.anchors.iter().map(|(id, _)| id.as_str()));
+        if let Some(id) = data["current"].as_str().filter(|v| valid_id(v)) {
+            probe.push(id)
         }
-        for (id, m) in &p.anchors {
-            if anchors.len() >= 8 {
-                break;
-            }
-            if !anchors.iter().any(|(i, _, _)| i == id) {
-                if let Some(a) = read_audio(db, id) {
-                    anchors.push((id.clone(), a, *m))
-                }
-            }
+        if valid_id(anchor) {
+            probe.push(anchor)
         }
     }
+    let sounds = acoustic::batch(db, &probe)?;
+    let heard: Vec<_> = p
+        .anchors
+        .iter()
+        .filter_map(|(id, w)| {
+            if id == anchor {
+                return None;
+            }
+            Some((id, sounds.get(id)?, *w))
+        })
+        .take(8)
+        .collect();
+    let personalize = !private
+        && data["filtered"] != true
+        && matches!(mode, "auto" | "past" | "discover" | "surprise");
+    let mut scene = p.journey.scene(
+        if personalize { mode } else { "fixed" },
+        novelty,
+        streak,
+        data,
+    );
+    scene.anchor(sounds.get(data["current"].as_str().unwrap_or("")));
+    let previous = data["current"]
+        .as_str()
+        .filter(|s| valid_id(s))
+        .or_else(|| data["recent"].as_array()?.last()?["id"].as_str())
+        .unwrap_or("")
+        .to_owned();
     let mut items = Vec::new();
     let mut keys = HashSet::new();
     let mut ids = HashSet::new();
     let mut recent = Vec::new();
+    let mut frequency = HashMap::<String, u16>::new();
     let mut seen = [0usize; 5];
     let (mut sampled, mut new_count) = (0usize, 0usize);
     if let Some(h) = data["recent"].as_array() {
@@ -492,7 +774,12 @@ fn rank(db: &Connection, data: &Value, ts: i64) -> R<Value> {
                 if !t.valid() {
                     continue;
                 }
-                if recent.len() < 10 {
+                if ids.len() < 50 && personalize && mode != "past" {
+                    for a in &t.artists {
+                        *frequency.entry(a.clone()).or_default() += 1;
+                    }
+                }
+                if recent.len() < 7 {
                     recent.push(t.artists.clone());
                 }
                 if ids.len() < 20 {
@@ -512,7 +799,7 @@ fn rank(db: &Connection, data: &Value, ts: i64) -> R<Value> {
         .as_array()
         .ok_or("Нет треков")?
         .iter()
-        .take(240)
+        .take(360)
         .enumerate()
     {
         let Ok(mut t) = serde_json::from_value::<Track>(row.clone()) else {
@@ -620,40 +907,185 @@ fn rank(db: &Connection, data: &Value, ts: i64) -> R<Value> {
             }
             _ => {}
         }
-        let desc = if audio { read_audio(db, &t.id) } else { None };
+        let desc = sounds.get(&t.id);
         let mut similar = None;
-        if let Some(a) = &desc {
-            let (mut affinity, mut scale) = (0., 0.);
-            for (id, vec, w) in &anchors {
-                if *id == t.id {
+        let mut best = 0.;
+        let mut group = None;
+        for (i, g) in taste.groups.iter().enumerate() {
+            let sim = desc.and_then(|a| g.center.similarity(a));
+            if let Some(s) = sim {
+                similar = Some(s.max(similar.unwrap_or(0.)))
+            }
+            let v = sim
+                .unwrap_or(0.)
+                .max(if t.artists.iter().any(|a| g.artists.contains(a)) {
+                    0.76
+                } else {
+                    0.
+                });
+            if v > best {
+                best = v;
+                group = Some(i)
+            }
+        }
+        let direct = desc.and_then(|a| sounds.get(anchor)?.similarity(a));
+        if let Some(v) = direct {
+            similar = Some(v.max(similar.unwrap_or(0.)))
+        }
+        // Keep the signed recent reference signal. A single nearest centroid is
+        // especially misleading after skips and in a small, mixed library.
+        let mut signed = 0.;
+        let mut mass = 0.;
+        if let Some(a) = desc {
+            for (id, v, w) in &heard {
+                if **id == t.id {
                     continue;
                 }
-                let s = sound(a, vec);
-                if *w > 0. && s > similar.unwrap_or(0.) {
-                    similar = Some(s)
-                }
-                // Treat the middle range as weak evidence. Long-term feedback may override it.
-                affinity += (s - 0.67) * w;
-                scale += w.abs();
-            }
-            if scale > 0. {
-                let gain = (affinity / scale * 2.7).clamp(-0.88, 0.88);
-                score += gain * if mode == "same" { 2. } else { 1. };
-                if gain > 0.18 && similar.is_some_and(|v| v > 0.70) {
-                    why = "sound"
+                if let Some(s) = v.similarity(a) {
+                    signed += (s - 0.67) * w;
+                    mass += w.abs();
+                    if *w > 0. {
+                        similar = Some(s.max(similar.unwrap_or(0.)))
+                    }
                 }
             }
         }
+        if let Some(v) = direct {
+            let w = if mode == "same" {
+                22.
+            } else if streak >= 2 {
+                2.
+            } else {
+                9.
+            };
+            signed += (v - 0.67) * w;
+            mass += w;
+        }
+        // A nearest group is always positive, even when the listener just
+        // skipped a very similar song. Require signed support before giving
+        // the group a bonus. A missing descriptor stays neutral.
+        let gain = if mass > 0. {
+            (signed / mass * 2.7).clamp(-0.88, 0.88)
+        } else {
+            0.
+        };
+        if mass > 0. {
+            score += if mode == "same" {
+                gain * 1.65 + direct.map_or(0., |s| (s - 0.67) * 0.9)
+            } else {
+                gain
+            };
+            if gain > 0.16 && similar.is_some_and(|s| s > 0.7) {
+                why = "sound"
+            }
+        }
+        if best < 0.6 {
+            group = None
+        }
+        if let Some(g) = group.map(|i| &taste.groups[i]) {
+            let support = if mass > 0. {
+                (gain * 3.).clamp(0., 1.)
+            } else if t.artists.iter().any(|a| g.artists.contains(a)) {
+                0.35
+            } else {
+                0.
+            };
+            score += support * 0.07 * (g.mass / 14.).tanh();
+            score += if streak < 2 {
+                support * 0.12 * (g.recent / 6.).tanh()
+            } else {
+                -0.21 * (g.recent / 5.).tanh()
+            };
+            score -= 0.16 * ((g.strain - 2.).max(0.) / 8.).tanh();
+        }
+        let sum = |m: &HashMap<String, f64>| t.artists.iter().filter_map(|a| m.get(a)).sum::<f64>();
+        let short = sum(&taste.short);
+        let near = sum(&taste.immediate);
+        let fatigue = 0.16 * (sum(&taste.strain) - 1.5).clamp(0., 4.)
+            + 0.48 * taste.repeats.get(&t.key).copied().unwrap_or(0.).min(2.)
+            + 0.16 * taste.albums.get(&t.album).copied().unwrap_or(0.).min(3.);
+        score += 0.20 * (short / 16.).tanh() + 0.26 * (near / 6.).tanh() - fatigue;
+        let new_artist = bias == 0. && sum(&taste.artist_hits) == 0.;
+        let arm = if t.known && age >= 21. && age < 99999. {
+            5
+        } else if t.fresh && !t.known {
+            4
+        } else if t.known || best > 0.76 || bias > 0.65 {
+            0
+        } else if bucket == 3 {
+            3
+        } else if new_artist && bucket == 1 {
+            1
+        } else {
+            2
+        };
+        if arm == 4 {
+            score += 0.18;
+            why = "fresh"
+        }
+        if t.route == "playlist" {
+            why = "playlist"
+        }
+        if t.route == "shelf" {
+            why = "shelf"
+        }
+        if t.route == "artist" && why == "radio" {
+            why = "catalog"
+        }
+        if streak >= 2 {
+            score -= 0.46 * (live / 12.).tanh().max(0.);
+            if streak >= 3 && near < 0. {
+                score -= 0.52
+            }
+            if streak >= 4 && t.liked {
+                score += 0.84;
+                why = "liked"
+            }
+        }
+        let x: learning::Features = [
+            1.,
+            if t.known { 1. } else { -1. },
+            bias,
+            (artist / 25.).tanh(),
+            (short / 16.).tanh(),
+            (live / 12.).tanh(),
+            (history / 14.).tanh(),
+            (similar.unwrap_or(0.67) - 0.67) * 1.4,
+            if new_artist { 1. } else { 0. },
+            fatigue.min(1.),
+            desc.map_or(0., |a| a.mood() - 0.5),
+            if t.liked { 1. } else { 0. },
+        ];
+        let context = taste.context;
+        score += taste.learner.preference(&x, arm, context);
+        let fit = scene.candidate(&t, desc, new_artist, similar, age);
+        // Prefer a different lead artist when two nearby options fit equally well.
+        let rotation = t
+            .artists
+            .first()
+            .and_then(|a| frequency.get(a))
+            .map_or(0., |&n| {
+                let weight = if mode == "auto" {
+                    0.06 + 0.12 * novelty
+                } else {
+                    0.16
+                };
+                weight * f64::from(n.min(3))
+            });
         items.push(Item {
+            fit,
+            rotation,
             t,
             base: score,
             bucket,
             why,
             similar,
-            cached: desc.is_some(),
+            cached: desc.is_some_and(|v| !v.raw.is_empty()),
+            group,
+            arm,
+            x,
         })
     }
-    let mut answer = Vec::new();
     let mut distribution = mix(mode);
     if mode == "auto" {
         let change = (novelty - 0.5) * 0.18;
@@ -669,57 +1101,168 @@ fn rank(db: &Connection, data: &Value, ts: i64) -> R<Value> {
         *share /= mass
     }
     let limit = data["limit"].as_u64().unwrap_or(10).min(60) as usize;
-    for _ in 0..limit {
-        let count = seen.iter().sum::<usize>() as f64;
-        let mut best = None;
-        let mut best_score = f64::NEG_INFINITY;
-        for (i, u) in items.iter().enumerate() {
-            if keys.contains(&u.t.key) {
-                continue;
-            }
-            let distance = recent
-                .iter()
-                .position(|a| u.t.artists.iter().any(|b| a.contains(b)))
-                .unwrap_or(12);
-            let penalty = match distance {
-                0 => 12.,
-                1 => 5.,
-                2 => 2.,
-                3 => 1.,
-                4..=6 => 0.45,
-                _ => 0.,
-            };
-            let target = distribution[u.bucket];
-            let debt = (target * (count + 1.) - seen[u.bucket] as f64).clamp(-2., 2.);
-            // Soft rolling target. Keep the novelty control useful even for a big library.
-            let balance = if mode == "auto" {
-                let lack = (novelty * (sampled + 1) as f64 - new_count as f64).clamp(-1.5, 1.5);
-                if u.t.known {
-                    -0.33 * lack
-                } else {
-                    0.33 * lack
-                }
-            } else {
-                0.
-            };
-            let s = u.base + balance + 0.52 * debt + 0.26 * target - penalty;
-            if s > best_score {
-                best = Some(i);
-                best_score = s;
+    // The reference shares input rows, exclusions, frozen decision features
+    // and continuity costs. Most pages agree completely so only replay if an
+    // actual divergence occurred. Never let the shadow order drive playback.
+    // Convert artist IDs only once. The two orderings can share this index.
+    let mut artists = HashMap::new();
+    let mut artist_ids = Vec::with_capacity(items.len());
+    let mut offsets = Vec::with_capacity(items.len() + 1);
+    offsets.push(0);
+    for item in &items {
+        for a in &item.t.artists {
+            let next = artists.len();
+            artist_ids.push(*artists.entry(a.as_str()).or_insert(next));
+        }
+        offsets.push(artist_ids.len());
+    }
+    let mut initial_seen = vec![0usize; artists.len()];
+    for (d, group) in recent.iter().enumerate().rev() {
+        for a in group {
+            if let Some(&j) = artists.get(a.as_str()) {
+                initial_seen[j] = 7 - d;
             }
         }
-        let Some(i) = best else { break };
+    }
+    let mut choose = |adapt: bool, prefix: &[(usize, Option<&'static str>)]| {
+        let mut previous = previous.clone();
+        let mut positions = initial_seen.clone();
+        let (mut seen, mut sampled, mut new_count) = (seen, sampled, new_count);
+        let mut keys = HashSet::<&str>::new();
+        let mut picked = Vec::with_capacity(limit);
+        let mut divergence = None;
+        let mut last_group = None;
+        let mut used = [0usize; 6];
+        let mut last_album = String::new();
+        let mut last_arm = None;
+        for _ in 0..limit {
+            let count = seen.iter().sum::<usize>() as f64;
+            let mut ref_best = None;
+            let mut best = prefix.get(picked.len()).map(|r| r.0);
+            if best.is_none() {
+                let mut best_score = f64::NEG_INFINITY;
+                let mut ref_score = f64::NEG_INFINITY;
+                let prev = sounds.get(&previous);
+                for (i, u) in items.iter().enumerate() {
+                    if keys.contains(u.t.key.as_str()) {
+                        continue;
+                    }
+                    let last = artist_ids[offsets[i]..offsets[i + 1]]
+                        .iter()
+                        .map(|&j| positions[j])
+                        .max()
+                        .unwrap_or(0);
+                    let distance = 7 + picked.len() - last;
+                    let penalty = match distance {
+                        0 => 12.,
+                        1 => 5.,
+                        2 => 2.,
+                        3 => 1.,
+                        4..=6 => 0.45,
+                        _ => 0.,
+                    };
+                    let target = distribution[u.bucket];
+                    let debt = (target * (count + 1.) - seen[u.bucket] as f64).clamp(-2., 2.);
+                    // Soft rolling target. Keep the novelty control useful even for a big library.
+                    let balance = if mode == "auto" {
+                        let lack =
+                            (novelty * (sampled + 1) as f64 - new_count as f64).clamp(-1.5, 1.5);
+                        if u.t.known {
+                            -0.33 * lack
+                        } else {
+                            0.33 * lack
+                        }
+                    } else {
+                        0.
+                    };
+                    let transition = prev
+                        .and_then(|a| sounds.get(&u.t.id).map(|b| a.continuity(b)))
+                        .unwrap_or(0.);
+                    let stale = u.group.is_some() && u.group == last_group;
+                    let contrast = mode == "surprise" || streak >= 3 || picked.len() % 6 == 5;
+                    let repeat_album = if !u.t.album.is_empty() && last_album == u.t.album {
+                        0.42
+                    } else {
+                        0.
+                    };
+                    let diversity = if !u.t.known && mode != "same" {
+                        0.08 * used[u.arm].min(4) as f64
+                            + if last_arm == Some(u.arm) { 0.08 } else { 0. }
+                    } else {
+                        0.
+                    };
+                    let s = u.base + balance + 0.52 * debt + 0.26 * target - penalty
+                        + if contrast {
+                            transition * 0.15
+                        } else {
+                            transition
+                        }
+                        - if stale && mode != "same" { 0.14 } else { 0. }
+                        - repeat_album
+                        - diversity;
+                    let s = if adapt {
+                        if divergence.is_none() && s > ref_score {
+                            ref_score = s;
+                            ref_best = Some(i);
+                        }
+                        s + scene.score(u.fit, picked.len()) - u.rotation
+                    } else {
+                        s
+                    };
+                    if s > best_score {
+                        best = Some(i);
+                        best_score = s;
+                    }
+                }
+            }
+            let Some(i) = best else { break };
+            let u = &items[i];
+            if adapt && divergence.is_none() && ref_best != Some(i) {
+                divergence = Some(picked.len());
+            }
+            let cue = if adapt {
+                scene.select(u.fit, picked.len())
+            } else {
+                None
+            };
+            picked.push((i, cue));
+            previous.clone_from(&u.t.id);
+            last_album.clone_from(&u.t.album);
+            last_group = u.group;
+            used[u.arm] += 1;
+            last_arm = Some(u.arm);
+            keys.insert(&u.t.key);
+            seen[u.bucket] += 1;
+            sampled += 1;
+            new_count += usize::from(!u.t.known);
+            for &j in &artist_ids[offsets[i]..offsets[i + 1]] {
+                positions[j] = 7 + picked.len();
+            }
+        }
+        (picked, divergence)
+    };
+    let (selected, diverged) = choose(personalize, &[]);
+    let mut answer = Vec::with_capacity(selected.len());
+    for &(i, cue) in &selected {
         let u = &items[i];
-        keys.insert(u.t.key.clone());
-        seen[u.bucket] += 1;
-        sampled += 1;
-        new_count += usize::from(!u.t.known);
-        recent.insert(0, u.t.artists.clone());
-        recent.truncate(10);
+        let mut learn: Vec<Value> =
+            u.x.iter()
+                .map(|v| json!((v * 100.).round() / 100.))
+                .collect();
+        learn.extend([json!(u.arm), json!(taste.context)]);
         answer.push(
-            json!({"id":u.t.id,"why":u.why,"known":u.t.known,"cached":u.cached,
-           "similar":u.similar.map(|v|(v*1000.).round()/1000.),"source":u.t.src}),
+            json!({"cue":cue,"id":u.t.id,"why":u.why,"known":u.t.known,"cached":u.cached,"learn":learn,
+           "similar":u.similar.map(|v|(v*1000.).round()/1000.),"source":u.t.src,"category":if u.t.known{if u.arm==5{"return"}else{"library"}}else{["close","artist","neighbor","rare","fresh","return"][u.arm]}}),
         );
+    }
+    if personalize && !selected.is_empty() {
+        let order = if let Some(n) = diverged {
+            choose(false, &selected[..n]).0
+        } else {
+            selected
+        };
+        let reference: Vec<_> = order.iter().map(|(i, _)| items[*i].t.id.clone()).collect();
+        shadow::annotate(&mut answer, &reference);
     }
     Ok(Value::Array(answer))
 }
@@ -736,6 +1279,18 @@ fn cache(db: &Connection, id: &str, bytes: &[u8]) -> R<()> {
     db.execute("DELETE FROM sounds WHERE rowid IN (SELECT rowid FROM sounds ORDER BY rowid DESC LIMIT -1 OFFSET 4000)",[]).map_err(sql)?;
     Ok(())
 }
+// Reuse one read connection for sequential reranks. rank_inner checks the
+// profile revision, feedback sequence and sound table cursors on every call.
+fn cached_rank(path: &Path, data: &Value) -> R<Value> {
+    type Slot = Option<(PathBuf, Connection, Option<Memo>)>;
+    static CACHE: std::sync::Mutex<Slot> = std::sync::Mutex::new(None);
+    let mut guard = CACHE.lock().map_err(|_| "Профиль занят")?;
+    if !guard.as_ref().is_some_and(|v| v.0 == path) {
+        *guard = Some((path.to_owned(), open(path)?, None));
+    }
+    let (_, db, memo) = guard.as_mut().unwrap();
+    rank_inner(db, data, now(), memo)
+}
 pub async fn dispatch(
     root: &Path,
     client: &crate::zvuk::ZvukClient,
@@ -745,6 +1300,11 @@ pub async fn dispatch(
 ) -> R<Value> {
     let path = folder(root, owner);
     let epoch = client.session_epoch();
+    if op == "rank" {
+        return tauri::async_runtime::spawn_blocking(move || cached_rank(&path, &data))
+            .await
+            .map_err(|_| "Ошибка подбора")?;
+    }
     if op != "audio" {
         return tauri::async_runtime::spawn_blocking(move || handle(&mut open(&path)?, &op, &data))
             .await
@@ -818,6 +1378,74 @@ mod tests {
         handle(db, "signal", &r).unwrap();
     }
     #[test]
+    fn catalog_writes_keep_profile_feedback_and_erasure_refresh_it() {
+        let mut d = db();
+        let mut memo = None;
+        let req = json!({"rows":[row(1,1),row(2,2)],"session":"s"});
+        let t = now();
+        rank_inner(&d, &req, t, &mut memo).unwrap();
+        handle(
+            &mut d,
+            "candidates",
+            &json!([{"id":"7","source":"radio","route":"artist"}]),
+        )
+        .unwrap();
+        assert_eq!(
+            d.query_row("SELECT count(*) FROM flow_catalog", [], |r| r
+                .get::<_, usize>(0))
+                .unwrap(),
+            1
+        );
+        rank_inner(&d, &req, t + 1, &mut memo).unwrap();
+        assert_eq!(memo.as_ref().unwrap().at, t);
+        event(&mut d, "early");
+        let v = rank_inner(&d, &req, t + 2, &mut memo).unwrap();
+        assert_eq!(v.as_array().unwrap().len(), 1);
+        assert!(v[0]["shadow"].is_string());
+        assert_eq!(memo.as_ref().unwrap().at, t + 2);
+        handle(&mut d, "collection_add", &json!([row(3, 3)])).unwrap();
+        rank_inner(&d, &req, t + 3, &mut memo).unwrap();
+        assert_eq!(memo.as_ref().unwrap().at, t + 3);
+        handle(&mut d, "clear", &json!({})).unwrap();
+        assert_eq!(
+            rank_inner(&d, &req, t + 4, &mut memo)
+                .unwrap()
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+        assert_eq!(memo.unwrap().trained, t + 4);
+    }
+    #[test]
+    fn explicit_return_overrides_early_skip_but_not_explicit_exclusion() {
+        let mut d = db();
+        let mut t = row(1, 1);
+        let song: Track = serde_json::from_value(t.clone()).unwrap();
+        let weight = |data| {
+            learning::outcome(&d, &song, "early", &data, now())
+                .unwrap()
+                .1
+        };
+        assert!(weight(json!({"liked":true})) > weight(json!({"jumped":true})));
+        assert!(weight(json!({"jumped":true})) > weight(json!({})));
+        event(&mut d, "early");
+        t["kind"] = json!("full");
+        t["comeback"] = json!(true);
+        t["ratio"] = json!(0.95);
+        handle(&mut d, "signal", &t).unwrap();
+        assert!(!Profile::load(&d, now() + DAY, "s")
+            .unwrap()
+            .skip
+            .contains_key("track1"));
+        event(&mut d, "less");
+        handle(&mut d, "signal", &t).unwrap();
+        assert!(Profile::load(&d, now() + DAY, "s")
+            .unwrap()
+            .skip
+            .contains_key("track1"));
+    }
+    #[test]
     fn controls_are_reversible_and_cover_reissues() {
         let mut d = db();
         let mut copy = row(99, 1);
@@ -853,7 +1481,8 @@ mod tests {
         }
         let s = state(&d).unwrap();
         assert_eq!(s["metrics"][0]["total"], 4);
-        assert_eq!(s["metrics"][0]["repeat"], 1);
+        // Two full passive plays do not imply an explicit replay.
+        assert_eq!(s["metrics"][0]["repeat"], 0);
         assert_eq!(s["metrics"][0]["skips"], 2);
         assert_eq!(s["discoveries"], 1);
         handle(&mut d, "config", &json!({"private":true})).unwrap();
@@ -983,5 +1612,152 @@ mod tests {
             let actual = list.iter().filter(|v| v["source"] == *src).count();
             assert!(actual.abs_diff(want) <= 1, "{src} {actual}");
         }
+    }
+}
+
+#[cfg(test)]
+mod feedback_tests {
+    use super::*;
+    fn testdb() -> Connection {
+        open(Path::new(":memory:")).unwrap()
+    }
+    fn item(n: usize) -> Value {
+        json!({"id":n.to_string(),"key":format!("s{n}"),"artists":[n.to_string()],"origin":"related","src":"related","wave":true,"session":"one","mode":"auto"})
+    }
+    fn play(db: &mut Connection, n: usize, k: &str, pct: f64, chosen: bool) -> Value {
+        let mut v = item(n);
+        v["kind"] = json!(k);
+        v["ratio"] = json!(pct);
+        v["heard"] = json!(200. * pct);
+        v["selected"] = json!(chosen);
+        v["manual"] = json!(pct < 0.90);
+        handle(db, "signal", &v).unwrap()
+    }
+    #[test]
+    fn search_scored_once_and_only_after_listening() {
+        let mut db = testdb();
+        for (i, p) in [0.02, 0.06, 0.145, 0.15, 0.175].into_iter().enumerate() {
+            let k = if p < 0.025 {
+                "early"
+            } else if p < 0.15 {
+                "skip"
+            } else {
+                "listen"
+            };
+            assert!(play(&mut db, i, k, p, true)["weight"].as_f64().unwrap() < 0.);
+        }
+        let first = play(&mut db, 8, "full", 1., false);
+        let passive = play(&mut db, 8, "full", 1., false);
+        let repeat = play(&mut db, 8, "full", 1., true);
+        assert!(passive["weight"].as_f64() < first["weight"].as_f64());
+        assert_eq!(repeat["kind"], "repeat");
+        assert_eq!(state(&db).unwrap()["quality"]["samples"], 8);
+        assert_eq!(state(&db).unwrap()["sources"][0]["early"], 1);
+    }
+    #[test]
+    fn history_replay_learns_opposite_preferences() {
+        let mut learner = learning::Learner::default();
+        let mut a = [0.; learning::N];
+        a[0] = 1.;
+        a[2] = 1.;
+        let mut b = a;
+        b[2] = -1.;
+        for _ in 0..52 {
+            learner.train(
+                &a,
+                [Some(false), Some(true), Some(true), None, None],
+                1,
+                2,
+                1.,
+            );
+            learner.train(
+                &b,
+                [Some(true), Some(false), Some(false), None, None],
+                2,
+                2,
+                1.,
+            );
+        }
+        assert!(learner.preference(&a, 1, 2) > learner.preference(&b, 2, 2) + 0.4);
+    }
+    #[test]
+    fn segments_affect_transitions_and_respect_opt_out() {
+        let mut db = testdb();
+        let mut frame = vec![0.4, 0.3, 0.2, 0.1];
+        frame.extend([1., 0., 0., 0., 1., 0., 0., 1., 0., 0., 0., 0., 0.88]);
+        let mut section = json!({"id":"1","part":2,"frames":vec![frame.clone();16]});
+        handle(&mut db, "section", &section).unwrap();
+        section["part"] = json!(0);
+        section["id"] = json!("2");
+        handle(&mut db, "section", &section).unwrap();
+        frame[16] = 0.1;
+        section["id"] = json!("3");
+        section["frames"] = json!(vec![frame; 16]);
+        handle(&mut db, "section", &section).unwrap();
+        let a = acoustic::batch(&db, &["1", "2", "3"]).unwrap();
+        assert!(a["1"].continuity(&a["2"]) > a["1"].continuity(&a["3"]));
+        let req = json!({"current":"1","rows":[item(3),item(2)]});
+        assert_eq!(rank(&db, &req, now()).unwrap()[0]["id"], "2");
+        handle(&mut db, "config", &json!({"audio":false})).unwrap();
+        assert!(handle(&mut db, "section", &section).is_err());
+        assert_eq!(rank(&db, &req, now()).unwrap()[0]["id"], "3");
+        handle(&mut db, "clear", &json!({})).unwrap();
+        assert!(acoustic::batch(&db, &["1", "2"]).unwrap().is_empty())
+    }
+    #[test]
+    fn stream_skips_affect_this_session_without_hiding_artist() {
+        let mut db = testdb();
+        for i in 1..=4 {
+            play(&mut db, i, "skip", 0.08, false);
+        }
+        let p = Profile::load(&db, now(), "one").unwrap();
+        assert!(p.taste.streak >= 3);
+        assert!(p.artist["1"].abs() < 1.0);
+        assert!(p.blocked.is_empty());
+        assert_eq!(Profile::load(&db, now(), "two").unwrap().taste.streak, 0);
+        play(&mut db, 5, "full", 1., false);
+        assert_eq!(Profile::load(&db, now(), "one").unwrap().taste.streak, 0);
+        handle(&mut db, "clear", &json!({})).unwrap();
+        assert_eq!(
+            db.query_row("SELECT count(*) FROM flow_observation", [], |r| r
+                .get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+    }
+    #[test]
+    fn existing_db_schema_and_cache_invalidation() {
+        let p = std::env::temp_dir().join(format!(
+            "nova-rank-{}-{}.db",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        {
+            let d = Connection::open(&p).unwrap();
+            d.execute_batch("CREATE TABLE signals(seq INTEGER PRIMARY KEY,date INTEGER,id TEXT,song TEXT,artists TEXT,kind TEXT,weight REAL,wave INTEGER,novel INTEGER,session TEXT,experiment TEXT,origin TEXT NOT NULL DEFAULT '');
+              INSERT INTO signals VALUES(1,unixepoch(),'1','s1','1','search',6,0,0,'one','auto','');").unwrap();
+            let read = open(&p).unwrap();
+            let mut write = open(&p).unwrap();
+            let mut memo = None;
+            let q = json!({"rows":[item(1),item(2)],"session":"one"});
+            assert_eq!(
+                rank_inner(&read, &q, now(), &mut memo).unwrap()[0]["known"],
+                false
+            );
+            play(&mut write, 1, "skip", 0.05, true);
+            assert_eq!(
+                rank_inner(&read, &q, now(), &mut memo).unwrap()[0]["id"],
+                "2"
+            );
+            handle(&mut write, "clear", &json!({})).unwrap();
+            assert_eq!(
+                rank_inner(&read, &q, now(), &mut memo).unwrap()[0]["id"],
+                "1"
+            );
+        }
+        std::fs::remove_file(p).unwrap()
     }
 }

@@ -101,7 +101,7 @@ window.NpDetails = (() => {
     const fixed = { wave:'Мой поток', ewave:'Волна', radio:'Радио' };
     const type = match?.[1];
     const label = type==='playlist' ? 'Из плейлиста' : type==='release' ? 'Из альбома' : fixed[s.kind] || 'Сейчас играет';
-    const name = s.kind==='wave'?MyFlow.mode:s.title || t?.release?.title || '';
+    const name = s.kind==='wave'?(s.provider==='zvuk'?'Звук':'Nova · '+MyFlow.mode):s.title || t?.release?.title || '';
     aim = match ? { view:type, id:match[2] } : s.kind==='wave'?{view:'wave'}:null;
     origin.hidden = !t || !name;
     origin.disabled = !aim;

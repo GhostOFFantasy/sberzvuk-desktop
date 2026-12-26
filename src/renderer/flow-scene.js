@@ -16,6 +16,13 @@
     sad:       ['#c5bfde','#705b73','#fdc582'],
   };
   const rgb = hex => hex.slice(1).match(/../g).map(v => parseInt(v, 16) / 255);
+  // 17 полос из уже готового FFT плеера. Симметрично раскладываем их на 102 луча.
+  const hz = Float32Array.from({length:18}, (_, i) => 50 * Math.pow(240, i/17));
+  const rays = Array.from({length:102}, (_, i) => {
+    const a = i * Math.PI / 51;
+    return {x:Math.cos(a), y:Math.sin(a), band:Math.floor(Math.min(i,101-i)/3),
+      base:.122 + .051*Math.sin(a*7) + .027*Math.cos(a*19) + .096*(i * .61803399 % 1)};
+  });
   // Срез полярной сетки идёт от края кнопки к кончику лепестка.
   // Все три рисунка используют одну сетку, поэтому форма меняется и посреди перехода.
   const vertex = `#version 300 es
@@ -24,6 +31,8 @@
   uniform int layer;
   uniform float aspect, time, pulse, energy, opening;
   uniform vec2 mouse, bands;
+  uniform vec4 orbit; // масштаб, сдвиг центра, внутренний радиус, режим спектра
+  uniform float ray[102];
   uniform vec3 form;
   out vec3 pos;
   out vec2 st;
@@ -39,11 +48,21 @@
     float bloom=opening;
     float beat=pulse*bloom;
     light=1.;
-    if (layer==2) {
+    if (layer==4) {
+      // Один instanced-вызов, с мягким ореолом по краям каждого луча.
+      float a=tau*i/102.;
+      vec2 dir=vec2(cos(a),sin(a));
+      float u=float(gl_VertexID/2);
+      float len=ray[gl_InstanceID];
+      float r=orbit.z+.058+len*u;
+      pos=vec3(dir*r+vec2(-dir.y,dir.x)*edge*.023,0.);
+      st=vec2(u,edge);
+      light=.67+len+.14*treble;
+    } else if (layer==2) {
       // Два края звуковой волны уходят за границы сцены.
       float x=(2.*s-1.)*aspect;
       float f=i/17.;
-      float amp=.134+.064*bloom+.155*energy;
+      float amp=.134+.064*bloom+.155*energy+.088*orbit.w;
       float y=amp*(.67*sin(x*2.35+t*.8+f*2.8)+.53*cos(4.1*x-t*.58+f*1.76))
               +.12*(f-.5)+.028*mid*sin(11.*x-t*2.+f*4.);
       pos=vec3(x,y+edge*.004,0.);
@@ -73,7 +92,7 @@
                    dot(form,vec3(.014,.057,.066))*petals;
       float opened=.693+.018*ripple+(.116+.046*mid)*petals+.064*energy+.072*beat;
       float outer=mix(folded,opened,bloom);
-      float inner=.324+.012*ripple+.013*beat;
+      float inner=orbit.z+.012*ripple+.013*beat;
       float r=mix(inner,outer,v);
       float relief=.61*sin(4.*a-t+v*2.)+.36*cos(3.*a+t*.69-v*3.);
       float ridge=mix(.83*relief+.17*petals,petals+.27*sin(5.*a+t),bloom);
@@ -93,7 +112,8 @@
       r=.82+min(r-.82,0.)+.134*tanh(max(0.,r-.82)/.134);
       pos=vec3(dir*r+mouse*z*.34,z);
     }
-    gl_Position=vec4(pos.x/aspect,pos.y,-pos.z,1.);
+    float scale=(layer==2 || layer==3) ? 1. : orbit.x;
+    gl_Position=vec4(pos.x*scale/aspect,pos.y*scale+orbit.y,-pos.z,1.);
   }`;
   const fragment = `#version 300 es
   precision highp float;
@@ -114,6 +134,13 @@
     if(layer==3) {
       float d=distance(gl_PointCoord,vec2(.5));
       color=vec4(tint+.44,(1.-smoothstep(.0,.48,d))*light);
+      return;
+    }
+    if(layer==4) {
+      float d=abs(st.y);
+      float hot=1.-smoothstep(.17,.39,d);
+      vec3 gold=mix(ice,fire,.2+.8*st.x);
+      color=vec4(gold+.12*hot,light*(.78*hot+.2*(1.-d)));
       return;
     }
     if(layer!=0) {
@@ -161,7 +188,7 @@
       if (parallel && !gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR)) return false;
       if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error('Flow shader');
       gl.useProgram(program);
-      for (const key of ['layer','bands','opening','form','time','aspect','mouse','pulse','energy','ice','mid','fire']) {
+      for (const key of ['layer','bands','opening','form','time','aspect','mouse','pulse','energy','ice','mid','fire','orbit','ray[0]']) {
         loc[key] = gl.getUniformLocation(program, key);
       }
       linked = true;
@@ -190,7 +217,7 @@
     gl.enable(gl.DEPTH_TEST);
     return {
       ready,
-      draw({form, time, x, y, pulse, energy, colors, opening, bands}) {
+      draw({form, time, x, y, pulse, energy, colors, opening, bands, orbit, lengths, zvuk}) {
         gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         gl.uniform1f(loc.aspect, gl.drawingBufferWidth / gl.drawingBufferHeight);
@@ -204,13 +231,22 @@
         gl.uniform3fv(loc.fire, colors[2]);
         gl.uniform1f(loc.opening, opening);
         gl.uniform2fv(loc.bands, bands);
-        gl.uniform1i(loc.layer, 0);
-        gl.drawElements(gl.TRIANGLES, faces.length, gl.UNSIGNED_SHORT, 0);
+        gl.uniform4f(loc.orbit, orbit[0], orbit[1], orbit[2], zvuk ? 1 : 0);
+        if (zvuk) gl.uniform1fv(loc['ray[0]'], lengths);
+        if (!zvuk) {
+          gl.uniform1i(loc.layer, 0);
+          gl.drawElements(gl.TRIANGLES, faces.length, gl.UNSIGNED_SHORT, 0);
+        }
         gl.enable(gl.BLEND);
         gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
         gl.depthMask(false);
-        gl.uniform1i(loc.layer, 1);
-        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 2*(rings+1), 9);
+        if (zvuk) {
+          gl.uniform1i(loc.layer, 4);
+          gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, rays.length);
+        } else {
+          gl.uniform1i(loc.layer, 1);
+          gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 2*(rings+1), 9);
+        }
         gl.uniform1i(loc.layer, 2);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 2*(rings+1), 18);
         gl.uniform1i(loc.layer, 3);
@@ -229,18 +265,45 @@
   function createThreads(ctx) {
     const { canvas } = ctx;
     return {
-      draw({form, time, x, y, pulse, energy, colors, opening, bands}) {
+      draw({form, time, x, y, pulse, energy, colors, opening, bands, orbit, lengths, zvuk}) {
         const {width:w, height:h} = canvas;
         ctx.clearRect(0, 0, w, h);
         ctx.save();
-        ctx.translate(w/2, h/2);
-        const size = Math.min(w,h)/2;
+        ctx.translate(w/2, h*(1-orbit[1])/2);
+        const size = Math.min(w,h)*orbit[0]/2;
         ctx.scale(size, -size);
         const gradient = ctx.createLinearGradient(-.78,0,.78,0);
         colors.forEach((c,i) => gradient.addColorStop(i/2,`rgb(${c.map(n=>Math.round(n*255)).join(',')})`));
         ctx.strokeStyle = gradient;
         ctx.lineWidth = 1.6/size;
         ctx.globalCompositeOperation = 'lighter';
+        if (zvuk) {
+          ctx.globalAlpha=.22;
+          ctx.lineWidth=.85/size;
+          const span=w/size;
+          for(let k=0;k<12;k++) {
+            ctx.beginPath();
+            for(let j=0;j<=128;j++) {
+              const s=j/128-.5;
+              const amp=(.13+.16*Math.cos(s*6.7))*(1+energy);
+              ctx.lineTo(s*span,amp*(.56*Math.sin(11*s+.15*k+time)+.45*Math.cos(18*s-.17*k+time)));
+            }
+            ctx.stroke();
+          }
+          ctx.lineWidth=1.75/size;
+          ctx.globalAlpha=.92;
+          ctx.lineCap='round';
+          ctx.beginPath();
+          const r=orbit[2]+.058;
+          for(let i=0;i<rays.length;i++) {
+            const {x:dx,y:dy}=rays[i];
+            ctx.moveTo(dx*r,dy*r);
+            ctx.lineTo(dx*(r+lengths[i]),dy*(r+lengths[i]));
+          }
+          ctx.stroke();
+          ctx.restore();
+          return;
+        }
         const [a,b,c] = form;
         const [mid,high] = bands;
         for (let k=0; k<=39; k++) {
@@ -253,7 +316,7 @@
             const lobes=a*Math.cos(7*u)+b*.65*Math.cos(12*u-time)+c*Math.cos(3*u);
             const rest=.6+.037*Math.cos(3*u+time)+(.018*a+.057*b+.066*c)*lobes;
             const open=.7+.06*(energy+pulse)+(.11+.045*mid)*lobes;
-            const r=Math.min(.945,.32+v*(rest+(open-rest)*opening-.32)+.03*Math.sin(4*u-time+v*5));
+            const r=Math.min(.945,orbit[2]+v*(rest+(open-rest)*opening-orbit[2])+.03*Math.sin(4*u-time+v*5));
             ctx.lineTo(r*Math.cos(angle)+x*.042*v, r*Math.sin(angle)+y*.042*v);
           }
           ctx.stroke();
@@ -284,6 +347,9 @@
 
   function mount(stage, signal) {
     let canvas = stage.querySelector('canvas');
+    const dual = stage.hasAttribute('data-provider');
+    const play = stage.querySelector('.nf-play');
+    const forms = stage.querySelector('.nf-forms');
     let renderer, gl;
     if (spare && (spare.gl.isContextLost() || document.body.classList.contains('perf-eco'))) dropSpare();
     if (spare) {
@@ -306,13 +372,15 @@
       }
       const ctx = canvas.getContext('2d');
       if (!ctx) {
-        stage.querySelector('.nf-forms').hidden = true;
+        if (forms) forms.hidden = true;
         return { shape() {}, update() {} };
       }
       renderer = createThreads(ctx);
     }
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
-    const state = {time:0, x:0, y:0, energy:0, pulse:0, opening:0, bands:[0,0], form:[1,0,0], colors:palettes.any.map(rgb)};
+    const state = {time:0, x:0, y:0, energy:0, pulse:0, opening:0, bands:[0,0], form:[1,0,0], colors:palettes.any.map(rgb),
+      orbit:[1,dual ? .14 : 0,.324], zvuk:stage.dataset.provider==='zvuk', lengths:new Float32Array(rays.length)};
+    const levels=new Float32Array(17);
     let tx=0, ty=0, shape=0, from=state.form.slice(), blend=1, mood;
     let source=state.colors, target=state.colors, fade=1;
     let visible=false, reduced=false, eco=false, live=false, active=false, lost=false;
@@ -334,7 +402,7 @@
           // Ошибка при асинхронной компиляции. Оставляем интерактивный 2D-вариант.
           const fresh = canvas.cloneNode();
           const ctx = fresh.getContext('2d');
-          if (!ctx) { stage.querySelector('.nf-forms').hidden = true; return; }
+          if (!ctx) { if (forms) forms.hidden = true; return; }
           resizeObs.unobserve(canvas);
           intersection.unobserve(canvas);
           Viz.audioConsumers.delete(canvas);
@@ -382,16 +450,33 @@
         fade = reduced || eco ? 1 : Math.min(1,fade+dt/.72);
         state.colors = target.map((c,i)=>c.map((n,j)=>mix(source[i][j],n,ease(fade))));
       }
+      if (state.zvuk) {
+        for(let i=0;i<levels.length;i++) {
+          const n=respond ? Math.min(1,Viz.spectrumBand(hz[i],hz[i+1])*(1.15+.09*i)) : 0;
+          levels[i]=respond ? mix(levels[i],n,1-Math.exp(-dt*(n>levels[i]?24:8))) : 0;
+        }
+        for(let i=0;i<rays.length;i++) {
+          const {band,base}=rays[i];
+          const breathe=.035*Math.sin(i*.37+state.time*2.2);
+          state.lengths[i]=Math.min(.887-state.orbit[2],base+breathe+.185*levels[band]+.055*state.pulse);
+        }
+      }
       renderer.draw(state);
       const moving = progress!==targetOpen || blend<1 || fade<1 || Math.abs(tx-state.x)+Math.abs(ty-state.y)>.01;
       // Активная сцена и смена формы идут в такт дисплею.
-      const fps = eco ? 24 : !gl ? 60 : live || moving ? 0 : 30;
+      const fps = eco ? 24 : dual ? (gl ? 60 : 30) : !gl ? 60 : live || moving ? 0 : 30;
       due = fps ? Math.max(due+1000/fps,now+550/fps) : now;
-      if (!reduced && (!eco || live || blend<1 || fade<1)) schedule();
+      if (!reduced && (dual ? live || moving : !eco || live || blend<1 || fade<1)) schedule();
     }
     function resize() {
       const w=canvas.clientWidth, h=canvas.clientHeight;
       if (!w || !h) return;
+      if (dual) {
+        const diameter=play?.offsetWidth || 92;
+        state.orbit[0]=Math.min(.84,3.54*diameter/h);
+        state.orbit[2]=Math.min(.47,Math.max(.324,1.08*diameter/(h*state.orbit[0])));
+        schedule();
+      }
       const scale=Math.min(Math.max(devicePixelRatio, gl ? 1.18 : 1), eco ? 1 : 1.55, Math.sqrt(780000/(w*h)));
       const width=Math.round(w*scale), height=Math.round(h*scale);
       if (canvas.width!==width || canvas.height!==height) {
@@ -406,7 +491,7 @@
       const low=body.contains('perf-eco');
       if (low!==eco) { eco=low; resize(); }
       if (eco || reduced) tx=ty=0;
-      active=visible && !lost && !signal.aborted && !document.hidden &&
+      active=visible && !stage.hidden && !lost && !signal.aborted && !document.hidden &&
         !body.contains('np-open') && !body.contains('np-moving') && !body.contains('recap-film-open') && !body.contains('win-hidden') && !body.contains('ui-scrolling');
       if (active && live && !reduced) Viz.audioConsumers.add(canvas);
       else Viz.audioConsumers.delete(canvas);
@@ -420,10 +505,11 @@
     const intersection=new IntersectionObserver(([entry])=>{ visible=entry.isIntersecting; refresh(); });
     let gold;
     const classes=new MutationObserver(()=>{
-      if(gold!==document.body.classList.contains('design-agata')) scene.update(live,mood);
+      if(!dual && gold!==document.body.classList.contains('design-agata')) scene.update(live,mood);
       else refresh();
     });
     resizeObs.observe(canvas);
+    if (dual && play) resizeObs.observe(play);
     intersection.observe(canvas);
     classes.observe(document.body,{attributes:true,attributeFilter:['class']});
     document.addEventListener('visibilitychange',refresh,{signal});
@@ -440,9 +526,9 @@
       lost=false;
       refresh();
     },{signal});
-    const deck=stage.querySelector('.nf-deck');
+    const deck=stage.querySelector('.nf-deck') || stage;
     deck.addEventListener('pointermove',e=>{
-      if (reduced || eco) return;
+      if (reduced || eco || (dual && (!live || state.zvuk))) return;
       const bounds=canvas.getBoundingClientRect();
       tx=(e.clientX-bounds.left)/bounds.width*2-1;
       ty=1-(e.clientY-bounds.top)/bounds.height*2;
@@ -472,8 +558,18 @@
         schedule();
       },
       update(playing, value) {
+        if (signal.aborted) return;
+        const zvuk=stage.dataset.provider==='zvuk';
+        if (zvuk!==state.zvuk) {
+          state.zvuk=zvuk;
+          levels.fill(0);
+          state.x=state.y=tx=ty=0;
+          due=0;
+        }
+        if (dual && !playing) tx=ty=0;
         live=playing;
-        const nowGold=document.body.classList.contains('design-agata');
+        const nowGold=dual || document.body.classList.contains('design-agata');
+        if (dual) value='any';
         if (mood!==value || gold!==nowGold) {
           gold=nowGold;
           const initial=mood==null;
@@ -485,7 +581,7 @@
           fade=initial ? 1 : 0;
           if (initial) state.colors=target;
           const glow=stage.querySelector('.nf-light');
-          const crossfade=!initial && !reduced && !eco;
+          const crossfade=glow && !initial && !reduced && !eco;
           const before=crossfade ? getComputedStyle(glow).backgroundImage : null;
           palette.forEach((color,i)=>stage.style.setProperty('--nf-c'+i,color));
           if (crossfade) {

@@ -174,7 +174,7 @@
     },
 
     playAt(i) {
-      if (i >= 0 && i < this.queue.length) this._load(i, true);
+      if (i >= 0 && i < this.queue.length) this._load(i, true, 0, null, true);
     },
 
     // Одно локальное действие. Следующая смена трека, источника или режима отменяет снимок.
@@ -269,8 +269,14 @@
       try {
         const first = initial && initial.length ? initial : await source.fetchMore();
         if (seq !== this._sourceSeq) return;
-        const tracks = this._dedupe(first, []);
+        // A provider switch replaces recommendations, never the songs the
+        // listener explicitly queued, including edits made during the fetch.
+        const planned = source.kind === 'wave' && this.source?.kind === 'wave' &&
+          source.provider !== this.source.provider
+          ? this.queue.slice(this.index + 1).filter(t => this._planned.has(t)) : [];
+        const tracks = this._dedupe(first, planned);
         if (!tracks.length) throw new Error('Пусто');
+        if (planned.length) tracks.splice(1, 0, ...planned);
         // До успешного ответа прежняя очередь и её управление остаются доступны.
         this.source = source;
         this.original = null;
@@ -301,6 +307,7 @@
 
     _ensureBuffer() {
       if (!this.endless || this._waitingSource || this.queue.length - this.index > 3) return;
+      if (this.source.filterTask) return this.source.filterTask;
       if (!this._fetching) {
         const seq = this._sourceSeq;
         this._fetching = this._fillBuffer(seq, this.source).finally(() => {
@@ -311,10 +318,12 @@
     },
 
     async _fillBuffer(seq, src) {
+      const revision = src.revision;
       try {
         for (let tries = 0; tries < 3; tries++) {
           const more = this._dedupe(await src.fetchMore());
           if (seq !== this._sourceSeq || src !== this.source) return;
+          if (revision !== src.revision) return src.filterTask;
           if (more.length) {
             this.queue.push(...more);
             this.emit('queue');
@@ -445,11 +454,13 @@
       this.emit('loading', false);
     },
 
-    async _load(i, autoplay, startAt = 0, retryDelay = null) {
+    async _load(i, autoplay, startAt = 0, retryDelay = null, selected = false) {
       this._cancelSource();
       const token = ++this._loadToken;
       this.index = i;
       // После перехода через ручной блок он больше не должен всплывать при смене режима.
+      // MyFlow must still know this was a manual choice when 'track' is emitted.
+      this._flowPlanned = selected || this._planned.has(this.queue[i]) ? this.queue[i] : null;
       if (this._planned.delete(this.queue[i])) this._priorityVersion++;
       this._retried = false;
       const t = this.queue[i];
@@ -586,7 +597,7 @@
         if (audio.paused) this.play();
         return;
       }
-      this._load(this.index - 1, true);
+      this.playAt(this.index - 1);
     },
 
     _position() {

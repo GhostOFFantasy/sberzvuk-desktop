@@ -3,11 +3,19 @@ window.FlowUI=(()=>{
   const {modes,parse,match,brief}=FlowCore;
   const f=MyFlow;
   const err=e=>toast(e?.message||String(e)||'Не удалось настроить подбор',{error:true});
-  const save=p=>f.change(p).catch(err);
+  const save=p=>f.change(p).catch(error=>{err(error);window.dispatchEvent(new CustomEvent('zg:flow'))});
   const title=t=>artistsText(t.artists)+' · '+t.title;
   const button=(act,ico,label,extra='')=>`<button type="button" class="ft-action" data-ft="${act}" ${extra}>${icon(ico)}<span>${esc(label)}</span></button>`;
   const reason=t=>{
     const row=t?._flow;
+    const cues={
+      mood:'По тембру и энергии эта песня близка к музыке, которую вы только что слушали.',
+      period:'Раньше вы часто слушали этого исполнителя. Поток возвращает его музыку в подборку.',
+      arc:'Трек помогает плавно сменить интенсивность музыки в очереди.',
+      explore:'Пробуем нового для вашего профиля исполнителя. Если понравится, поток чаще предложит похожие находки.'
+    };
+    if(cues[row?.cue])return cues[row.cue];
+    if(row?.restored&&['radio','related'].includes(row.why))return 'Эта песня осталась среди подходящих рекомендаций с прошлого раза.';
     const seed=row?.title?'«'+row.title+'»':'ваши недавние треки';
     return ({
       sound:'Локальная нейросеть нашла сходство в звучании с треками, которые вам нравятся или выбраны для потока. Подбор учитывает тембр, инструменты и ритм.',
@@ -17,6 +25,10 @@ window.FlowUI=(()=>{
       explore:'Редкая находка из рекомендаций Звука за пределами популярных песен.',
       liked:'Вы уже добавили эту песню в любимые.',
       old:'Песня из вашей истории прослушиваний.',
+      fresh:'Релиз последних двух месяцев. Поток пробует новую музыку с учётом ваших предпочтений.',
+      catalog:'Этот трек попал в поток из дискографии исполнителя '+seed+'.',
+      playlist:'Трек найден в одном из ваших плейлистов.',
+      shelf:'Песня из тематической подборки Звука.',
       import:'Эта песня есть в списке, который вы импортировали в профиль потока.',
       artist:'Вы слушали этого исполнителя или добавляли его музыку в коллекцию.',
       session:'Вы недавно слушали или отметили музыку этого исполнителя.'
@@ -43,22 +55,28 @@ window.FlowUI=(()=>{
   }
   function why(t){
     const val=t._flow;
+    const types={close:'Близкое звучание',artist:'Новый исполнитель',neighbor:'Смежное направление',rare:'Неожиданный выбор',fresh:'Свежий релиз',return:'Давно не звучало',library:'Знакомая музыка'};
     const el=dialog('Почему этот трек?',`<div class="ft-song"><div>${icon('note')}</div>
       <div><strong>${esc(t.title)}</strong><small>${esc(artistsText(t.artists))}</small></div></div>
       <p class="ft-why">${esc(reason(t))}</p>
-      ${val?`<div class="ft-tags"><span>${esc(modes[val.mode]?.[0]||f.mode)}</span><span>${val.known?'Знакомое':'Открытие'}</span>${val.similar!=null?'<span>Учтено звучание</span>':''}</div>`:''}
-      <div class="ft-foot">${button('profile','eq','Профиль потока')}${button('close','check','Понятно','data-primary')}</div>`);
+      ${val?`<div class="ft-tags"><span>${esc(modes[val.mode]?.[0]||f.mode)}</span><span>${esc(types[val.category]||(val.known?'Знакомое':'Открытие'))}</span>${val.similar!=null?'<span>Учтено звучание</span>':''}</div>`:''}
+      <div class="ft-foot">${button('profile','eq','Профиль Nova')}${button('close','check','Понятно','data-primary')}</div>`);
     el.querySelector('[data-ft="profile"]').onclick=()=>profile().catch(err);
   }
-  const texts={more:'Будет больше похожей музыки',less:'Будет меньше похожей музыки',later:'Скрыто на сутки',block:'Песня скрыта в потоке',artist:'Исполнитель скрыт в потоке'};
+  const texts={more:'Будет больше похожей музыки',less:'Будет меньше похожей музыки',later:'Скрыто на сутки',block:'Песня скрыта в Nova',artist:'Исполнитель скрыт в Nova'};
   async function mark(t,k,artist){
-    await f.feedback(t,k,artist);
-    const c=f.state?.choices?.[0];
-    const undo=['artist','later','block'].includes(k)&&c;
+    const c=await f.feedback(t,k,artist);
+    if(!c)return;
+    const undo=!!c.target;
     toast(texts[k],{iconName:'wave',ms:4800,...(undo?{action:'Отменить',onAction:()=>f.refresh('allow',{target:c.target}).catch(err)}:{})});
   }
   function menu(t){
     const feedback=(label,icon,kind,artist)=>({label,icon,onClick:()=>mark(t,kind,artist).catch(err)});
+    // The service queue has no local recommendation to rate.
+    if(Player.source?.kind==='wave'&&Player.source.provider==='zvuk'){
+      return [...(!f.private?[{label:'Похожее в Nova',icon:'wave',onClick:()=>f.startSimilar(t).catch(err)}]:[]),
+        {label:'Профиль Nova',icon:'user',onClick:()=>profile().catch(err)}];
+    }
     return [
       ...(t._flow?[{label:'Почему этот трек?',icon:'compass',onClick:()=>why(t)}]:[]),
       ...(!f.private?[
@@ -67,224 +85,304 @@ window.FlowUI=(()=>{
         {sep:true},feedback('Не сейчас · на сутки','clock','later'),feedback('Не предлагать трек','close','block'),
         ...(t.artists||[]).filter(a=>a.id).slice(0,4).map(a=>feedback('Не предлагать · '+a.title,'mic','artist',a))
       ]:[]),
-      {label:f.private?'Приватное прослушивание':'Профиль потока',icon:f.private?'lock':'settings',onClick:()=>profile().catch(err)}
+      {label:f.private?'Приватное прослушивание':'Профиль Nova',icon:f.private?'lock':'settings',onClick:()=>profile().catch(err)}
     ];
   }
-  const quick=['auto','discover','favorites'];
-  function shortcuts(){
-    return `<div class="nh-moods ft-shortcuts" role="group" aria-label="Режим потока">
-      ${quick.map(k=>`<button type="button" data-mode="${k}" title="${esc(modes[k][1])}">${icon(modes[k][2])}${modes[k][0]}</button>`).join('')}
-      <button type="button" data-ft="modes" aria-haspopup="menu" aria-label="Все режимы подбора">Ещё ${icon('chevronDown')}</button>
-      <button type="button" data-ft="resume" hidden>${icon('lock')}Вернуть подбор</button>
-    </div>`;
+  const selected=()=>App.settings.flowProvider==='zvuk'?'zvuk':'nova';
+  const nameOf=provider=>provider==='zvuk'?'Звук':'Nova';
+  const sourceName=(s=Player.source)=>nameOf(s?.kind==='wave'?s.provider:selected());
+  function selectProvider(provider){
+    if(!['nova','zvuk'].includes(provider)||App.settings.flowProvider===provider)return;
+    const before=selected();
+    App.settings.flowProvider=provider;
+    const notify=()=>window.dispatchEvent(new CustomEvent('zg:flow'));
+    notify();
+    return window.zvuk.settings.set({flowProvider:provider}).then(ok=>{
+      if(ok===false)throw Error('Не удалось сохранить выбор потока');
+    }).catch(error=>{
+      if(selected()===provider){App.settings.flowProvider=before;notify()}
+      err(error);
+    });
   }
-  function playing(){
-    return `<div class="ft-now" hidden>
-      ${button('why','compass','Почему этот трек?')}
-      ${button('more','plus','Больше такого')}
-      ${button('less','minus','Меньше такого')}
-    </div>`;
-  }
-  function editor(){
-    const group=(key,name,list)=>`<div class="ft-group"><h3>${name}</h3><div role="group" aria-label="${name}">
-      ${list.map(o=>`<button type="button" data-act="wave-set" data-key="${key}" data-val="${o.id}">${icon(o.icon)}${o.label}</button>`).join('')}</div></div>`;
-    return `<section class="ft-editor" aria-label="Подбор музыки">
-      ${playing()}
-      <div class="ft-head"><h2 tabindex="-1">Режим подбора</h2>
-        <button class="ft-top-link" type="button" data-ft="profile">${icon('user')}Профиль потока</button>
-        <button class="ft-top-link" type="button" data-flow-toggle="audio" aria-label="Сходство по звучанию">${icon('wave')}<span></span></button>
-        <button class="ft-privacy" type="button" data-flow-toggle="private">${icon('lock')}Приватный режим<i></i></button>
+  function page(){
+    const provider=(id,ico,sub)=>`<button type="button" data-provider-choice="${id}" aria-pressed="${selected()===id}">${icon(ico)}
+      <span><b>${nameOf(id)} ${icon('check')}</b><small>${sub}</small></span></button>`;
+    const options=list=>list.map(o=>`<option value="${esc(o.id)}">${esc(o.label)}</option>`).join('');
+    const field=(k,title,list)=>`<label class="fd-field">${title}<span><select data-filter="${k}">${options(list)}</select>${icon('chevronDown')}</span></label>`;
+    return `<section class="fd-page">
+      <header class="fd-header"><h1>Мой поток</h1>
+        <button type="button" class="fd-tune" data-ft="configure" aria-controls="fd-settings" aria-expanded="false">${icon('eq')}<span>Настроить</span></button>
+      </header>
+      <div class="fd-switch" role="group" aria-label="Кто подбирает музыку">
+        ${provider('nova','sparkle','Учитывает ваш вкус и звучание песен')}
+        ${provider('zvuk','wave','Песни и порядок выбирает Звук')}
       </div>
-      <div class="ft-info" role="status" hidden></div>
-      <div class="ft-grid" role="group" aria-label="Режим подбора">
-        ${Object.entries(modes).map(([k,[name,text,ico]])=>`<button type="button" data-mode="${k}">
-          <span class="ft-emblem">${icon(ico)}</span>
-          <span><b>${name}</b><small>${text}</small></span><span class="ft-tick">${icon('check')}</span></button>`).join('')}
+      <div class="nf-stage" data-provider="${selected()}">
+        <div class="nf-deck">
+          <div class="nf-art nf-scene" aria-hidden="true"><div class="nf-light"></div><div class="nf-light nf-afterglow"></div><canvas></canvas></div>
+          <button type="button" class="nf-play" data-act="wave-toggle" aria-describedby="fd-summary">${icon('play')}<span class="fd-caption"></span></button>
+          <div id="fd-summary" class="fd-summary" role="status"></div>
+        </div>
       </div>
-      <div class="ft-mix">
-        <div><label for="ft-balance">Баланс музыки</label><small id="ft-note"></small></div>
-        <div class="ft-control"><span>Знакомое</span><input id="ft-balance" type="range" min="0" max="100" step="5" aria-describedby="ft-note" aria-label="Приоритет новой музыки"><span>Новое</span>
-          <output for="ft-balance"></output></div>
-        <button type="button" data-ft="balance" title="Вернуть баланс к 50%" aria-label="Вернуть баланс к 50%">${icon('repeat')}</button>
-      </div>
-      <details class="ft-filters">
-        <summary>${icon('eq')}<b>Фильтры</b><span></span>${icon('chevronDown')}</summary>
-        ${group('mood','Настроение',UI.MOODS)}${group('lang','Язык',UI.LANGS)}${group('pop','Популярность',UI.POPS)}
-        <div class="ft-group"><h3>Жанры</h3><div role="group" aria-label="Жанры">
-          <button type="button" data-act="wave-genre" data-val="__clear">Все</button>
-          ${UI.GENRES.map(([id,name])=>`<button type="button" data-act="wave-genre" data-val="${id}">${name}</button>`).join('')}
-        </div></div>
-        <button type="button" data-ft="unfilter">Сбросить фильтры</button>
-        <p>С фильтрами поток подбирает музыку из выдачи Звука. Сбросьте их, чтобы добавить песни из истории, коллекции и радио исполнителей.</p>
-      </details>
+      <section id="fd-settings" hidden aria-labelledby="fd-title">
+        <div class="fd-sheet">
+          <h2 id="fd-title"></h2>
+          <div class="fd-personal">
+            <label class="fd-field">Что хочется послушать?
+              <span><select id="fd-mode" aria-describedby="fd-hint">${options(Object.entries(modes).map(([id,[label]])=>({id,label})))}</select>${icon('chevronDown')}</span>
+            </label>
+            <p id="fd-hint"></p>
+            <div class="fd-balance">
+              <div><label for="ft-balance">Сколько нового</label><output for="ft-balance"></output></div>
+              <input id="ft-balance" type="range" min="0" max="100" step="5" aria-describedby="fd-range-ends">
+              <div id="fd-range-ends"><span>Больше знакомого</span><span>Больше нового</span></div>
+            </div>
+          </div>
+          <div class="fd-service">
+            ${field('mood','Настроение',UI.MOODS)}
+            <div class="fd-field">Жанры<details class="fd-genres"><summary aria-label="Выбрать жанры"><span></span>${icon('chevronDown')}</summary>
+              <div role="group" aria-label="Жанры">${UI.GENRES.map(([id,label])=>`<button type="button" data-genre="${esc(id)}" aria-pressed="false">${esc(label)}</button>`).join('')}
+              <button type="button" data-ft="all-genres">Все жанры</button></div></details></div>
+            ${field('lang','Язык',UI.LANGS)}${field('pop','Популярность',UI.POPS)}
+          </div>
+          <p class="fd-unavailable" hidden></p>
+          <div class="fd-actions"><button type="button" data-ft="reset-selection">Сбросить</button>
+            <button type="button" data-ft="done">Готово</button></div>
+        </div>
+      </section>
     </section>`;
   }
-  const describeFilters=()=>Object.keys(UI.waveOptions()).length?UI.waveSummary().replace(/^Настроено: /,''):'';
+  function filterSummary(){
+    const text=Object.keys(UI.waveOptions()).length?UI.waveSummary().replace(/^Настроено: /,''):'';
+    return text?text[0].toUpperCase()+text.slice(1):'Без фильтров';
+  }
   function syncNav(){
     const nav=document.getElementById('flowNavMode');
     if(!nav)return;
-    nav.hidden=!f.available;
-    nav.textContent=f.private?'Приватно':f.state?.prefs.mode==='same'?'Похожие':f.mode;
-    nav.closest('button').title='Мой поток · '+f.mode;
+    nav.hidden=false;
+    nav.textContent=nameOf(selected());
+    nav.closest('button').title='Мой поток · '+nav.textContent;
   }
   window.addEventListener('zg:flow',syncNav);
   function connect(root,signal){
     if(!root)return;
-    const one=q=>root.querySelector(q);
-    const all=q=>root.querySelectorAll(q);
-    const range=one('#ft-balance');
-    const now=one('.ft-now');
-    let last=null;
+    const one=q=>root.querySelector(q),all=q=>root.querySelectorAll(q);
+    const stage=one('.fd-page .nf-stage'),sheet=one('#fd-settings'),toggle=one('[data-ft=configure]');
+    const range=one('#ft-balance'),mode=one('#fd-mode'),play=one('.nf-play');
+    const scene=stage?FlowScene.mount(stage,signal):null;
+    const set=(el,text)=>{if(el&&el.textContent!==text)el.textContent=text};
+    const put=(q,text)=>{const el=one(q);if(el){set(el,text);el.title=text}};
     function fill(n){
       range.value=n;
       range.style.setProperty('--pct',n+'%');
       range.setAttribute('aria-valuetext','Приоритет новой музыки '+n+'%');
-      one('.ft-control output').value=n+'%';
+      set(one('.fd-balance output'),n+'%');
     }
-    const put=(sel,value)=>{
-      const el=one(sel);
-      if(el&&el.textContent!==value)el.title=el.textContent=value;
-    };
-    function syncSong(){
-      if(!now)return;
-      const t=Player.source?.kind==='wave'?Player.current:null;
-      now.hidden=!t||!f.available||f.private;
-      last=t;
-      for(const b of now.querySelectorAll('[data-ft]')){
-        b.hidden=!f.available||(b.dataset.ft==='why'?!t?._flow:f.private);
-        b.title=b.textContent.trim();b.setAttribute('aria-label',b.title);
+    function syncPlayer(){
+      if(!stage)return;
+      const provider=selected(),own=Player.source?.kind==='wave'&&(Player.source.provider||'nova')===provider;
+      const live=own&&Player.playing,waiting=!!Player._waitingSource;
+      const other=!own&&Player.source?.kind==='wave'&&Player.playing;
+      const name=nameOf(provider);
+      const offline=own&&Player.waitingForNetwork;
+      const caption=waiting?'Подбираем музыку…':offline?'Отменить автопродолжение':live?'Пауза':other?'Перейти на '+name:own&&Player.current?'Продолжить · '+name:'Слушать '+name;
+      const glyph=live||offline?'pause':'play';
+      if(play.dataset.glyph!==glyph){
+        play.dataset.glyph=glyph;play.querySelector('.i').innerHTML=ICONS[glyph];
       }
+      play.disabled=waiting;
+      play.setAttribute('aria-label',offline&&!waiting?Player.toggleLabel:caption);
+      play.setAttribute('aria-pressed',String(!!live));
+      set(one('.fd-caption'),caption);
+      const n=f.state?.prefs?.novelty??50;
+      const hint=n===50?'Знакомое и новое':n<50?'Больше знакомого':'Больше нового';
+      const desc=provider==='zvuk'?filterSummary():!f.available?'Персональный подбор недоступен':
+        f.private?'Приватный режим':f.state.prefs.mode==='auto'?'Для меня · '+hint:f.mode;
+      put('.fd-summary',offline?'Ожидаем подключения к сети':other?'Сейчас играет '+sourceName()+' · '+desc:desc);
+      stage.classList.toggle('is-live',!!live);
+      stage.dataset.provider=provider;
+      scene.update(!!live,provider==='zvuk'?(App.settings.wave?.mood||'any'):'any',provider);
     }
     function draw(){
       const ctx=f.state,ready=f.available,p=ctx?.prefs||{};
-      const priv=f.private,enabled=ready&&!priv;
-      const mode=p.mode||'auto',fixed=mode==='discover';
-      const n=fixed?100:p.novelty??50;
-      const filters=describeFilters();
-      const brief=[f.mode,enabled&&!fixed?'Новизна '+n+'%':'',filters].filter(Boolean).join('  ·  ');
+      const priv=f.private,enabled=ready&&!priv,nova=selected()==='nova';
+      const modeId=p.mode||'auto',w=App.settings.wave||{};
+      const brief=nova?'Nova · '+(priv?'Приватный режим':ready?f.mode:'Для меня'):'Звук · '+filterSummary();
       put('[data-flow-summary]',brief);
       put('[data-field="flow-mode"] .ns-label small',brief);
-      const paused=priv||f.reduced;
-      const sound=!p.audio?'Отключено':paused?'Анализ приостановлен':'Включено';
-      put('[data-flow-toggle=audio] span:not(.i)',!p.audio?'Анализ выключен':paused?'Анализ на паузе':'По звучанию');
-      put('[data-field="flow-audio"] .ns-label small',!ready?'Нужен профиль Звука':priv?'Приостановлено в приватном режиме':f.reduced?'Анализ приостановлен в режиме экономии или без сети':'Нейросеть сравнивает короткие фрагменты на этом ПК');
+      put('[data-field="flow-audio"] .ns-label small',!ready?'Нужен профиль Звука':priv?'Приостановлено в приватном режиме':f.reduced?'Анализ приостановлен для экономии ресурсов':'Nova сравнивает короткие фрагменты на этом ПК');
       put('[data-field="flow-profile"] .ns-label small',ready?'Импорт, статистика и скрытая музыка':'Нужен профиль Звука');
       all('[data-flow-toggle]').forEach(b=>{
         const k=b.dataset.flowToggle;
         b.disabled=!ready||(priv&&k==='audio');
         b.setAttribute(b.getAttribute('role')==='switch'?'aria-checked':'aria-pressed',String(!!p[k]));
-        b.title=k==='audio'?'Сходство по звучанию · '+sound:'Приостановить обучение и анализ на этом ПК';
       });
       all('[data-ft=profile]').forEach(b=>b.disabled=!ready);
-      const home=one('.ft-shortcuts');
-      if(home){
-        home.hidden=!ready;
-        one('[data-ft=resume]').hidden=!priv;
-        const more=one('[data-ft=modes]');
-        more.hidden=priv;
-        more.setAttribute('aria-pressed',String(!quick.includes(mode)));
+      if(!stage)return;
+      for(const b of all('[data-provider-choice]'))b.setAttribute('aria-pressed',String(b.dataset.providerChoice===selected()));
+      const novaHelp=!ready?'Для персонального подбора войдите в аккаунт Звука.':priv?'В приватном режиме Nova не обучается. Изменить это можно в настройках звука и плеера.':
+        p.audio?'Учитывает ваш вкус и звучание песен':'Учитывает ваши лайки и пропуски';
+      set(one('[data-provider-choice=nova] small'),priv?'Приватное прослушивание':!ready?'Нужен профиль Звука':novaHelp);
+      set(one('#fd-title'),nova?'Настроить Nova':'Настроить поток Звука');
+      one('.fd-personal').hidden=!nova||!enabled;
+      one('.fd-service').hidden=nova;
+      const notice=one('.fd-unavailable');
+      notice.hidden=!nova||enabled;
+      if(!notice.hidden)set(notice,novaHelp);
+      const same=mode.querySelector('[value=same]');
+      same.hidden=modeId!=='same';same.disabled=same.hidden;
+      mode.value=modeId;
+      const anchor=ctx?.pin||Player.current;
+      set(one('#fd-hint'),modeId==='same'&&anchor?'По треку «'+anchor.title+'»':modes[modeId]?.[1]||'');
+      one('.fd-balance').hidden=modeId==='discover';
+      if(!range.matches(':active'))fill(p.novelty??50);
+      for(const select of all('[data-filter]')){
+        select.value=w[select.dataset.filter]||'any';
+        if(select.selectedIndex<0)select.value='any';
       }
-      all('[data-mode]').forEach(b=>{
-        if(home)b.hidden=priv;
-        b.disabled=!enabled;
-        b.setAttribute('aria-pressed',String(enabled&&mode===b.dataset.mode));
-      });
-      if(range){
-        const anchor=ctx?.pin||(mode==='same'?Player.current:null);
-        put('[data-mode=same] small',enabled&&mode==='same'&&anchor?'По треку «'+anchor.title+'»':modes.same[1]);
-        const el=one('.ft-info');
-        el.hidden=enabled;
-        el.textContent=priv?'Приватный режим не сохраняет ваши действия в профиле потока. Звук ведёт историю отдельно.':
-          'Персональные режимы доступны после подключения профиля Звука. Пока можно выбрать фильтры.';
-        one('.ft-grid').hidden=one('.ft-mix').hidden=!enabled;
-        if(document.activeElement!==range||!range.matches(':active'))fill(n);
-        range.disabled=fixed||!enabled;
-        one('[data-ft=balance]').disabled=fixed||n===50;
-        put('#ft-note',fixed?'В «Открытиях» звучат только новые треки':'Влияет на следующие треки. Доля может меняться.');
-        put('.ft-filters summary span:not(.i)',filters?filters[0].toUpperCase()+filters.slice(1):'Настроение, язык, популярность и жанры');
-        one('[data-ft=unfilter]').disabled=!filters;
-        const w=App.settings.wave||{};
-        all('[data-act=wave-set]').forEach(b=>b.setAttribute('aria-pressed',String((w[b.dataset.key]||'any')===b.dataset.val)));
-        all('[data-act=wave-genre]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.val==='__clear'?!w.genres?.length:!!w.genres?.includes(b.dataset.val))));
-      }
-      syncSong();
+      const genres=Array.isArray(w.genres)?w.genres:[];
+      const labels=UI.GENRES.filter(([id])=>genres.includes(id)).map(([,label])=>label);
+      put('.fd-genres summary span',labels.join(', ')||'Все жанры');
+      for(const b of all('[data-genre]'))b.setAttribute('aria-pressed',String(genres.includes(b.dataset.genre)));
+      one('[data-ft=all-genres]').disabled=!genres.length;
+      one('[data-ft=reset-selection]').disabled=nova?(!enabled||modeId==='auto'&&p.novelty===50):!Object.keys(UI.waveOptions(w)).length;
+      syncPlayer();
+    }
+    function configure(open){
+      sheet.hidden=!open;stage.hidden=open;
+      toggle.setAttribute('aria-expanded',String(open));
+      set(toggle.querySelector('span:not(.i)'),open?'Закрыть':'Настроить');
+      one('.fd-genres').open=false;
+      if(!open)toggle.focus({preventScroll:true});
+      draw();
+    }
+    function applyFilters(patch){
+      const w={...App.settings.wave,world:'any',...patch};
+      Promise.resolve(App.saveWave(w)).catch(err);
     }
     draw();syncNav();
-    window.addEventListener('zg:flow',draw,{signal});
-    for(const name of ['offline','online','zg:performance'])window.addEventListener(name,draw,{signal});
-    if(now)Player.events.addEventListener('track',draw,{signal});
+    for(const ev of ['zg:flow','online','offline','zg:performance'])window.addEventListener(ev,draw,{signal});
+    if(stage){
+      for(const name of ['state','track','queue','loading','stream'])Player.events.addEventListener(name,syncPlayer,{signal});
+      range.addEventListener('input',()=>fill(Number(range.value)),{signal});
+      range.addEventListener('change',()=>save({novelty:Number(range.value)}),{signal});
+      mode.addEventListener('change',()=>save({mode:mode.value}),{signal});
+      for(const select of all('[data-filter]'))select.addEventListener('change',()=>applyFilters({[select.dataset.filter]:select.value}),{signal});
+      root.addEventListener('keydown',e=>{
+        if(e.key!=='Escape'||sheet.hidden)return;
+        e.preventDefault();e.stopPropagation();
+        const genres=one('.fd-genres');
+        if(genres.open)genres.open=false;else configure(false);
+      },{signal});
+    }
     root.addEventListener('click',e=>{
       const b=e.target.closest('button');
       if(!b||b.disabled)return;
       const op=b.dataset.ft,k=b.dataset.flowToggle;
       if(k)return void save({[k]:!f.state.prefs[k]});
-      if(b.dataset.mode)return void save({mode:b.dataset.mode});
-      if(op==='profile')profile().catch(err);
-      if(op==='unfilter')App.saveWave({mood:'any',lang:'any',pop:'any',genres:[]});
-      if(op==='editor'){
-        const h=one('.ft-head h2');
-        h.focus({preventScroll:true});h.scrollIntoView({block:'start',behavior:document.body.matches('.reduce-motion,.perf-eco')?'instant':'smooth'});
+      if(op==='profile')return void profile().catch(err);
+      if(!stage)return;
+      if(b.dataset.providerChoice){
+        one('.fd-genres').open=false;
+        selectProvider(b.dataset.providerChoice);
       }
-      if(op==='balance')save({novelty:50});
-      if(op==='resume')save({private:false});
-      if(op==='modes'){
-        e.stopPropagation();
-        const box=b.getBoundingClientRect();
-        openMenu(box.left,box.bottom+7,Object.entries(modes).map(([id,[label,,ico]])=>({
-          label,icon:id===f.state.prefs.mode?'check':ico,onClick:()=>save({mode:id})
-        })),{trigger:b});
+      if(op==='configure'||op==='done')configure(op==='configure'&&sheet.hidden);
+      if(op==='reset-selection'){
+        if(selected()==='nova')save({mode:'auto',novelty:50});
+        else applyFilters({mood:'any',lang:'any',pop:'any',genres:[]});
       }
-      if(op==='why'&&last)why(last);
-      if((op==='more'||op==='less')&&last)mark(last,op).catch(err);
+      if(op==='all-genres')applyFilters({genres:[]});
+      if(b.dataset.genre){
+        const genres=new Set(App.settings.wave?.genres||[]);
+        if(!genres.delete(b.dataset.genre))genres.add(b.dataset.genre);
+        applyFilters({genres:[...genres]});
+      }
     },{signal});
-    range?.addEventListener('input',()=>fill(Number(range.value)),{signal});
-    range?.addEventListener('change',()=>save({novelty:Number(range.value)}),{signal});
+  }
+  function meter(title,n,max,unit){
+    const count=Math.max(0,Math.min(max,Number(n)||0));
+    return '<div class="ft-measure"><div><b>'+title+'</b><span>'+count.toLocaleString('ru-RU')+unit+'</span></div>'+
+      '<progress aria-label="'+title+'" max="'+max+'" value="'+count+'"></progress></div>';
+  }
+  function collectionProgress(ctx){
+    const c=ctx.coverage||{};
+    const total=c.total||Math.min(20000,App.likes?.track?.size||0);
+    if(!total||ctx.prefs.private)return '';
+    const counts=(label,n)=>meter(label,n,total,' из '+total.toLocaleString('ru-RU'));
+    const note=f.reduced?'Фоновое изучение приостановлено для экономии ресурсов.':
+      ctx.prefs.audio?'Звучание изучается постепенно, пока играет музыка.':'Анализ звучания выключен.';
+    return '<div class="ft-study"><h3>Любимые треки</h3>'+counts('Учтены в профиле',c.scanned)+counts('Изучено звучание',c.sounds)+
+      '<p>'+note+'</p></div>';
+  }
+  function comparison(s){
+    if(s.prefs.private)return '';
+    const v=s.shadow||{}, n=Number(v.pairs)||0;
+    return '<details class="ft-comparison"><summary>Как меняется подбор</summary>'+
+      '<p>Плеер сравнивает два порядка одних и тех же песен. Смотрим, как часто дослушанная или сохранённая песня стояла выше пропущенной.</p>'+
+      (n?meter('С учётом настроения и открытий',v.currentPct,100,'%')+meter('Базовый порядок',v.referencePct,100,'%')+
+      '<p>Сравнено пар · '+n+' &nbsp; · &nbsp; Различий в порядке · '+(v.wins+v.losses)+'</p>'+
+      '<p>'+(n<30||v.wins+v.losses<10?'Разных примеров пока мало. ':'')+'Сравнение учитывает только прослушанные песни. На очередь оно не влияет.</p>':
+      '<p>Для сравнения включите «Для меня» без фильтров. Результат появится, когда в одной подборке будут обе реакции.</p>')+
+      '</details>';
   }
   function status(s){
+    const q=s.quality||{}, sources=s.sources||[];
+    const names={wave:'Поток Звука',related:'Похожие песни',radio:'Исполнители',archive:'Ваша музыка',explore:'Открытия'};
     const stats=s.metrics||[];
     const sum=k=>stats.reduce((v,r)=>v+(r[k]||0),0);
     const total=sum('total');
     const rate=(v,d=total)=>d?Math.round(v/d*100)+'%':'—';
     return `<section><div class="ft-section"><h3>Последние 30 дней</h3><span>${total} в потоке</span></div>
-      <div class="ft-stats">${[['Дослушано',rate(sum('full'))],['Пропуски',rate(sum('skips'))],['Новые находки',s.discoveries||0],['Повторы',sum('repeat')]].map(([k,v])=>`<div><strong>${v}</strong><small>${k}</small></div>`).join('')}</div>
+      <div class="ft-stats">${[['Дослушано',rate(sum('full'))],['Пропуски',rate(sum('skips'))],['Новые находки',s.discoveries||0],['Повторные включения',q.repeatPlays||0]].map(([k,v])=>`<div><strong>${v}</strong><small>${k}</small></div>`).join('')}</div>
       <p>${total?'Пропуском считаем ручной переход в первые 30 секунд. Дослушано — от 90% песни. Находки — новые треки, которые вы отметили или добавили в плейлист.':'Включите поток, чтобы увидеть, как часто вы дослушиваете песни и отмечаете новые находки.'}</p>
+      ${total?`<details class="ft-quality"><summary>Как вы слушаете</summary>
+        <div class="ft-statline"><b>Пропуск до 5 секунд</b><span>${rate(q.early||0)}</span></div>
+        <div class="ft-statline"><b>Повтор по выбору</b><span>${sum('repeat')}</span></div>
+        <div class="ft-statline"><b>Исполнители новых песен, дослушанных до конца</b><span>${q.artists||0}</span></div>
+        ${q.samples?`<div class="ft-statline"><b>В среднем прослушано</b><span>${q.heard}%</span></div>
+          <div class="ft-statline"><b>Дольше всего без переключения</b><span>${Math.floor(Math.round(q.run||0)/60)} мин ${Math.round(q.run||0)%60} с</span></div>
+          <p>Длительность измерена для ${q.samples} из ${total} прослушиваний. Перемотка вперёд не увеличивает долю прослушанной песни.</p>`:'<p>Средняя доля прослушивания появится после первых песен с новым алгоритмом.</p>'}
+        </details>`:''}
+      ${sources.length?`<details class="ft-quality"><summary>Откуда приходит музыка</summary>
+        ${sources.map(v=>`<div class="ft-statline"><b>${esc(names[v.source]||'Другие')}</b><span>${v.total} тр. · ${rate(v.full,v.total)} до конца · ${rate(v.skips,v.total)} пропусков</span></div>`).join('')}
+        </details>`:''}
+      ${comparison(s)}
       ${stats.length?`<details><summary>По режимам</summary>${stats.map(m=>`<div class="ft-statline"><b>${esc(modes[m.mode]?.[0]||'Поток')}</b><span>${m.total} тр. · ${rate(m.full,m.total)} до конца · ${m.new} новых</span></div>`).join('')}</details>`:''}</section>`;
   }
   async function profile(){
     await f.refresh();
     const ctx=f.state;
-    const el=dialog('Профиль потока','');
+    const el=dialog('Профиль Nova','');
     const content=el.querySelector('.ft-body');
     function paint(){
       const p=ctx.prefs;
       content.innerHTML=`<section class="ft-prefs">
-        <label><div><b>Приватное прослушивание</b><p>Плеер не обучает подбор и не анализирует звук. История и лайки в самом Звуке управляются сервисом.</p></div><input type="checkbox" role="switch" data-option="private" ${p.private?'checked':''}></label>
-        <label><div><b>Сходство по звучанию</b><p>Нейросеть на этом ПК сравнивает короткие фрагменты. До 576 КБ за песню в потоке. Сохраняются только признаки. ${f.reduced?'Сейчас анализ приостановлен.':''}</p>
-        <small>В кэше · ${ctx.sounds||0} треков</small></div><input type="checkbox" role="switch" data-option="audio" ${p.audio?'checked':''} ${p.private?'disabled':''}></label>
+        ${p.private?'<p>Приватный режим включён. Nova не записывает реакции и не анализирует звук.</p>':''}
+        <div data-flow-study>${collectionProgress(ctx)}</div>
         <div class="ft-row"><div><b>Музыка из других сервисов</b><p>${ctx.imports.length?'Учтено композиций · '+ctx.imports.length:'Загрузите список треков из Яндекс Музыки или другого плеера.'}</p></div>${button('import','upload','Импорт',p.private?'disabled':'')}</div>
         ${ctx.imports.length&&!p.private?button('forget','trash','Убрать импорт из подбора'):''}
-        <details><summary>О модели YAMNet</summary><p>Модель Google для распознавания звуков. Для Zvuk Nova веса преобразованы в ONNX и сжаты до 8 бит.</p><pre style="font:12px/1.5 monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:200px;overflow:auto" data-license></pre></details>
+        <details><summary>О модели YAMNet</summary><p>На этом ПК Nova сравнивает короткие фрагменты. Расход трафика до 576 КиБ за песню. Сохраняются только признаки звучания. В кэше · ${ctx.sounds||0} треков.</p><p>Модель Google для распознавания звуков. Для Zvuk Nova веса преобразованы в ONNX и сжаты до 8 бит.</p><pre style="font:12px/1.5 monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:200px;overflow:auto" data-license></pre></details>
       </section>${status(ctx)}
-      <section><div class="ft-section"><h3>Скрыто в потоке</h3><span>${ctx.choices.length}</span></div>
+      <section><div class="ft-section"><h3>Скрыто в Nova</h3><span>${ctx.choices.length}</span></div>
         ${ctx.choices.length?ctx.choices.map((c,i)=>`<div class="ft-row"><div><b>${esc(c.label)}</b><small>${c.kind==='artist'?'Исполнитель':c.kind==='later'?'До '+new Date(c.until*1000).toLocaleString('ru-RU'):'Композиция'}</small></div>
         ${button('allow','plus','Вернуть','data-index="'+i+'"')}</div>`).join(''):'<p>Здесь появятся треки и исполнители, которые вы скрыли через меню ⋯ → «Мой поток».</p>'}
       </section>
       <div class="ft-foot">${button('clear','trash','Сбросить профиль')}${button('close','check','Готово','data-primary')}</div>`;
     }
     paint();
+    const updateStudy=()=>{
+      if(f.state!==ctx){el.close();return}
+      const box=content.querySelector('[data-flow-study]');
+      if(box&&el.open)box.innerHTML=collectionProgress(ctx);
+    };
+    window.addEventListener('zg:flow-coverage',updateStudy);
+    el.addEventListener('close',()=>window.removeEventListener('zg:flow-coverage',updateStudy),{once:true});
     el.addEventListener('toggle',async e=>{
       const pre=e.target.querySelector?.('[data-license]');
       if(!pre||!e.target.open||pre.textContent)return;
       try{pre.textContent=await window.__TAURI__.core.invoke('flow_action',{owner:ctx.owner,op:'license',data:{}})}
       catch{pre.textContent='Apache License 2.0 · https://www.apache.org/licenses/LICENSE-2.0'}
     },true);
-    el.addEventListener('change',async e=>{
-      const k=e.target.dataset.option;
-      if(!k)return;
-      e.target.disabled=true;
-      try{await f.change({[k]:e.target.checked})}catch(error){err(error)}
-      if(el.open)paint();
-    });
     el.addEventListener('click',async e=>{
       const b=e.target.closest('[data-ft]'),op=b?.dataset.ft;
       if(!op||op==='close')return;
@@ -378,5 +476,5 @@ window.FlowUI=(()=>{
       finally{go.disabled=file.disabled=area.disabled=false}
     };
   }
-  return {connect,editor,shortcuts,menu,profile,why};
+  return {connect,page,menu,profile,why,selectProvider,sourceName};
 })();

@@ -308,7 +308,7 @@ window.HomeAtmosphere = (() => {
     const canvas = scene.querySelector('.nh-atmosphere');
     const ctx = canvas.getContext('2d');
     const front = scene.querySelector('.nh-art');
-    const pills = scene.querySelector('.nh-moods');
+    const mood = () => App.settings.flowProvider === 'zvuk' ? App.settings.wave?.mood : 'any';
     const backdrop = scene.querySelector('.nh-backdrop');
     const video = scene.querySelector('.nh-video');
     let prism = null;
@@ -317,7 +317,7 @@ window.HomeAtmosphere = (() => {
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     const dust = particles();
     const nova = NovaWallpaper.create(scene,{star,flare,aurora,wind,dust});
-    let selected = theme(App.settings.wave?.mood);
+    let selected = theme(mood());
     let rect, visible = false, running = false, t = 0, pulse = 0, last = 0, due = 0;
     let frame = 0, timer, mid = 0, high = 0, near = false;
     // Считаем только реальные пропуски на быстром дисплее. На обычных 60 Гц
@@ -425,7 +425,7 @@ window.HomeAtmosphere = (() => {
       sync();
     }
     function apply() {
-      const next = theme(pills.querySelector('[aria-pressed=true]')?.dataset.val || 'any');
+      const next = theme(mood());
       if (selected.effect === next.effect) return;
       selected = next;
       if (!prism && !isMix()) {
@@ -518,12 +518,11 @@ window.HomeAtmosphere = (() => {
     }, { root: document.getElementById('scroller') });
     const dimensions = new ResizeObserver(resize);
     const classes = new MutationObserver(sync);
-    const moods = new MutationObserver(apply);
     dimensions.observe(scene);
     dimensions.observe(scene.querySelector('.nh-actions'));
     intersection.observe(scene);
     classes.observe(document.body, { attributes: true, attributeFilter: ['class'] });
-    moods.observe(pills, { subtree: true, attributes: true, attributeFilter: ['aria-pressed'] });
+    window.addEventListener('zg:flow', apply, { signal });
     motion.addEventListener('change', sync, { signal });
     document.addEventListener('visibilitychange', () => { sync(); clock(); }, { signal });
     for (const event of ['state','track','loading']) Player.events.addEventListener(event, sync, { signal });
@@ -538,7 +537,6 @@ window.HomeAtmosphere = (() => {
       dimensions.disconnect();
       classes.disconnect();
       intersection.disconnect();
-      moods.disconnect();
       prism?.dispose();
       prism = null;
       sync();

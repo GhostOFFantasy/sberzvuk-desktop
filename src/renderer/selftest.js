@@ -5,7 +5,7 @@ export async function run(ctx) {
   const {
     params,
     closePanel, ensureTranslation, followIndicator, loadLyrics, navigate, openNowPlaying, openPanel,
-    recentTop, recentTopList, renderLyricsAll, renderQueue, setWaveFocus, showRecentTop, startMyWave,
+    recentTop, recentTopList, renderLyricsAll, renderQueue, showRecentTop,
     toggleCompact, toggleSection, trackFromRow, trackMenu,
   } = ctx;
 
@@ -202,126 +202,18 @@ export async function run(ctx) {
         && (!report.translation.available || (report.translation.enabled && report.translation.changed && report.translation.timingsPreserved));
       return finish();
     }
-    if (['galaxyonly', 'galaxypan', 'galaxyperf', 'galaxyloopfirst', 'galaxyloopmerge', 'galaxyloopmiddle', 'galaxylooplast'].includes(extra)) {
-      startMyWave();
-      AudioFX.setVolume(0);
-      Player._applyVolume = () => AudioFX.setVolume(0);
-      await wait(5200);
-      if (!document.body.classList.contains('wave-focus')) setWaveFocus(true);
-      let stats = null;
-      for (let i = 0; i < 100; i++) {
-        stats = $('.wv-hero')?._orbit3d?.getStats?.() || null;
-        if (stats?.asset === 'glb-morph-points' && stats.points === 30000) break;
-        await wait(150);
+    // Старые команды снимков «орбиты» теперь открывают экран двух потоков.
+    if (['flowproviders', 'waveplay', 'waveplaywide', 'waveconsole', 'wavenarrow', 'wavecalm', 'wavefx',
+      'galaxyonly', 'galaxypan', 'galaxyperf', 'galaxyloopfirst', 'galaxyloopmerge', 'galaxyloopmiddle',
+      'galaxylooplast', 'gravityhome', 'gravitywave', 'gravityplay', 'zerogravity', 'eclipse', 'eclipse-empty',
+      'ringseek', 'waverings', 'wavefocus', 'wavefocusfx', 'orbit3d', 'orbit3dzoom', 'orbit3dfallback'].includes(extra)) {
+      try {
+        const report = await auditFlow(extra, navigate, wait);
+        console.warn('SELFTEST flowproviders: ' + JSON.stringify(report));
+      } catch (error) {
+        console.warn('SELFTEST flowproviders: ' + JSON.stringify({ pass: false, error: error.message }));
       }
-      if (extra === 'galaxypan') {
-        const before = $('.wv-hero')._orbit3d.getStats();
-        const rect = $('.wv-hero canvas').getBoundingClientRect();
-        const x = rect.left + rect.width * .55, y = rect.top + rect.height * .48;
-        await window.zvuk.debug.mouse(x, y);
-        await window.zvuk.debug.mouse(x, y, 'rightPressed');
-        for (let step = 1; step <= 5; step++) {
-          await window.zvuk.debug.mouse(x + step * 14, y - step * 7, 'rightDrag');
-          await wait(35);
-        }
-        await window.zvuk.debug.mouse(x + 70, y - 35, 'rightReleased');
-        await wait(600);
-        const after = $('.wv-hero')._orbit3d.getStats();
-        const distance = Math.hypot(...(after.cameraTarget || [0, 0, 0]).map((value, index) => value - (before.cameraTarget || [0, 0, 0])[index]));
-        const report = { panEnabled: after.panEnabled, distance, before: before.cameraTarget, after: after.cameraTarget };
-        report.pass = report.panEnabled && distance > .02;
-        console.warn('SELFTEST galaxypan: ' + JSON.stringify(report));
-        return window.zvuk.screenshotReady(300);
-      }
-      if (extra === 'galaxyperf') {
-        Custom.set({ scale: 1.25 }, false);
-        await window.zvuk.debug.resize(980, 640);
-        await wait(1400);
-        const orbit = $('.wv-hero')._orbit3d;
-        const before = orbit.getStats();
-        const intervals = [];
-        const longTasks = [];
-        const observer = new PerformanceObserver((list) => longTasks.push(...list.getEntries().map((entry) => entry.duration)));
-        try { observer.observe({ type: 'longtask', buffered: false }); } catch {}
-        let previous = 0;
-        let sampling = true;
-        const sample = (now) => {
-          if (!sampling) return;
-          if (previous) intervals.push(now - previous);
-          previous = now;
-          requestAnimationFrame(sample);
-        };
-        requestAnimationFrame(sample);
-        const started = performance.now();
-        await wait(6000);
-        sampling = false;
-        observer.disconnect();
-        const after = orbit.getStats();
-        const elapsed = performance.now() - started;
-        const sorted = intervals.slice(1).sort((a, b) => a - b);
-        const panelRect = $('.wv-copy').getBoundingClientRect();
-        const insidePanel = (r) => r.left >= panelRect.left - 2 && r.right <= panelRect.right + 2 && r.top >= panelRect.top - 2 && r.bottom <= panelRect.bottom + 2;
-        const titleRange = document.createRange();
-        titleRange.selectNodeContents($('.wv-title'));
-        const canvasRect = $('.wv-3d-canvas').getBoundingClientRect();
-        const layout = {
-          titleFontCompact: parseFloat(getComputedStyle($('.wv-title')).fontSize) <= 36,
-          titleInside: insidePanel(titleRange.getBoundingClientRect()),
-          coverInside: insidePanel($('.wv-now img').getBoundingClientRect()),
-          controlsInside: $$('.wv-focus-transport, .wv-focus-volume, .wv-focus-seek').every((el) => insidePanel(el.getBoundingClientRect())),
-          canvasInside: canvasRect.left >= -2 && canvasRect.right <= innerWidth + 2 && canvasRect.top >= -2 && canvasRect.bottom <= innerHeight + 2,
-        };
-        const report = {
-          layout,
-          asset: after.asset, points: after.points, uncapped: after.uncapped, nativeFps: after.nativeFps, frameSkip: after.frameSkip, effectiveFpsCap: after.effectiveFpsCap,
-          renderedFps: (after.frames - before.frames) * 1000 / elapsed,
-          measuredFps: after.measuredFps, frameP95: after.frameP95, frameMax: after.frameMax, renderMs: after.renderMs,
-          rafP95: sorted[Math.floor(sorted.length * .95)], rafMax: Math.max(...sorted), longTasks,
-          animationAdvanced: after.galaxyTime - before.galaxyTime,
-        };
-        const frameLimit = after.nativeFps > 100 ? 12 : 20;
-        report.pass = report.asset === 'glb-morph-points' && report.points === 30000 && report.uncapped === true && after.fpsCap === 0 && after.frameSkip === 1 &&
-          after.effectiveFpsCap === after.nativeFps && report.nativeFps > 0 && report.renderedFps >= after.nativeFps * .85 &&
-          report.frameP95 <= frameLimit && report.rafP95 <= frameLimit && report.longTasks.length === 0 && report.animationAdvanced > 0 && Object.values(report.layout).every(Boolean);
-        console.warn(`SELFTEST galaxyperf: ${JSON.stringify(report)}`);
-        return window.zvuk.screenshotReady(350);
-      }
-      if (extra !== 'galaxyonly') {
-        const seconds = extra === 'galaxyloopfirst' ? 0 : extra === 'galaxyloopmerge' ? 8 : extra === 'galaxyloopmiddle' ? 24 : 48;
-        const capture = $('.wv-hero')._orbit3d.captureAt(seconds);
-        console.warn('GALAXY_CAPTURE: ' + JSON.stringify(capture));
-        return window.zvuk.screenshotReady(100);
-      }
-        await wait(5200);
-        const before = $('.wv-hero')?._orbit3d?.getStats?.() || {};
-        await wait(3600);
-        const after = $('.wv-hero')?._orbit3d?.getStats?.() || {};
-        const exitRect = $('#waveFocusBtn').getBoundingClientRect();
-        const report = {
-          asset: after.asset,
-          points: after.points,
-          worldCount: after.worldCount,
-          energy: +(after.galaxyEnergy || 0).toFixed(3),
-          animationAdvanced: (after.galaxyTime || 0) > (before.galaxyTime || 0),
-          calls: after.calls,
-          renderMs: +(after.renderMs || 0).toFixed(2),
-          minZoomDistance: after.minZoomDistance,
-          pixelRatio: after.pixelRatio,
-          pixels: after.pixels,
-          fpsCap: after.fpsCap,
-          uncapped: after.uncapped === true,
-          measuredFps: +(after.measuredFps || 0).toFixed(1),
-          frameP95: +(after.frameP95 || 0).toFixed(1),
-          frameMax: +(after.frameMax || 0).toFixed(1),
-          framesOver25: after.framesOver25,
-          frameSamples: after.frameSamples,
-          exitRight: Math.round(exitRect.right),
-          exitClear: exitRect.right <= innerWidth - 138,
-          debug: after.debug,
-        };
-        report.pass = report.asset === 'glb-morph-points' && report.points === 30000 && report.worldCount === 0 && report.energy > 0 && report.animationAdvanced && report.minZoomDistance <= 2 && report.exitClear && report.fpsCap === 0 && report.uncapped && report.measuredFps >= 50;
-        console.warn('SELFTEST galaxyonly: ' + JSON.stringify(report));
-        return window.zvuk.screenshotReady(500);
+      return window.zvuk.screenshotReady(500);
     }
     if (extra === 'queuemodes') {
       const saved = { queue: Player.queue, original: Player.original, index: Player.index, source: Player.source, shuffle: Player.shuffle, load: Player._load };
@@ -1408,9 +1300,9 @@ export async function run(ctx) {
       };
       try {
         const cases = [
-          ['home', {}, '#homeRing'],
+          ['home', {}, '.nh-scene [data-flow-summary]'],
           ['popular', {}, '#topList .tr'],
-          ['wave', {}, '#waveCosmos'],
+          ['wave', {}, '#flow-taste .nf-stage .nf-play'],
           ['pulse', {}, '.pulse-loading'],
           ['search', {}, '#searchWaves', () => !$('#searchWaves .skel')],
           ['search', { q: 'Imagine' }, '#view .tr'],
@@ -2859,34 +2751,16 @@ export async function run(ctx) {
       result.saved = saved.performanceMode === 'eco';
       navigate('wave');
       await wait(650);
-      if (Player.source?.kind !== 'wave' || !Player.playing) $('#waveOrb').click();
-      for (let i = 0; i < 72 && (!Player.current || Player.audio.paused); i++) await wait(250);
-      const r = $('#waveFocusBtn').getBoundingClientRect();
-      const x = r.left + r.width / 2;
-      const y = r.top + r.height / 2;
-      for (let attempt = 0; attempt < 2 && !document.body.classList.contains('wave-focus'); attempt++) {
-        await window.zvuk.debug.mouse(x, y);
-        await window.zvuk.debug.mouse(x, y, 'mousePressed');
-        await window.zvuk.debug.mouse(x, y, 'mouseReleased');
-        await wait(350);
-      }
-      for (let i = 0; i < 70 && !($('.wv-hero')?._orbit3d?.getStats().frames > 4); i++) await wait(150);
-      const orbit = $('.wv-hero')?._orbit3d;
-      if (orbit) {
-        const fullDpr = orbit.getStats().pixelRatio;
-        App.setPerformanceMode('eco');
-        await wait(250);
-        result.eco = orbit.getStats().performanceMode === 'eco' && orbit.getStats().pixelRatio === fullDpr;
-        App.setPerformanceMode('full');
-        await wait(250);
-        result.full = orbit.getStats().performanceMode === 'full' && orbit.getStats().pixelRatio === fullDpr;
-        App.setPerformanceMode('high');
-        result.legacy = App.settings.performanceMode === 'full';
-        App.setPerformanceMode('balanced');
-        result.legacy = result.legacy && App.settings.performanceMode === 'auto';
-      } else {
-        result.eco = result.full = result.legacy = false;
-      }
+      const canvas = $('.nf-stage canvas');
+      result.eco = result.eco && !!canvas?.clientWidth && canvas.width <= canvas.clientWidth + 1;
+      App.setPerformanceMode('full', false);
+      await wait(350);
+      result.full = result.full && document.body.classList.contains('perf-full') &&
+        !!canvas?.isConnected && canvas.width * canvas.height <= 782000;
+      App.setPerformanceMode('high', false);
+      result.legacy = App.settings.performanceMode === 'full';
+      App.setPerformanceMode('balanced', false);
+      result.legacy = result.legacy && App.settings.performanceMode === 'auto';
       App.setPerformanceMode(initial);
       navigate('settings', { settingsTab: 4 });
       await wait(500);
@@ -3300,421 +3174,6 @@ export async function run(ctx) {
       console.warn(`SELFTEST fake key: ok=${r.ok} msg=${r.ok ? '' : r.error.message.length + 'chars'} code=${r.ok ? '' : r.error.code}`);
       $('.vz-gear') && $('.vz-gear').click();
       await wait(700);
-    } else if (extra === 'ringseek') {
-      // Реальная мышь и клавиатура на эллиптической шкале: нажатие, перетаскивание, Home и стрелки.
-      localStorage.setItem('zg.waveScene', 'rings');
-      if ($('#waveCosmos').dataset.scene !== 'rings') App.rerender();
-      await wait(1200);
-      AudioFX.setVolume(0);
-      Player._applyVolume = () => AudioFX.setVolume(0);
-      if (Player.source?.kind !== 'wave' || !Player.playing) $('#waveOrb').click();
-      for (let i = 0; i < 60 && (!Player.current || !isFinite(Player.audio.duration) || Player.audio.paused); i++) await wait(250);
-      await wait(700);
-      const ring = $('#waveRingSeek');
-      const visible = Boolean(ring?._ringGeometry?.duration) && getComputedStyle(ring).pointerEvents === 'auto' && ring.tabIndex === 0;
-      ring.focus({ preventScroll: true });
-      ring.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
-      await wait(100);
-      const home = Math.abs(Player.audio.currentTime) < 1;
-      ring.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-      await wait(100);
-      const arrow = Math.abs(Player.audio.currentTime - 5) < 1;
-      const point = (fraction) => {
-        const g = ring._ringGeometry;
-        const r = ring.getBoundingClientRect();
-        const a = -Math.PI / 2 + fraction * Math.PI * 2;
-        const x = Math.cos(a) * g.r;
-        const y = Math.sin(a) * g.r * g.flat;
-        return { x: r.left + g.x + x * Math.cos(g.tilt) - y * Math.sin(g.tilt), y: r.top + g.y + x * Math.sin(g.tilt) + y * Math.cos(g.tilt) };
-      };
-      const mouse = async (p, type) => window.zvuk.debug.mouse(p.x, p.y, type);
-      let p = point(0.25);
-      await mouse(p);
-      await mouse(p, 'mousePressed');
-      await mouse(p, 'mouseReleased');
-      await wait(150);
-      const clicked = Math.abs(Player.audio.currentTime - Player.audio.duration * 0.25) < 1.5;
-      p = point(0.48);
-      await mouse(p);
-      await mouse(p, 'mousePressed');
-      for (let i = 1; i <= 8; i++) {
-        await mouse(point(0.48 + i * 0.0125), 'mouseDragged');
-        await wait(25);
-      }
-      await mouse(point(0.58), 'mouseReleased');
-      await wait(150);
-      const dragged = Math.abs(Player.audio.currentTime - Player.audio.duration * 0.58) < 1.5;
-      const playBefore = Player.playing;
-      const center = point(0);
-      const g = ring._ringGeometry;
-      const rect = ring.getBoundingClientRect();
-      center.x = rect.left + g.x;
-      center.y = rect.top + g.y;
-      await mouse(center);
-      await mouse(center, 'mousePressed');
-      await mouse(center, 'mouseReleased');
-      await wait(100);
-      const centerButton = Player.playing !== playBefore;
-      if (!Player.playing) $('#waveOrb').click();
-      Player.seek(Player.audio.duration * 0.42);
-      await wait(600);
-      console.warn(`SELFTEST ringseek: visible=${visible} home=${home} arrow=${arrow} clicked=${clicked} dragged=${dragged} centerButton=${centerButton} progress=${(Player.audio.currentTime / Player.audio.duration).toFixed(2)} duration=${Player.audio.duration.toFixed(1)} radius=${ring._ringGeometry.r.toFixed(1)}`);
-    } else if (extra === 'waverings') {
-      // Единственная оконная тема не зависит от устаревшего сохранённого выбора.
-      localStorage.setItem('zg.waveScene', 'tide');
-      App.rerender();
-      await wait(1200);
-      const rings = $('#waveCosmos').dataset.scene === 'rings' && $('.wv-portal-label').textContent.includes('Кольца Сатурна');
-      const noToggle = !$('#waveSceneBtn') && !$('[data-act="wave-scene"]');
-      $('.nav-item[data-view="home"]').click();
-      await wait(1500);
-      const homeRings = $('#homeRing')?.dataset.scene === 'rings' && $('.home-wave-signature').textContent === 'Кольца Сатурна';
-      $('.nav-item[data-view="wave"]').click();
-      await wait(1200);
-      console.warn(`SELFTEST waverings: rings=${rings} noToggle=${noToggle} homeRings=${homeRings} scene=${$('#waveCosmos').dataset.scene} label=${$('.wv-portal-label').textContent}`);
-    } else if (extra === 'wavefocus') {
-      // Погружение: настоящий клик, полный экран, выход по Esc и повторный вход.
-      const clickFocus = async () => {
-        const r = $('#waveFocusBtn').getBoundingClientRect();
-        const x = r.left + r.width / 2;
-        const y = r.top + r.height / 2;
-        await window.zvuk.debug.mouse(x, y);
-        await window.zvuk.debug.mouse(x, y, 'mousePressed');
-        await window.zvuk.debug.mouse(x, y, 'mouseReleased');
-      };
-      await clickFocus();
-      await wait(700);
-      const active = document.body.classList.contains('wave-focus');
-      const consoleOff = getComputedStyle($('.wv-console')).display === 'none';
-      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-      await wait(300);
-      const escaped = !document.body.classList.contains('wave-focus');
-      await clickFocus();
-      await wait(1000);
-      const restored = document.body.classList.contains('wave-focus');
-      console.warn(`SELFTEST wavefocus: active=${active} consoleOff=${consoleOff} escaped=${escaped} restored=${restored} full=${Boolean(document.fullscreenElement)} scene=${$('#waveCosmos').dataset.scene} hero=${Math.round($('.wv-hero').clientHeight)} viewport=${$('#scroller').clientHeight}`);
-    } else if (extra === 'orbit3dzoom') {
-      AudioFX.setVolume(0);
-      Player._applyVolume = () => AudioFX.setVolume(0);
-      if (Player.source?.kind !== 'wave' || !Player.playing) $('#waveOrb').click();
-      for (let i = 0; i < 72 && (!Player.current || Player.audio.paused); i++) await wait(250);
-      const clickFocus = async () => {
-        const r = $('#waveFocusBtn').getBoundingClientRect();
-        const x = r.left + r.width / 2;
-        const y = r.top + r.height / 2;
-        await window.zvuk.debug.mouse(x, y);
-        await window.zvuk.debug.mouse(x, y, 'mousePressed');
-        await window.zvuk.debug.mouse(x, y, 'mouseReleased');
-      };
-      for (let attempt = 0; attempt < 2 && !document.body.classList.contains('wave-focus'); attempt++) {
-        await clickFocus();
-        await wait(400);
-      }
-      for (let i = 0; i < 60 && !($('.wv-hero')?._orbit3d?.getStats().frames > 4); i++) await wait(150);
-      const canvas = $('.wv-3d-canvas');
-      const rect = canvas.getBoundingClientRect();
-      for (let i = 0; i < 7; i++) {
-        canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: -240, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2, bubbles: true, cancelable: true }));
-        await wait(120);
-      }
-      await wait(900);
-      const orbit = $('.wv-hero')?._orbit3d;
-      const distance = orbit ? Math.hypot(...orbit.getStats().camera) : 0;
-      console.warn(`SELFTEST orbit3dzoom: ready=${Boolean(orbit)} distance=${distance.toFixed(2)} zoomed=${distance > 0 && distance < 8.4} wide=${rect.width > $('.wv-portal').getBoundingClientRect().width * 1.6}`);
-    } else if (extra === 'orbit3d') {
-      // Новая WebGL-сцена: реальные указатель, колесо, клавиатура, жизненный цикл и FPS.
-      AudioFX.setVolume(0);
-      Player._applyVolume = () => {
-        AudioFX.setVolume(0);
-        Player.emit('volume', { volume: Player.volume, muted: Player.muted });
-      };
-      const until = async (fn, timeout = 15000) => {
-        const started = performance.now();
-        while (performance.now() - started < timeout) {
-          try { if (fn()) return true; } catch {}
-          await wait(150);
-        }
-        return false;
-      };
-      const clickFocus = async () => {
-        const r = $('#waveFocusBtn').getBoundingClientRect();
-        const x = r.left + r.width / 2;
-        const y = r.top + r.height / 2;
-        await window.zvuk.debug.mouse(x, y);
-        await window.zvuk.debug.mouse(x, y, 'mousePressed');
-        await window.zvuk.debug.mouse(x, y, 'mouseReleased');
-      };
-      const enter = async () => {
-        for (let attempt = 0; attempt < 2 && !document.body.classList.contains('wave-focus'); attempt++) {
-          await clickFocus();
-          await wait(350);
-        }
-        return until(() => $('.wv-hero')?._orbit3d?.getStats().frames > 4, 12000);
-      };
-      if (Player.source?.kind !== 'wave' || !Player.playing) $('#waveOrb').click();
-      const playing = await until(() => Player.source?.kind === 'wave' && Player.playing && !Player.audio.paused && isFinite(Player.audio.duration), 18000);
-      const ready = await enter();
-      await until(() => $('.wv-3d-loader.hidden'), 6000);
-      const hero = $('.wv-hero');
-      const orbit = hero?._orbit3d;
-      const result = { ready, playing, asset: hero?.dataset.orbitAsset || 'none' };
-      if (orbit) {
-        const heroRect = hero.getBoundingClientRect();
-        result.cssImmersion = !document.fullscreenElement && hero.parentElement === document.body && getComputedStyle(hero).position === 'fixed';
-        result.viewportCover = Math.abs(heroRect.left) < 2 && Math.abs(heroRect.top) < 2 && Math.abs(heroRect.width - innerWidth) < 2 && Math.abs(heroRect.height - innerHeight) < 2;
-        result.viewport = { rect: [heroRect.left, heroRect.top, heroRect.width, heroRect.height].map(Math.round), inner: [innerWidth, innerHeight], cssHeight: getComputedStyle(hero).height, bodyHeight: document.body.getBoundingClientRect().height };
-        const canvas = $('.wv-3d-canvas');
-        const mouse = (x, y, kind) => window.zvuk.debug.mouse(x, y, kind);
-        const distance = (a) => Math.hypot(...a);
-        result.leftTransport = $('#waveOrb').parentElement.id === 'wavePlaySlot';
-        result.worldCount = orbit.getStats().worldCount === 6;
-        const focusCover = $('.wv-now img');
-        const focusPanelHeight = $('.wv-copy').clientHeight;
-        result.largePanel = focusCover && focusCover.getBoundingClientRect().width > 170 && focusPanelHeight > innerHeight * 0.4 && parseFloat(getComputedStyle($('.wv-now .nt div')).fontSize) >= 17;
-        result.compactPanel = focusPanelHeight <= innerHeight - 60 && getComputedStyle($('.wv-copy')).alignSelf === 'center';
-        result.coverHighRes = focusCover && focusCover.src === cover(Player.current, 600);
-        result.artistLink = Boolean($('.wv-now .a [data-view="artist"]'));
-        result.mainHint = $('.wv-hero').dataset.mainHint === 'ready';
-        const rect = canvas.getBoundingClientRect();
-        result.wideCanvas = rect.width > $('.wv-portal').getBoundingClientRect().width * 1.6;
-        result.orbitShifted = orbit.getWorldTargets().find((w) => w.id === 'any').x < rect.left + rect.width * 0.48;
-        result.leftSeekBound = Boolean($('#waveSeek')?._seekUI);
-        const focusPanelRect = $('.wv-copy').getBoundingClientRect();
-        const footerRect = $('.wv-focus-footer').getBoundingClientRect();
-        result.footerMoved = Math.abs(footerRect.left - focusPanelRect.left) < 3 && footerRect.top >= focusPanelRect.bottom - 2 && footerRect.bottom <= innerHeight;
-        const x = rect.left + rect.width * 0.55;
-        const y = rect.top + rect.height * 0.2;
-        const cameraBefore = orbit.getStats().camera;
-        await mouse(x, y);
-        await mouse(x, y, 'mousePressed');
-        for (let i = 1; i <= 9; i++) {
-          await mouse(x + i * 9, y + i * 3, 'mouseDragged');
-          await wait(22);
-        }
-        await mouse(x + 81, y + 27, 'mouseReleased');
-        await wait(500);
-        const cameraDragged = orbit.getStats().camera;
-        result.drag = Math.hypot(...cameraDragged.map((v, i) => v - cameraBefore[i])) > 0.08;
-        const zoomBefore = distance(cameraDragged);
-        canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: -180, clientX: x, clientY: y, bubbles: true, cancelable: true }));
-        await wait(450);
-        result.zoom = Math.abs(distance(orbit.getStats().camera) - zoomBefore) > 0.08;
-        $('.wv-3d-reset').click();
-        await wait(950);
-        result.reset = orbit.getStats().camera.every((v, i) => Math.abs(v - [0, 4.6, 11.8][i]) < 0.06);
-        if (playing) {
-          const leftSeekRect = $('#waveSeek').getBoundingClientRect();
-          const panelRect = $('.wv-copy').getBoundingClientRect();
-          result.leftSeekVisible = leftSeekRect.top >= panelRect.top && leftSeekRect.bottom <= panelRect.bottom;
-          const leftSeekX = leftSeekRect.left + leftSeekRect.width * 0.6;
-          const leftSeekY = leftSeekRect.top + leftSeekRect.height / 2;
-          await mouse(leftSeekX, leftSeekY);
-          await mouse(leftSeekX, leftSeekY, 'mousePressed');
-          await mouse(leftSeekX, leftSeekY, 'mouseReleased');
-          await wait(300);
-          result.leftSeek = Math.abs(Player.audio.currentTime - Player.audio.duration * 0.6) < 1.5;
-          const ring = $('#waveRingSeek');
-          ring.focus({ preventScroll: true });
-          ring.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
-          await wait(150);
-          ring.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-          await wait(300);
-          result.keyboard = Math.abs(Player.audio.currentTime - 5) < 1.2;
-          const ringPoint = orbit.getRingTarget(0.43);
-          const px = ringPoint.x;
-          const py = ringPoint.y;
-          await mouse(px, py);
-          await mouse(px, py, 'mousePressed');
-          await mouse(px, py, 'mouseReleased');
-          await wait(350);
-          result.ringSeek = Math.abs(Player.audio.currentTime - Player.audio.duration * 0.43) < 2;
-          const wasPlaying = Player.playing;
-          $('#waveOrb').click();
-          await wait(350);
-          result.leftToggle = Player.playing !== wasPlaying;
-          $('#waveOrb').click();
-          await wait(350);
-          const previousVolume = Player.volume;
-          Player.setVolume(0.4);
-          await wait(80);
-          $('#waveVol').dispatchEvent(new WheelEvent('wheel', { deltaY: -1, bubbles: true, cancelable: true }));
-          await wait(100);
-          result.volumeControl = Math.abs(Player.volume - 0.45) < 0.02 && $('#waveVolVal').textContent === '45%';
-          $('#waveVolBtn').click();
-          await wait(100);
-          result.muteControl = Player.muted && $('#waveVolVal').textContent === '0%';
-          $('#waveVolBtn').click();
-          Player.setVolume(previousVolume);
-        }
-        const rockTarget = orbit.getWorldTargets().find((w) => w.id === 'rock' && w.visible);
-        if (rockTarget) {
-          await mouse(rockTarget.x, rockTarget.y);
-          await mouse(rockTarget.x, rockTarget.y, 'mousePressed');
-          await mouse(rockTarget.x, rockTarget.y, 'mouseReleased');
-          result.worldClick = await until(() => App.settings.wave?.world === 'rock' && Player.source?.title?.includes('Рок-гигант'), 5000);
-          result.worldOptions = App.settings.wave?.mood === 'energetic' && App.settings.wave?.genres?.includes('rock');
-          canvas.dispatchEvent(new KeyboardEvent('keydown', { key: '0', bubbles: true, cancelable: true }));
-          result.worldKeyboard = await until(() => App.settings.wave?.world === 'any', 5000);
-          result.worldReset = App.settings.wave?.mood === 'any' && App.settings.wave?.lang === 'any' && App.settings.wave?.pop === 'any' && App.settings.wave?.genres?.length === 0;
-        } else {
-          result.worldClick = result.worldOptions = result.worldKeyboard = result.worldReset = false;
-        }
-        await until(() => Player.playing, 8000);
-        const perfStart = orbit.getStats();
-        const perfAt = performance.now();
-        await wait(4500);
-        const perfEnd = orbit.getStats();
-        result.fps = +((perfEnd.frames - perfStart.frames) * 1000 / (performance.now() - perfAt)).toFixed(1);
-        result.renderMs = +perfEnd.renderMs.toFixed(2);
-        result.drawCalls = perfEnd.calls;
-        result.triangles = perfEnd.triangles;
-        result.quality = perfEnd.quality;
-        result.pixelRatio = perfEnd.pixelRatio;
-        result.pixels = perfEnd.pixels;
-        result.scissor = perfEnd.scissor;
-        result.shader = $('.wv-hero').dataset.shader || 'pbr';
-        // Ресайз за угол доступен в оконном режиме; сцену при этом не покидаем.
-        await window.zvuk.setFullscreen(false);
-        await wait(300);
-        const rapid = { steps: 18, light: false, lowDpr: false, maxFrameGap: 0 };
-        let sampling = true;
-        let previousFrame = performance.now();
-        const sampleFrame = (now) => {
-          if (!sampling) return;
-          rapid.maxFrameGap = Math.max(rapid.maxFrameGap, Math.round(now - previousFrame));
-          previousFrame = now;
-          requestAnimationFrame(sampleFrame);
-        };
-        requestAnimationFrame(sampleFrame);
-        for (let i = 0; i < rapid.steps; i++) {
-          await window.__TAURI__.core.invoke('debug_resize', { width: 1180 + (i % 6) * 55, height: 720 + (i % 4) * 45 });
-          await wait(20);
-          const stats = orbit.getStats();
-          rapid.light ||= stats.quality === 'resize';
-          rapid.lowDpr ||= stats.pixelRatio <= .8;
-        }
-        await wait(340);
-        sampling = false;
-        rapid.restored = orbit.getStats().quality === 'full' && !window.ZgResize?.active;
-        rapid.pass = rapid.light && rapid.lowDpr && rapid.restored;
-        result.rapidResize = rapid;
-        await window.__TAURI__.core.invoke('debug_resize', { width: 1400, height: 900 });
-        await wait(380);
-        orbit.setHidden(true);
-        const hiddenFrames = orbit.getStats().frames;
-        await wait(400);
-        result.hiddenStop = orbit.getStats().frames === hiddenFrames;
-        orbit.setHidden(false);
-        await wait(250);
-        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-        await wait(400);
-        result.normalRestored = !document.body.classList.contains('wave-focus') && !orbit.getStats().active && ['lunar-terminal-play', 'wv-zero-play', 'wv-portal'].some((name) => $('#waveOrb').parentElement.classList.contains(name)) && $('#waveCosmos').dataset.scene !== 'orbit3d';
-        navigate('home');
-        await wait(650);
-        result.navigationDispose = App.route.view === 'home' && orbit.getStats().destroyed && !orbit.getStats().active;
-        navigate('wave');
-        await until(() => $('#waveFocusBtn'), 6000);
-        result.reenter = await enter();
-        await until(() => $('.wv-3d-loader.hidden'), 5000);
-        result.singleRenderer = $$('.wv-3d-canvas').length === 1;
-      }
-      console.warn(`SELFTEST orbit3d: ${JSON.stringify(result)}`);
-    } else if (extra === 'orbit3dfallback') {
-      // Отказ WebGL не должен оставлять экран без рабочей орбиты и перемотки.
-      AudioFX.setVolume(0);
-      Player._applyVolume = () => AudioFX.setVolume(0);
-      if (Player.source?.kind !== 'wave' || !Player.playing) $('#waveOrb').click();
-      for (let i = 0; i < 72 && (!Player.current || !isFinite(Player.audio.duration) || Player.audio.paused); i++) await wait(250);
-      const nativeGetContext = HTMLCanvasElement.prototype.getContext;
-      HTMLCanvasElement.prototype.getContext = function (kind, ...args) {
-        if (/^(?:webgl2?|experimental-webgl)$/.test(kind)) return null;
-        return nativeGetContext.call(this, kind, ...args);
-      };
-      const r = $('#waveFocusBtn').getBoundingClientRect();
-      const x = r.left + r.width / 2;
-      const y = r.top + r.height / 2;
-      await window.zvuk.debug.mouse(x, y);
-      await window.zvuk.debug.mouse(x, y, 'mousePressed');
-      await window.zvuk.debug.mouse(x, y, 'mouseReleased');
-      let fallback = false;
-      for (let i = 0; i < 60; i++) {
-        if ($('.wv-hero')?.dataset.orbitFallback) { fallback = true; break; }
-        await wait(100);
-      }
-      const hero = $('.wv-hero');
-      const ring = $('#waveRingSeek');
-      let ringUsable = false;
-      for (let i = 0; i < 60; i++) {
-        if (Boolean(ring?._ringGeometry?.duration) && getComputedStyle(ring).pointerEvents === 'auto') { ringUsable = true; break; }
-        await wait(100);
-      }
-      const result = {
-        fallback,
-        playing: Player.source?.kind === 'wave' && Player.playing && !Player.audio.paused,
-        playRestored: $('#waveOrb').parentElement.classList.contains('wv-portal'),
-        transportHidden: getComputedStyle($('.wv-focus-transport')).display === 'none',
-        ringUsable,
-        canvasRestored: $('#waveCosmos').dataset.scene === 'solar' && Boolean($('#waveCosmos')._cosmos),
-        stageRemoved: !$('.wv-3d-stage'),
-      };
-      HTMLCanvasElement.prototype.getContext = nativeGetContext;
-      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-      await wait(400);
-      result.exitRestored = !document.body.classList.contains('wave-focus') && !hero.dataset.orbitFallback;
-      console.warn(`SELFTEST orbit3dfallback: ${JSON.stringify(result)}`);
-    } else if (extra === 'wavefocusfx') {
-      // Планеты в полном экране с реально играющим превью: FPS и скачки угла.
-      AudioFX.setVolume(0);
-      Player._applyVolume = () => AudioFX.setVolume(0);
-      if (Player.source?.kind !== 'wave' || !Player.playing) $('#waveOrb').click();
-      for (let i = 0; i < 48 && (!Player.current || Player.audio.paused); i++) await wait(250);
-      const playing = Player.source?.kind === 'wave' && Player.playing && !Player.audio.paused;
-      Viz._solarMaxStep = 0;
-      Viz._solarJumps = 0;
-      // В служебном неактивном окне первый клик иногда лишь активирует его.
-      for (let attempt = 0; attempt < 2 && !document.fullscreenElement; attempt++) {
-        if (attempt && document.body.classList.contains('wave-focus')) {
-          document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-          await wait(250);
-        }
-        const r = $('#waveFocusBtn').getBoundingClientRect();
-        const x = r.left + r.width / 2;
-        const y = r.top + r.height / 2;
-        await window.zvuk.debug.mouse(x, y);
-        await window.zvuk.debug.mouse(x, y, 'mousePressed');
-        await window.zvuk.debug.mouse(x, y, 'mouseReleased');
-        await wait(300);
-      }
-      await wait(400);
-      const frames = Viz._infFrames || 0;
-      const started = performance.now();
-      await wait(6000);
-      const fps = ((Viz._infFrames || 0) - frames) * 1000 / (performance.now() - started);
-      const ring = $('#waveRingSeek');
-      const fullRing = Boolean(ring?._ringGeometry?.duration) && getComputedStyle(ring).pointerEvents === 'auto';
-      let fullKey = false;
-      let fullClick = false;
-      if (fullRing) {
-        ring.focus({ preventScroll: true });
-        ring.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
-        ring.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-        fullKey = Math.abs(Player.audio.currentTime - 5) < 1;
-        const g = ring._ringGeometry;
-        const r = ring.getBoundingClientRect();
-        const x = Math.cos(g.tilt) * g.r;
-        const y = Math.sin(g.tilt) * g.r;
-        const px = r.left + g.x + x;
-        const py = r.top + g.y + y;
-        await window.zvuk.debug.mouse(px, py);
-        await window.zvuk.debug.mouse(px, py, 'mousePressed');
-        await window.zvuk.debug.mouse(px, py, 'mouseReleased');
-        await wait(150);
-        fullClick = Math.abs(Player.audio.currentTime - Player.audio.duration * 0.25) < 1.5;
-        Player.seek(Player.audio.duration * 0.42);
-        await wait(600);
-      }
-      const panel = $('.wv-copy').getBoundingClientRect();
-      console.warn(`SELFTEST wavefocusfx: playing=${playing} full=${Boolean(document.fullscreenElement)} scene=${$('#waveCosmos').dataset.scene} energy=${Viz.level.toFixed(3)} fps=${fps.toFixed(1)} infMs=${(Viz._infMs || 0).toFixed(2)} maxStep=${(Viz._solarMaxStep || 0).toFixed(4)} jumps=${Viz._solarJumps || 0} ring=${fullRing} fullKey=${fullKey} fullClick=${fullClick} panel=${Math.round(panel.width)}x${Math.round(panel.height)}`);
     } else if (extra === 'orbital' || extra === 'orbitalsettings') {
       // Старый сценарий теперь проверяет совместимость настроек без записи на диск.
       Custom.set({ design: 'orbit' }, false);
@@ -3725,62 +3184,6 @@ export async function run(ctx) {
       if (extra === 'orbitalsettings') note?.scrollIntoView({ block: 'center' });
       if (!current || !settings) throw new Error('Проверка стиля интерфейса не пройдена');
       console.warn('SELFTEST orbital: migrated=true');
-    } else if (extra === 'wavecalm') {
-      // Спокойный режим: статический кадр нарисован, затем цикл этой сцены остановлен.
-      Custom.set({ reduceMotion: true }, false);
-      App.rerender();
-      await wait(1300);
-      const canvas = $('#waveCosmos');
-      const before = Viz._infFrames || 0;
-      await wait(500);
-      const stopped = (Viz._infFrames || 0) === before;
-      console.warn(`SELFTEST wavecalm: staticFrame=${canvas.toDataURL().length > 10000} stopped=${stopped} reduce=${document.body.classList.contains('reduce-motion')}`);
-    } else if (extra === 'wavefx') {
-      // Пульт волны: выбор меняет свет сцены, кристалл управляет музыкой, холст действительно движется.
-      AudioFX.setVolume(0);
-      Player._applyVolume = () => AudioFX.setVolume(0);
-      const clear = $('#genreClear');
-      if (clear && !clear.classList.contains('hidden')) {
-        clear.click();
-        await wait(200);
-      }
-      $('[data-act="wave-set"][data-key="mood"][data-val="calm"]').click();
-      await wait(3500);
-      $('[data-act="wave-genre"][data-val="electronic"]').click();
-      await wait(1200);
-      const hero = $('.wv-hero');
-      const hr = hero.getBoundingClientRect();
-      hero.dispatchEvent(new PointerEvent('pointermove', { clientX: hr.left + hr.width * 0.8, clientY: hr.top + hr.height * 0.35, bubbles: true }));
-      await wait(150);
-      const parallax = !['', '0', '0.000'].includes(hero.style.getPropertyValue('--px'));
-      const pointerEarly = Viz._infPointerX || 0;
-      const canvas = $('#waveCosmos');
-      const snap = () => {
-        const s = canvas.toDataURL();
-        let hash = 0;
-        for (let i = 0; i < s.length; i += 97) hash = (hash * 31 + s.charCodeAt(i)) >>> 0;
-        return hash;
-      };
-      const before = snap();
-      for (let i = 0; i < 24 && (!Player.current || !Player.audio.src || Player.audio.paused); i++) await wait(250);
-      const ready = Boolean(Player.current && Player.audio.src && Player.playing);
-      $('#waveOrb').click();
-      await wait(350);
-      const paused = !Player.playing;
-      $('#waveOrb').click();
-      await wait(450);
-      const resumed = Player.playing;
-      const frames = Viz._frames || 0;
-      const infFrames = Viz._infFrames || 0;
-      await wait(700);
-      const animated = snap() !== before && (Viz._frames || 0) > frames;
-      const pointerLate = Viz._infPointerX || 0;
-      const smooth = pointerEarly > 0 && pointerEarly < 0.29 && pointerLate > pointerEarly && pointerLate <= 0.301;
-      const infFps = ((Viz._infFrames || 0) - infFrames) / 0.7;
-      const steadyFrames = Viz._infFrames || 0;
-      await wait(1000);
-      const steadyFps = ((Viz._infFrames || 0) - steadyFrames) / 1;
-      console.warn(`SELFTEST wavefx: mood=${App.settings.wave.mood} selected=${Boolean($('.mood.on[data-val="calm"]'))} color=${hero.style.getPropertyValue('--mood-a')} genre=${App.settings.wave.genres.join(',')} count=${$('#genreCount').textContent} source=${Player.source?.kind} playing=${Player.playing} ready=${ready} paused=${paused} resumed=${resumed} parallax=${parallax} smooth=${smooth} animated=${animated} infFps=${infFps.toFixed(1)} steadyFps=${steadyFps.toFixed(1)} infMs=${(Viz._infMs || 0).toFixed(2)}`);
     } else if (extra === 'recent') {
       // Лента последних запросов: длинные значения и полный цикл «показать → выбрать → показать снова».
       localStorage.setItem('zg.searches', JSON.stringify(['Земфира', 'Кино', 'Atomic Heart', 'Очень длинный поисковый запрос, который не должен сломать шапку', 'Музыка без слов', 'Synthwave']));
@@ -3806,25 +3209,6 @@ export async function run(ctx) {
       const rt = recentTop.getBoundingClientRect();
       const right = $('.tb-right').getBoundingClientRect();
       console.warn(`SELFTEST recent: shown=${shownBefore}/6 fit=${fitBefore} picked=${picked} first=${App.recentSearches()[0]} visible=${!recentTop.classList.contains('hidden')} keyboard=${keyboard} noOverlap=${rt.right <= right.left + 1}`);
-    } else if (extra === 'waveconsole') {
-      const panel = $('.wv-console');
-      panel.scrollIntoView({ block: 'center' });
-      await wait(600);
-      const selectors = ['.wv-console', '.mood', '.mood-icon', '.wv-tune-block', '.wv-genres', '.opt-pill', '.opt-icon', '.wv-genres .chip'];
-      const radii = Object.fromEntries(selectors.map((selector) => {
-        const el = $(selector);
-        return [selector, el ? getComputedStyle(el).borderRadius : 'missing'];
-      }));
-      const rounded = Object.values(radii).every((value) => parseFloat(value) >= 10 && !value.trim().includes(' '));
-      const overflow = document.documentElement.scrollWidth > innerWidth + 1;
-      console.warn(`SELFTEST waveconsole: ${JSON.stringify({ radii, rounded, overflow, pass: rounded && !overflow })}`);
-    } else if (extra === 'wavenarrow') {
-      // Узкое окно: декоративная сцена уменьшается, лента запросов полностью уступает место поиску.
-      await window.__TAURI__.core.invoke('debug_resize', { width: 1050, height: 740 });
-      await wait(1000);
-      const hero = $('.wv-hero').getBoundingClientRect();
-      const reactor = $('.wv-portal').getBoundingClientRect();
-      console.warn(`SELFTEST wavenarrow: width=${innerWidth} page=${document.documentElement.scrollWidth} hero=${Math.round(hero.width)} reactor=${Math.round(reactor.width)} recent=${getComputedStyle(recentTop).display} tune=${getComputedStyle($('.wv-tune-grid')).gridTemplateColumns}`);
     } else if (extra === 'classic') {
       Custom.set({ design: 'classic', compact: true }, false);
       followIndicator(600);
@@ -3836,129 +3220,6 @@ export async function run(ctx) {
       const st = [...$$('.set-title')].find((x) => x.textContent.includes('Полоса времени'));
       if (st) st.scrollIntoView({ block: 'start' });
       await silentPlay(0);
-    } else if (['zerogravity', 'eclipse', 'eclipse-empty'].includes(extra)) {
-      const emptyState = extra === 'eclipse-empty';
-      AudioFX.setVolume(0);
-      Player._applyVolume = () => AudioFX.setVolume(0);
-      if (emptyState) {
-        Player.pause();
-        Player.source = { kind: 'list', title: 'Пауза' };
-        Views._waveNow();
-        await wait(250);
-      } else {
-        if (Player.source?.kind !== 'wave' || !Player.playing) $('#waveOrb').click();
-        for (let i = 0; i < 80 && (!Player.current || !isFinite(Player.audio.duration)); i++) await wait(100);
-      }
-      const hero = $('.wv-hero');
-      const art = hero.querySelector('.wv-zero-art');
-      const canvas = $('#waveCosmos');
-      const report = { scene: canvas.dataset.scene, asset: getComputedStyle(art).backgroundImage, sizes: [] };
-      const inspect = () => {
-        const hr = hero.getBoundingClientRect();
-        const shell = hero.querySelector('.wv-eclipse-card-shell');
-        const cardRect = shell.getBoundingClientRect();
-        const title = $('#wvNowSlot .nt');
-        const seek = $('#waveSeek');
-        const play = $('#waveOrb');
-        const coverImage = $('#wvNowSlot img') || $('#wvNowSlot .wv-empty-art');
-        const parts = [play, coverImage, title, seek].map((el) => el.getBoundingClientRect());
-        const contained = parts.every((r) => r.left >= hr.left - 2 && r.right <= hr.right + 2 && r.top >= hr.top - 2 && r.bottom <= hr.bottom + 2);
-        const leftTextHidden = ['.wv-kicker', '.wv-title', '.wv-sub'].every((selector) => getComputedStyle(hero.querySelector(selector)).display === 'none');
-        const cardLayout = leftTextHidden && cardRect.width >= 200 && coverImage.getBoundingClientRect().width >= 180 &&
-          seek.getBoundingClientRect().top >= title.getBoundingClientRect().bottom && play.getBoundingClientRect().top >= seek.getBoundingClientRect().bottom;
-        const emptyValid = !emptyState || (Boolean($('#wvNowSlot .wv-empty-art')) && getComputedStyle(seek).visibility === 'hidden' &&
-          Math.abs(play.getBoundingClientRect().width - coverImage.getBoundingClientRect().width) < 2);
-        return {
-          actual: [innerWidth, innerHeight], contained, cardLayout, emptyValid,
-          staticCanvas: !canvas._gravity && getComputedStyle(canvas).display === 'none',
-          overflow: document.documentElement.scrollWidth > innerWidth + 1,
-          ...(contained ? {} : { outside: {
-            hero: [hr.left, hr.top, hr.right, hr.bottom].map(Math.round),
-            parts: parts.map((r, i) => ({ part: ['play', 'cover', 'title', 'seek'][i], rect: [r.left, r.top, r.right, r.bottom].map(Math.round) })),
-          } }),
-        };
-      };
-      for (const [width, height] of [[1920, 1000], [1400, 900], [1050, 740], [900, 700], [600, 760]]) {
-        await window.__TAURI__.core.invoke('debug_resize', { width, height });
-        await wait(380);
-        report.sizes.push({ requested: [width, height], ...inspect() });
-      }
-      for (let i = 0; i < 24; i++) {
-        await window.__TAURI__.core.invoke('debug_resize', { width: 1050 + (i % 6) * 48, height: 700 + (i % 4) * 42 });
-      }
-      await wait(340);
-      report.rapid = { ...inspect(), settled: !window.ZgResize?.active };
-      report.pass = report.scene === 'zero-gravity' && report.asset.includes('eclipse-hero.webp') &&
-        report.sizes.every((s) => s.contained && s.cardLayout && s.emptyValid && s.staticCanvas && !s.overflow) &&
-        report.rapid.contained && report.rapid.cardLayout && report.rapid.emptyValid && report.rapid.staticCanvas && report.rapid.settled && !report.rapid.overflow;
-      console.warn('SELFTEST ' + extra + ': ' + JSON.stringify(report));
-      await window.__TAURI__.core.invoke('debug_resize', { width: 1400, height: 900 });
-      await wait(450);
-    } else if (extra === 'gravityhome' || extra === 'gravitywave') {
-      const home = extra === 'gravityhome';
-      const canvas = home ? $('#homeRing') : $('#waveCosmos');
-      const hero = canvas?.closest(home ? '.home-wave' : '.wv-hero');
-      const play = hero?.querySelector('#waveOrb');
-      const staticLunar = canvas?.dataset.scene === 'lunar-terminal';
-      if (!staticLunar) for (let i = 0; i < 70 && !(canvas?._gravity?.frames > 4); i++) await wait(100);
-      const report = { page: home ? 'home' : 'wave', scene: canvas?.dataset.scene, sizes: [] };
-      for (const [width, height] of [[1920, 1000], [1280, 800], [900, 700], [600, 760]]) {
-        await window.__TAURI__.core.invoke('debug_resize', { width, height });
-        await wait(450);
-        const c = canvas.getBoundingClientRect();
-        const b = play.getBoundingClientRect();
-        const state = canvas._gravity;
-        const centerError = state ? Math.hypot(c.left + state.x - b.left - b.width / 2, c.top + state.y - b.top - b.height / 2) : staticLunar ? 0 : 999;
-        const map = hero.querySelector(home ? '.home-orbital-map' : '.wv-orbital-map');
-        const mapStyle = getComputedStyle(map);
-        const contained = b.left >= innerWidth * 0 && b.right <= innerWidth + 1 && b.top >= 0 && b.bottom <= innerHeight + 1;
-        report.sizes.push({ requested: [width, height], centerError: Math.round(centerError * 10) / 10, mapHidden: mapStyle.visibility === 'hidden' || mapStyle.display === 'none', contained, frames: state?.frames || 0 });
-      }
-      report.pass = staticLunar
-        ? report.sizes.every((s) => s.mapHidden && s.contained)
-        : report.scene === 'gravity' && report.sizes.every((s) => s.centerError < 2 && s.mapHidden && s.contained && s.frames > 4);
-      console.warn('SELFTEST gravity: ' + JSON.stringify(report));
-      await window.__TAURI__.core.invoke('debug_resize', { width: 1400, height: 900 });
-      await wait(450);
-    } else if (extra === 'waveplay' || extra === 'waveplaywide' || extra === 'gravityplay') {
-      if (extra === 'waveplaywide') {
-        await window.__TAURI__.core.invoke('debug_resize', { width: 1920, height: 1000 });
-        await wait(600);
-      }
-      startMyWave();
-      AudioFX.setVolume(0);
-      Player._applyVolume = () => AudioFX.setVolume(0);
-      await wait(6000);
-      const now = $('#wvNowSlot .wv-now');
-      const copy = $('.wv-copy');
-      const lunar = Boolean(now?.closest('.lunar-terminal'));
-      const title = now?.querySelector('.nt b');
-      const like = now?.querySelector('.like-btn');
-      const geometry = lunar ? now?.closest('.lunar-dock') : now;
-      const nowRect = geometry?.getBoundingClientRect();
-      const copyRect = copy?.getBoundingClientRect();
-      const gap = title && like ? Math.round(like.getBoundingClientRect().left - title.getBoundingClientRect().right) : -1;
-      const compact = Boolean(nowRect && copyRect && nowRect.width <= Math.min(copyRect.width, 540) + 1 && gap >= 0 && (lunar || gap < 360) && nowRect.right <= copyRect.right + 1);
-      console.warn(`SELFTEST wave: source=${Player.source?.kind} playing=${Player.playing} track=${Player.current?.id} level=${Viz.level.toFixed(3)}`);
-      console.warn('SELFTEST wavetrack: ' + JSON.stringify({ width: Math.round(nowRect?.width || 0), copyWidth: Math.round(copyRect?.width || 0), gap, compact, pass: Player.source?.kind === 'wave' && compact }));
-      if (extra === 'gravityplay') {
-        const canvas = $('#waveCosmos');
-        const staticLunar = canvas.dataset.scene === 'lunar-terminal';
-        const beforeFrames = canvas._gravity?.frames || 0;
-        const iconIs = (name) => {
-          const template = document.createElement('template');
-          template.innerHTML = ICONS[name];
-          return Boolean($('#waveOrb .i svg')?.isEqualNode(template.content.firstChild));
-        };
-        $('#waveOrb').click();
-        await wait(650);
-        const paused = Player.source?.kind === 'wave' && !Player.playing && $('#waveOrb').classList.contains('playing') === false && iconIs('play');
-        $('#waveOrb').click();
-        await wait(900);
-        const resumed = Player.source?.kind === 'wave' && Player.playing && $('#waveOrb').classList.contains('playing') && iconIs('pause');
-        const animated = staticLunar || (canvas._gravity?.frames || 0) > beforeFrames + 4;
-        console.warn('SELFTEST gravityplay: ' + JSON.stringify({ scene: canvas.dataset.scene, paused, resumed, animated, pass: (staticLunar || canvas.dataset.scene === 'gravity') && paused && resumed && animated }));
-      }
     } else if (extra === 'collapse') {
       toggleSection('lib');
       toggleSection('pl');
@@ -4079,4 +3340,130 @@ export async function run(ctx) {
     }
     window.zvuk.screenshotReady();
   
+}
+
+// В режиме снимков проверяем настоящую разметку и делегированные клики.
+// На границе запуска перехватываем источник до сети. Очередь и профиль остаются прежними.
+async function auditFlow(extra, navigate, wait) {
+  const report = {};
+  const waitFor = async (selector) => {
+    for (let i = 0; i < 80; i++) {
+      const node = $(selector);
+      if (node && node.getClientRects().length && !Player._waitingSource) return node;
+      await wait(60);
+    }
+    throw Error('Элемент недоступен: ' + selector);
+  };
+  if (extra === 'wavenarrow') await window.zvuk.debug.resize(1050, 740);
+  if (extra === 'waveplaywide') await window.zvuk.debug.resize(1920, 1000);
+  if (extra === 'wavecalm') Custom.set({ reduceMotion: true }, false);
+  if (App.route?.view !== 'home') navigate('home');
+  const home = await waitFor('#view .nh-scene');
+  const homePlay = home.querySelector('[data-act=wave-toggle]');
+  const choose = home.querySelector('[data-view=wave]');
+  const provider = App.flowProvider();
+  report.home = home.querySelectorAll('[data-act=wave-toggle]').length === 1 &&
+    home.querySelectorAll('[data-view=wave]').length === 1 &&
+    home.querySelector('[data-flow-summary]')?.textContent.includes(provider === 'nova' ? 'Nova' : 'Звук') &&
+    !home.querySelector('[data-act=wave-set], [data-ft=mode], .nh-moods, .ft-shortcuts');
+
+  const starts = [], writes = [];
+  let toggles = 0;
+  const settings = window.zvuk.settings;
+  const snapshot = () => ({
+    startEndless: Player.startEndless, toggle: Player.toggle, source: Player.source,
+    current: Object.getOwnPropertyDescriptor(Player, 'current'), set: settings.set,
+    wave: App.settings.wave, provider: App.settings.flowProvider,
+  });
+  // Подмены действуют только в синхронном вызове. Ни одного await с изменённым Player.
+  const probe = (test) => {
+    if (Player._waitingSource) throw Error('Источник ещё загружается');
+    const original = snapshot();
+    try {
+      Player.source = null;
+      Player.startEndless = (source) => {
+        starts.push(source);
+        Player.source = source;
+        return Promise.resolve();
+      };
+      Player.toggle = () => { toggles++; };
+      settings.set = (patch) => { writes.push(patch); return Promise.resolve(true); };
+      test();
+    } finally {
+      settings.set = original.set;
+      Player.startEndless = original.startEndless;
+      Player.toggle = original.toggle;
+      Player.source = original.source;
+      Object.defineProperty(Player, 'current', original.current);
+      App.settings.wave = original.wave;
+      App.settings.flowProvider = original.provider;
+      window.dispatchEvent(new CustomEvent('zg:flow'));
+    }
+  };
+  probe(() => homePlay.click());
+  report.homeLaunch = starts.length === 1 && starts[0].kind === 'wave' && starts[0].provider === provider;
+  choose.click();
+  const page = await waitFor('#view #flow-taste .fd-page');
+  const one = (selector) => page.querySelector(selector);
+  const stage = one('.nf-stage'), play = one('.nf-play'), sheet = one('#fd-settings');
+  const choice = (key) => one('[data-provider-choice="' + key + '"]');
+  await wait(600);
+  report.layout = !!stage && page.querySelectorAll('[data-provider-choice]').length === 2 &&
+    page.querySelectorAll('[data-act=wave-toggle]').length === 1 && !!one('[data-ft=configure]') &&
+    !$('#waveEditorial, #waveNow, .wv-hero, .nf-forms, .nf-tray, .ft-editor');
+  const fits = () => page.scrollWidth <= page.clientWidth + 2 && document.documentElement.scrollWidth <= innerWidth + 1;
+  const canvas = one('.nf-stage canvas');
+  report.stage = !!canvas?.clientWidth && !!canvas?.clientHeight && !!play.getClientRects().length && fits();
+  if (extra === 'wavecalm') {
+    report.calm = document.body.classList.contains('reduce-motion') && !Viz.audioConsumers.has(canvas);
+  }
+
+  const original = snapshot();
+  probe(() => {
+    starts.length = 0;
+    choice('nova').click();
+    play.click();
+    const nova = starts[0];
+    report.nova = nova?.kind === 'wave' && nova.provider === 'nova' && nova.params.provider === 'nova' &&
+      Object.keys(nova.params.opts).length === 0;
+    Object.defineProperty(Player, 'current', { configurable: true, value: { id: 'test', title: 'Проверка', artists: [] } });
+    choice('zvuk').click();
+    report.switch = stage === one('.nf-stage') && canvas === one('.nf-stage canvas') && page.isConnected &&
+      choice('zvuk').getAttribute('aria-pressed') === 'true' && choice('nova').getAttribute('aria-pressed') === 'false' &&
+      !App.isMyWave() && Player.source === nova && starts.length === 1 && !toggles;
+    one('[data-ft=configure]').click();
+    report.sheet = stage.hidden && !sheet.hidden && !one('.fd-service').hidden && one('.fd-personal').hidden && fits();
+    one('[data-ft=all-genres]').click();
+    const mood = one('[data-filter=mood]');
+    mood.value = 'calm';
+    mood.dispatchEvent(new Event('change', { bubbles: true }));
+    one('.fd-genres').open = true;
+    one('[data-genre=rock]').click();
+    report.filters = App.settings.wave?.mood === 'calm' && App.settings.wave.genres.includes('rock') &&
+      one('[data-genre=rock]').getAttribute('aria-pressed') === 'true' && fits() &&
+      Player.source === nova && Object.keys(nova.params.opts).length === 0;
+    const wave = App.settings.wave;
+    choice('nova').click();
+    report.independent = one('.fd-service').hidden && !sheet.hidden &&
+      (!one('.fd-personal').hidden || !one('.fd-unavailable').hidden) && App.settings.wave === wave;
+    choice('zvuk').click();
+    one('[data-ft=done]').click();
+    report.done = sheet.hidden && !stage.hidden && !one('.fd-genres').open;
+    play.click();
+    const zvuk = starts[1];
+    report.zvuk = zvuk?.kind === 'wave' && zvuk.provider === 'zvuk' && zvuk.params.provider === 'zvuk' &&
+      JSON.stringify(zvuk.params.opts) === JSON.stringify(UI.waveOptions(wave));
+    play.click();
+    report.toggle = toggles === 1 && starts.length === 2;
+    choice('nova').click();
+    $('#sidebar .flow-action').click();
+    report.sidebar = starts.length === 3 && starts[2].provider === 'nova' && !Object.keys(starts[2].params.opts).length;
+    report.saved = ['nova', 'zvuk'].every(key => writes.some(p => p.flowProvider === key)) &&
+      writes.some(p => p.wave === wave && p.wave.mood === 'calm' && p.wave.genres.includes('rock'));
+  });
+  report.restored = App.settings.flowProvider === original.provider && App.settings.wave === original.wave && Player.source === original.source;
+  if (extra === 'waveconsole') one('[data-ft=configure]').click();
+  if (extra === 'gravityhome') navigate('home');
+  report.pass = Object.values(report).every(Boolean);
+  return report;
 }

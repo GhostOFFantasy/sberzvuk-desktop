@@ -11,7 +11,7 @@ use serde_json::{json, Map, Value};
 use crate::crypt;
 
 // seenVersion — версия, о новинках которой пользователь уже знает (плашка «Что нового» после обновления)
-pub const PUBLIC_KEYS: [&str; 17] = [
+pub const PUBLIC_KEYS: [&str; 18] = [
     "quality",
     "volume",
     "shuffle",
@@ -19,6 +19,7 @@ pub const PUBLIC_KEYS: [&str; 17] = [
     "liquidGlass",
     "performanceMode",
     "wave",
+    "flowProvider",
     "custom",
     "eq",
     "viz",
@@ -39,6 +40,7 @@ fn defaults() -> Map<String, Value> {
         "repeat": "off",
         "liquidGlass": false,
         "performanceMode": "auto",
+        "flowProvider": "nova",
         "wave": { "energy": null, "fun": null, "language": null, "instrumental": false, "genres": [], "popularity": null },
         "custom": {},
         "eq": null,
