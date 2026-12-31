@@ -67,7 +67,7 @@ window.AgataUI = (() => {
       if(!song||song===previous)return;
       previous=song;
       if(!golden()||!motion())return;
-      flash(document.querySelector('#player .pl-cover, #player .player-cover, #player .p-cover'),[{opacity:.56,transform:'scale(.93)'},{opacity:1,transform:'none'}],{duration:540});
+      flash(document.querySelector('#player .pl-cover, #player .player-cover, #player .p-cover'),[{transform:'scale(.975)'},{transform:'none'}],{duration:240});
     });
   },{once:true});
   return {apply,react};

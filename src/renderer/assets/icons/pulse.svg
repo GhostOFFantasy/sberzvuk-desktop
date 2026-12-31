@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0.000" stop-color="#190d39"/><stop offset="0.250" stop-color="#330462"/><stop offset="0.500" stop-color="#840e79"/><stop offset="0.750" stop-color="#de3750"/><stop offset="1.000" stop-color="#ff8d4a"/></linearGradient>
+<linearGradient id="light" x1="0" y1="0" x2="0.2" y2="1"><stop offset="0.000" stop-color="#fffee9"/><stop offset="0.500" stop-color="#ffcaca"/><stop offset="1.000" stop-color="#ff7c59"/></linearGradient>
+<linearGradient id="rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0.000" stop-color="#ff9de9"/><stop offset="0.333" stop-color="#803ac5"/><stop offset="0.667" stop-color="#ffa329"/><stop offset="1.000" stop-color="#ffd7b3"/></linearGradient>
+<linearGradient id="wave" x1="0" y1="0" x2="1" y2="0.6"><stop offset="0.000" stop-color="#aa1aa0"/><stop offset="0.333" stop-color="#ff374a"/><stop offset="0.667" stop-color="#ffa132"/><stop offset="1.000" stop-color="#fffbb1"/></linearGradient>
+<linearGradient id="wave2" x1="0" y1="0" x2="1" y2="1"><stop offset="0.000" stop-color="#632ff3"/><stop offset="0.333" stop-color="#f84a7a"/><stop offset="0.667" stop-color="#f82469"/><stop offset="1.000" stop-color="#650c9d"/></linearGradient>
+</defs>
+<rect x="3" y="3" width="122" height="122" rx="33" fill="url(#bg)" stroke="url(#rim)" stroke-width="2"/>
+<path d="M4 67Q59 35 80 22Q100 10 119 23Q63 43 4 100Z" fill="url(#wave2)"/>
+<path d="M6 101C43 65 80 96 124 31V59Q84 88 18 117Z" fill="url(#wave)" opacity=".8"/>
+<path d="M14 114C65 68 87 107 124 65V79C101 106 75 84 23 122Z" fill="#ffb033"/>
+<path d="M33 124Q120 97 120 79Q110 111 75 124Z" fill="#fff3cd"/>
+<path d="M4 50C38 40 56 -4 96 5C52 8 52 33 4 69Z" fill="#9505da"/>
+<g transform="translate(0 3)" opacity=".36"><g fill="none" stroke="#37003a" stroke-linecap="round" stroke-linejoin="round"><path stroke-width="10" d="M23 56v16M105 56v16"/><path stroke-width="14" d="M45 89V39l38 50V39"/><path stroke="#37003a" stroke-width="14" d="M45 89V39M83 89V39"/></g></g>
+<g fill="none" stroke="url(#light)" stroke-linecap="round" stroke-linejoin="round"><path stroke-width="10" d="M23 56v16M105 56v16"/><path stroke-width="14" d="M45 89V39l38 50V39"/><path stroke="#fff" stroke-width="14" d="M45 89V39M83 89V39"/></g>
+</svg>

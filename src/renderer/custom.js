@@ -8,7 +8,8 @@
     accentMode: 'auto', // auto — фирменная тема, cover — из обложки, fixed — свой цвет
     liquidMigration: LIQUID_MIGRATION,
     accent: '#ace8d0',
-    bgMode: 'cover', // cover | image | video | gradient
+    bgMode: 'base', // base | cover | image | video | gradient
+    backgroundVersion: 2,
     gradient: 'aurora',
     bgBlur: 24,
     liquidBgBlur: 20, // Слой фона «Жидкого стекла», независимо от размытия панелей.
@@ -35,6 +36,10 @@
 
   const accentMode = (mode, fallback = DEFAULTS.accentMode) =>
     ['auto','cover','fixed'].includes(mode) ? mode : fallback;
+  const backgrounds = ['base','cover','gradient','image','video'];
+  const availableBackground = (mode,media) =>
+    !backgrounds.includes(mode) || (mode==='image'&&!media.wallImage) || (mode==='video'&&!media.wallVideo)
+      ? DEFAULTS.bgMode : mode;
   const blurRadius = (value, fallback) => Number.isFinite(value)
     ? Math.max(0, Math.min(60, Math.round(value))) : fallback;
 
@@ -131,30 +136,36 @@
       delete this.s.sugarAccent;
       delete this.s.logoStyle;
       if (typeof this.s.accent !== 'string' || !/^#[0-9a-f]{6}$/i.test(this.s.accent)) this.s.accent = DEFAULTS.accent;
-      if (!['cover','gradient','image','video'].includes(this.s.bgMode)) this.s.bgMode = DEFAULTS.bgMode;
+      this.media = settings.mediaUrls || {};
+      // Один раз переключаем старые профили на «Базовый», включая версию с
+      // первым вариантом переключателя. Сами файлы и параметры фона остаются.
+      this.s.bgMode = (saved?.backgroundVersion ?? 0) < DEFAULTS.backgroundVersion
+        ? DEFAULTS.bgMode : availableBackground(this.s.bgMode,this.media);
+      this.s.backgroundVersion = DEFAULTS.backgroundVersion;
       if (!Object.hasOwn(GRADIENTS, this.s.gradient)) this.s.gradient = DEFAULTS.gradient;
       const current = this.s.design + 'Accent';
       this.s.accentMode = accentMode(saved?.accentMode, this.s[current]);
       this.s[current] = this.s.accentMode;
       this.s.bgBlur = blurRadius(saved?.bgBlur, DEFAULTS.bgBlur);
-      // Сохраняем вид уже выбранных фото и видео при первом запуске новой версии.
-      const media = ['image','video'].includes(this.s.bgMode);
+      // Для старых фото и видео переносим прежнее размытие до смены режима.
+      const media = ['image','video'].includes(saved?.bgMode);
       const customMediaBlur = media && this.s.bgBlur !== DEFAULTS.bgBlur;
       this.s.liquidBgBlur = blurRadius(saved?.liquidBgBlur, customMediaBlur ? this.s.bgBlur : DEFAULTS.liquidBgBlur);
       // Оформление главной теперь выбирается отдельно в каждом профиле.
       delete this.s.homeBackdrop;
       delete this.s.homeBackdropVersion;
       delete this.s.homePrism;
-      if (saved && (saved.design !== this.s.design || saved.liquidMigration !== LIQUID_MIGRATION)) {
+      if (saved && (saved.design !== this.s.design || saved.liquidMigration !== LIQUID_MIGRATION ||
+        saved.bgMode !== this.s.bgMode || saved.backgroundVersion !== this.s.backgroundVersion)) {
         window.zvuk.settings.set({ custom: this.s });
       }
-      this.media = settings.mediaUrls || {};
       this.apply();
     },
 
     set(patch, save = true) {
       const previous = this.s.design;
       Object.assign(this.s, patch);
+      if ('bgMode' in patch) this.s.bgMode = availableBackground(this.s.bgMode,this.media);
       if (!['liquid','miku'].includes(this.s.design)) this.s.design = 'agata';
       const current = this.s.design + 'Accent';
       if (previous !== this.s.design || 'accentMode' in patch) {
@@ -222,7 +233,7 @@
       const f = FONTS[s.font] || FONTS.segoe;
       r.setProperty('--font', f.text);
       r.setProperty('--font-display', f.display);
-      for (const m of ['cover', 'image', 'video', 'gradient']) b.toggle('bg-mode-' + m, s.bgMode === m);
+      for (const m of backgrounds) b.toggle('bg-mode-' + m, s.bgMode === m);
       b.toggle('no-blobs', !s.blobs);
       b.toggle('compact-sidebar', s.compact);
       b.toggle('reduce-motion', s.reduceMotion);
@@ -231,6 +242,7 @@
       document.body.dataset.skin=s.design;
       b.toggle('design-agata',s.design==='agata');
       window.AgataUI?.apply(s.design);
+      window.AppIcons?.theme(s.design);
       b.toggle('lg-rich-bg', s.bgMode === 'image' || s.bgMode === 'video');
       for (const st of ['line', 'glow', 'wave', 'liquid']) b.toggle('seek-style-' + st, s.seekStyle === st);
       for (const col of ['white', 'accent', 'rainbow']) b.toggle('seek-color-' + col, s.seekColor === col);

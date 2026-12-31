@@ -111,7 +111,7 @@ body.design-liquid #view .nx {
   .nx-effect { --fx:#68dbdf; display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:11px; padding:17px 20px 15px; border-radius:18px }
   .nx-effect:nth-child(2) { --fx:#91bdff }
   .nx-effect:last-child { --fx:#c8a4ff }
-  .nx-emblem { display:grid; place-items:center; width:39px; height:39px; border-radius:13px; background:color-mix(in srgb,var(--fx) 12%,transparent); color:var(--fx); font-size:1.14em }
+  .nx-emblem { display:grid; place-items:center; width:39px; height:39px; color:var(--fx); font-size:1.14em }
   .nx-effect small { display:block; margin-top:2px; color:var(--nx-muted); font-size:.84em }
   .nx-effect output { font-weight:600; color:var(--fx); font-variant-numeric:tabular-nums }
   .nx-effect .range { grid-column:1/-1; width:100%; --accent:var(--fx) }
@@ -189,7 +189,7 @@ body.design-liquid #view .nx {
     #eqEnhancers .nx-row { margin-bottom:6px }
     h2 { font-size:1.15em }
     .nx-effect { padding:9px 14px; gap:4px 9px }
-    .nx-effect .nx-emblem { width:28px; height:28px; font-size:.93em; border-radius:10px }
+    .nx-effect .nx-emblem { width:28px; height:28px; font-size:.93em }
     .nx-effect small { display:none }
   }
   @media(max-height:690px) {

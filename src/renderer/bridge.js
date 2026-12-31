@@ -131,6 +131,7 @@
 
   window.zvuk = {
     call,
+    appIcon: MOBILE ? null : options => invoke('app_icon', options),
     originals: (force=false) => invoke('originals_catalog', {force}),
     auth: {
       state: () => invoke('auth_state'),

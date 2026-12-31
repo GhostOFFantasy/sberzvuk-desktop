@@ -17,8 +17,18 @@ const types={'.html':'text/html','.js':'application/javascript','.mjs':'applicat
 
 function bridge(){
   window.__ZG_ARGS__={extra:'headless'};
-  const settings={version:'5.2.0',seenVersion:'5.2.0',quality:'high',volume:0,shuffle:false,custom:{design:'liquid'},skipWelcome:true};
+  const settings={version:'5.2.2',seenVersion:'5.2.2',quality:'high',volume:0,shuffle:false,custom:{design:'liquid'},skipWelcome:true};
   const invoke=async(cmd,p)=>{
+    if(cmd==='app_icon'){
+      const state=JSON.parse(localStorage.getItem('mockAppIcon')||'{}');
+      if(!p?.mode)return state;
+      if(!p.png.startsWith('iVBOR'))throw Error('PNG required');
+      state.mode=p.mode;
+      if(p.mode==='custom')state.custom=p.png;
+      localStorage.setItem('mockAppIcon',JSON.stringify(state));
+      (window.__iconCalls??=[]).push({mode:p.mode,refresh:p.refresh,png:p.png});
+      return {found:2,updated:2,pinned:1,failed:0,shell:true,isolated:false};
+    }
     if(cmd==='settings_get')return structuredClone(settings);
     if(cmd==='settings_set'){Object.assign(settings,structuredClone(p.patch));return true}
     if(cmd==='win_state')return {fullscreen:false,maximized:false};

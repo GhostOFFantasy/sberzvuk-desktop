@@ -177,13 +177,13 @@ body.design-liquid.design-agata{
  }
  & #app #view :is(.nc-search,.ns-search,.nx-search,.ns .input){background:#141417;border:1px solid var(--line);border-radius:12px}
  & #app #view :is(.nc-search,.ns-search,.nx-search,.ns .input):focus-within{border-color:var(--ag-sign)}
- & #app #view :is(.nc-btn:not(.nc-primary),.nd-chips button,.nd-wave,.nd-menu,.ns-jump,.ns-select,.ns .btn:not(.primary,.danger),.nx-btn,.nx-card,.hq-preset,.yr-btn:not(.primary),.yr-round):hover{background:#ffdfaa15;border-color:#ffc7795c;color:#fff4de}
+ & #app #view :is(.nc-btn:not(.nc-primary),.nd-chips button,.nd-wave,.nd-menu,.ns-select,.ns .btn:not(.primary,.danger),.nx-btn,.nx-card,.hq-preset,.yr-btn:not(.primary),.yr-round):hover{background:#ffdfaa15;border-color:#ffc7795c;color:#fff4de}
  & #app #view :is(.nc-switch,.nc-buttons,.nd-tabs,.nd-chips,.ns-group,.sg-pairs,.nx-group,.yr-years,.ns-mode) button:is(.on,[aria-pressed=true],[aria-selected=true]),
  & #app #view :is(.nx-card,.nx-btn,.nx-effect,.nx-pick,.hq-preset,.ns-result):is(.on,.active,[aria-pressed=true]),& #app #view .tr.selected{
    background:var(--ag-lit)!important;box-shadow:inset 0 0 0 1px var(--ag-stroke)!important;color:var(--ag-cream)!important;border-color:transparent
  }
- & #app #view :is(.nd-podium .nd-rank,.yr-panel,.yr-pane,.ns .ns-inner,.nx-console,.nt-plot,.nc-blank){border-color:var(--line);background-color:#19191d}
- & #app #view :is(.nd-rank .tp-card,.yr-totals>div,.yr-totals>article,.nt-chart,.ax-featured,.nc-tile:not(:has(.cover))){background-color:#fff1cf08;border-color:var(--line)}
+ & #app #view :is(.nd-podium .nd-rank,.yr-panel,.yr-pane,.nx-console,.nt-plot,.nc-blank){border-color:var(--line);background-color:#19191d}
+ & #app #view :is(.nd-rank .tp-card,.yr-totals>div,.yr-totals>article,.ax-featured,.nc-tile:not(:has(.cover))){background-color:#fff1cf08;border-color:var(--line)}
  & #app #view .nd-podium .nd-rank:first-child .tp-card{background:var(--ag-lit)}
  & #app #view .tr:is(:hover,:focus-within),& #app #view :is(.yr-row,.ns-result):hover{background-color:#ffebbe0b!important}
  & #app #view .tr:is(.playing,.current,.now){background:linear-gradient(90deg,#ebaf581a,#e7bd7006)!important}
@@ -196,10 +196,14 @@ body.design-liquid.design-agata{
  & #app #view :is(.ns section,.nx-box,.yr-panel,.yr-pane){border-radius:16px;border:1px solid var(--line)}
  & #app #view .ns .ns-sample{background:linear-gradient(135deg,#3b3028,#19191c)!important;border-color:var(--ag-stroke)}
  & #app #view .ns :is(.ns-bars,.ns-bar-field){filter:sepia(.85)}
- & #app #view :is(.ns-ico,.ns-jump .i,.ns-mode .i,.nx-emblem,.nx-btn.on,.hq-toggle.on,.nx-effect.on .i){color:var(--ag-hot);background-color:#e8bc7810}
+ /* Заливка принадлежит кнопке или карточке, а не вложенному значку и тексту. */
+ & #app #view :is(.ns-ico,.ns-jump .i,.ns-mode .i,.nx-effect.on .i){color:var(--ag-hot)}
+ & #app #view .ns .ns-mini .ns-ico:nth-of-type(2){color:var(--nova-ink)}
+ & #app #view .nx-emblem{color:var(--ag-hot)}
+ & #app #view :is(.nx-btn.on,.hq-toggle.on){color:var(--ag-hot);background-color:#e8bc7810}
  & #app #view .ns :is(.ns-row,.ns-more,.ns-extra,.ns-step,.ns-miniLine){border-color:var(--line)}
  & #app #view .ns :is(.ns-mode,.ns-copy,.ns-person,.ns-value,.ns-sel){color:var(--text)}
- & #app #view .ns .ns-row:hover{background:#f9dfba04}
+ & #app #view .ns :is(.ns-jump,summary):hover :is(b,.ns-value,.ns-ico){color:var(--ag-cream)}
  & #app #view :is(.ns-range,.ns-dots,.nx-tools,.nx-row) :is(.on,.active,.val,.range-val){color:var(--ag-sign)}
  & #app #view .nx .nx-stage{background:radial-gradient(ellipse at 50% 70%,#de9d4713,transparent 71%)}
  & #app #view .nx .nx-plane{background:linear-gradient(#19191c,#211f1f)!important}
@@ -237,7 +241,7 @@ body.design-liquid.design-agata{
  & #nowPlaying :is(.lg-scene-tabs,.np-close,.lg-queue,.lg-settings,.lg-fullscreen,.lg-bar .lg-dock-row,.lg-track-card,.lg-sync,.lg-clip-empty,.lg-quality){
   background:var(--ag-cabin)!important;border-color:var(--ag-stroke)!important;box-shadow:var(--ag-trim);color:var(--text-2)}
  & #nowPlaying .lg-dock .lg-bar{background:transparent!important}
- & #nowPlaying :is(.lg-indicator,.lg-track-card:hover,.lg-queue.on,.lg-sync.on,.nd-opt.on,.lg-settings.on,.vz-style-card.on,.vz-response-preset.on){background:var(--ag-lit)!important;border-color:var(--ag-stroke)!important;box-shadow:inset 0 0 0 1px var(--ag-stroke)}
+ & #nowPlaying :is(.lg-indicator,.lg-track-card:hover,.lg-queue.on,.lg-sync.on,.lg-settings.on,.vz-style-card.on,.vz-response-preset.on){background:var(--ag-lit)!important;border-color:var(--ag-stroke)!important;box-shadow:inset 0 0 0 1px var(--ag-stroke)}
  & #nowPlaying :is(.lg-scene-tabs .on,.lg-track-sequence,.lg-quality,.lg-sync.on,.lg-playing-badge,.lg-tools .on,.lg-context .on,.like-btn.liked,.ln.cur,.lg-lyric-hint .i){color:var(--ag-cream)!important}
  & #nowPlaying .lg-lyric-hint{border-color:var(--ag-sign)}
  & #nowPlaying .lg-lyric-hint:hover{color:var(--text)}
@@ -383,9 +387,9 @@ body.design-liquid.design-agata{
  & #nowPlaying :is(#npOptions,.vz-panel.vz-controls,#npEq,.np-eq.eq-out),& .ctx.np-track-menu,& #menuLayer .ctx,& #modalLayer :is(.modal,.modal-card,.order-dialog,.dialog),& #toasts .toast{
   background:var(--ag-pop)!important;color:var(--text);border-color:var(--ag-stroke)!important;
   box-shadow:0 12px 58px #0505068c,inset 0 1px #ffdead15!important;scrollbar-color:#78674c70 transparent}
- & #nowPlaying :is(#npOptions header,.vz-panel .vz-controls-head,.ne-head){background:#242326;border-color:var(--line)}
+ & #nowPlaying :is(#npOptions header,.vz-panel .vz-controls-head){background:#242326;border-color:var(--line)}
  & #nowPlaying .vz-panel :is(.vz-style-preview,.vz-style-preview svg){filter:sepia(.69)}
- & #nowPlaying :is(.vz-panel,.np-eq,.nd-sheet) :is(.vz-style-card,.vz-response-preset,.nd-opt):not(.on){color:var(--text-2);background-color:#ffffff07;border-color:var(--line)}
+ & #nowPlaying .vz-panel :is(.vz-style-card,.vz-response-preset):not(.on){color:var(--text-2);background-color:#ffffff07;border-color:var(--line)}
  & #nowPlaying :is(.vz-control-note,.vz-range-scale,.vz-controls-head small,.vz-section-head small,.nd-opt small){color:var(--text-3)}
  & :is(#app,#nowPlaying) #sidePanel #spSeg::before{background:#e2af660f;box-shadow:none}
  & :is(#app,#nowPlaying) #sidePanel .sp-current .sp-pause,& #sidePanel .sp-clock>div i{background:var(--ag-metal);color:var(--nova-ink)}

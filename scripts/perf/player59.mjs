@@ -23,11 +23,16 @@ await withPlayer(process.argv[2],async({evaluate:e,send})=>{
   await run(`FX.list=()=>UI.Lists.get($('#view [data-list-root]').dataset.listRoot);
     FX.type=(s,t)=>{const a=$(s);a.focus();a.value=t;a.dispatchEvent(new Event('input',{bubbles:true}))};
     FX.q=()=>Player.queue.map(x=>x.id).join();
-    FX.rows=()=>[...document.querySelectorAll('#view .tr')].filter(row=>{const r=row.getBoundingClientRect();return r.top>50&&r.bottom<=$('#scroller').getBoundingClientRect().bottom+1}).length;
+    FX.rows=()=>[...document.querySelectorAll('#view .tr')].filter(row=>{const r=row.getBoundingClientRect();return r.top>50&&r.bottom<=$('#player').getBoundingClientRect().top+1}).length;
     [FX.artists,FX.tracks,FX.releases,FX.playlists].forEach((xs,j)=>xs.forEach((v,i)=>{v.image={src:location.origin+'/'+['home-night.jpg','home-day.jpg','home-sky.jpg','home-mix.jpg','home-nova.png','brand.png'][(i+j)%6]}}))`);
   await send('Emulation.setDeviceMetricsOverride',{width:980,height:640,deviceScaleFactor:1,mobile:false});
   await nav('liked');
-  await check('FX.rows()>=5 && $("#scroller").getBoundingClientRect().bottom<=$("#player").getBoundingClientRect().top');
+  // The list now scrolls behind the floating dock. Check actual rows at both ends.
+  await check('FX.rows()>=5');
+  await until('[...document.querySelectorAll("#view .tr .ti img")].slice(0,5).every(i=>i.naturalWidth>0)');
+  await run('$("#scroller").scrollTop=$("#scroller").scrollHeight',320);
+  await check('$("#view .tr[data-idx=\\"649\\"]").getBoundingClientRect().bottom<=$("#player").getBoundingClientRect().top');
+  await run('$("#scroller").scrollTop=0',220);
   await c('#likedPlay');await until('Player.playing');
   await run('Player.playAt(21)');await until('Player.playing&&Player.index===21');
   await run('Player.pause();Player.seek(48.5)',350);

@@ -318,16 +318,11 @@ body .np .np-source { left: 154px; right: 154px; }
 body.reduce-motion .cf-item.cur .cf-art img { transition: none; }
 @media (prefers-reduced-motion: reduce) { .cf-item.cur .cf-art img { transition: none; } }
 
-/* Непрерывный ресайз окна: без догоняющих анимаций и дорогих полноэкранных blur-слоёв. */
-body.window-resizing *, body.window-resizing *::before, body.window-resizing *::after {
+/* При изменении размера окна сохраняем яркость и размытие фона. */
+body.window-resizing :is(.cf-item, .cf-art, .np-flow, .np-artist, .np-seek, .np-controls) {
   transition: none !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
 }
-body.window-resizing .np-art,
-body.window-resizing .viz-bg,
-body.window-resizing .bg-art { filter: none !important; opacity: .08 !important; }
-body.window-resizing .wv-aurora i { filter: none !important; animation: none !important; opacity: .08 !important; }
+body.window-resizing .wv-aurora i { animation-play-state: paused !important; }
 body.window-resizing .np-flow::before { box-shadow: none !important; }
 body.window-resizing .cf-item.materializing .cf-art { animation: none !important; }
 body.window-resizing .cf-item.recycling .cf-art { filter: none !important; }

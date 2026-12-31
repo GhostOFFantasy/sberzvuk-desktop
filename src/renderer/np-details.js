@@ -180,7 +180,7 @@ window.NpDetails = (() => {
          <button class="nd-action" data-nd="visual">${icon('viz')}Настроить визуализатор${icon('chevronRight')}</button>`}
       <label class="nd-opt" for="npShade">Затемнение фона<output>${prefs.dim}%</output></label>
       <input id="npShade" type="range" min="0" max="85" step="1" value="${prefs.dim}" style="--pct:${prefs.dim/85*100}%">
-      <h3>Полоса времени</h3><div class="nd-sizes nd-timeline" role="group" aria-label="Полоса времени"><button data-nd="wave" data-style="wave">${icon('wave')}Волна</button><button data-nd="wave" data-style="line"><i></i>Обычная</button></div><p class="nd-wave-status" role="status"></p>${toggle('quiet','Уменьшить движение')}${toggle('hide','Скрывать пульт в сценах')}
+      <h3>Полоса времени</h3><div class="nd-sizes nd-timeline" role="group" aria-label="Полоса времени"><button data-nd="wave" data-style="wave">${icon('wave')}Волна</button><button data-nd="wave" data-style="line">${icon('timeline')}Обычная</button></div><p class="nd-wave-status" role="status"></p>${toggle('quiet','Уменьшить движение')}${toggle('hide','Скрывать пульт в сценах')}
       <details><summary>${icon('type')}Горячие клавиши</summary>${[['Пауза','Пробел'],['Сменить трек','Ctrl + ← / →'],['Позиция ±10 с','Shift + ← / →'],['Громкость','Ctrl + ↑ / ↓'],['Без звука','M'],['Нравится','Ctrl + L'],['Назад','Esc']].map(([a,b])=>`<div class="nd-key">${a}<kbd>${b}</kbd></div>`).join('')}</details></div>`;
     sheet.querySelector('summary').tabIndex=0;
     sheet.setAttribute('aria-label', reading ? 'Настройки текста' : 'Настройки обложки');

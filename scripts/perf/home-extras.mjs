@@ -73,8 +73,10 @@ await withPlayer(process.argv[2],async({evaluate:e,send,errors})=>{
    assert(src.endsWith(path)&&width>=(gallery?1900:640),'artwork '+path);
    await click('[data-turn="1"]');
  }
- assert(await e('document.querySelector(".brand .nova-mark").getAttribute("src")==="brand.png" && !document.querySelector("[data-cseg=logoStyle]")'),'common icon');
+ const themedIcon=id=>e('document.querySelector(".brand .nova-mark").getAttribute("src")==="assets/icons/'+id+'.svg" && !document.querySelector("[data-cseg=logoStyle]")');
+ assert(await themedIcon('miku'),'Miku home icon');
  await run('Custom.set({design:"agata"},false);App.navigate("home")',550);
+ assert(await themedIcon('agata'),'Agata home icon');
  assert(await e('document.body.classList.contains("design-agata")&&!document.querySelector("#player").style.backdropFilter'),'agata reset');
  assert(!errors.length,JSON.stringify(errors));
  console.log('PASS · extra mixes, history, radar, sessions, layout, transitions and lens');

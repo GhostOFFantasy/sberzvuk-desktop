@@ -17,7 +17,7 @@ body.design-liquid:is([data-skin=liquid],[data-skin=miku]){
   &.bg-mode-gradient #bg{background:radial-gradient(ellipse at 86% 0%,var(--b2),transparent 74%),linear-gradient(130deg,var(--b1),var(--b3))}
   & #bg .bg-dim{display:block;background:rgba(3,8,16,var(--bg-dim))}
   &.bg-mode-cover #bg .bg-dim{background:rgba(3,8,16,calc(.78 * var(--bg-dim)))}
-  &.lg-rich-bg #bg .bg-dim{background:rgba(3,8,16,calc(.19 + var(--bg-dim)*.8))}
+  &:is(.lg-rich-bg,.bg-mode-base) #bg .bg-dim{background:rgba(3,8,16,calc(.19 + var(--bg-dim)*.8))}
   & .help-intro>img{display:none}
   & .help-intro{background:var(--miku-light,var(--film));border-color:var(--line-strong);box-shadow:var(--rim,var(--nova-edge))}
   & .help-intro:after{content:'';flex:none;width:min(17cqw,138px);aspect-ratio:1;margin-right:6%;border-radius:50%;

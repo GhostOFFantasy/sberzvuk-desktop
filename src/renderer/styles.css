@@ -807,7 +807,6 @@ body:not(.paused) .cf-play .pp-play { display: none; }
 .cf-item.side .cf-play { display: none; }
 
 .np-meta { text-align: center; width: 100%; max-width: 560px; padding: 0 20px; margin-top: 6px; }
-.np-meta.swap { animation: metaIn 0.5s var(--ease); }
 .np-title { font: 800 30px/1.15 var(--font-display); letter-spacing: -0.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .np-artist { color: var(--text-2); font-size: 17px; margin-top: 4px; padding: 0 4px; box-sizing: border-box; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .np-seek { width: 100%; max-width: 560px; padding: 0 20px; }

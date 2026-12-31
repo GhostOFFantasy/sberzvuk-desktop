@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="1" y2="1"><stop offset="0.000" stop-color="#12315d"/><stop offset="0.333" stop-color="#101130"/><stop offset="0.667" stop-color="#671779"/><stop offset="1.000" stop-color="#ed2982"/></linearGradient>
+<linearGradient id="hair" x1="0.3" y1="0" x2="0.5" y2="1"><stop offset="0.000" stop-color="#bcfff7"/><stop offset="0.333" stop-color="#37f2e7"/><stop offset="0.667" stop-color="#08b5ca"/><stop offset="1.000" stop-color="#1c4387"/></linearGradient>
+<linearGradient id="shine" x1="0.1" y1="0.2" x2="0.3" y2="1"><stop offset="0.000" stop-color="#fff"/><stop offset="0.500" stop-color="#e7ffff"/><stop offset="1.000" stop-color="#63fff9"/></linearGradient>
+<linearGradient id="eye" x1="0" y1="0" x2="0.12" y2="1"><stop offset="0.000" stop-color="#172043"/><stop offset="0.500" stop-color="#007697"/><stop offset="1.000" stop-color="#37f5ed"/></linearGradient>
+<linearGradient id="face" x1="0" y1="0" x2="0.14" y2="1"><stop offset="0.000" stop-color="#ffcecb"/><stop offset="0.500" stop-color="#fff3e7"/><stop offset="1.000" stop-color="#fff7ec"/></linearGradient>
+<linearGradient id="rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0.000" stop-color="#b4fff3"/><stop offset="0.333" stop-color="#1fcfd3"/><stop offset="0.667" stop-color="#3458aa"/><stop offset="1.000" stop-color="#fa5696"/></linearGradient>
+<clipPath id="frame"><rect x="3" y="3" width="122" height="122" rx="33"/></clipPath>
+</defs>
+<g clip-path="url(#frame)">
+<rect width="128" height="128" fill="url(#sky)"/>
+<path d="M37 27Q16 -3 2 28L-7 117 29 136Q5 98 37 37" fill="url(#hair)" stroke="#102042" stroke-width="3"/>
+<path d="M29 30Q10 19 6 80Q3 26 15 21Z" fill="#b9fff0"/>
+<path d="M22 14 12 23 25 52 41 34Z" fill="#181930" stroke="#fd4c83" stroke-width="4" stroke-linejoin="round"/>
+<path d="M32 63Q10 67 22 89L34 96Z" fill="#121228" stroke="#ff3d77" stroke-width="3"/>
+<g transform="translate(128) scale(-1 1)"><path d="M37 27Q16 -3 2 28L-7 117 29 136Q5 98 37 37" fill="url(#hair)" stroke="#102042" stroke-width="3"/>
+<path d="M29 30Q10 19 6 80Q3 26 15 21Z" fill="#b9fff0"/>
+<path d="M22 14 12 23 25 52 41 34Z" fill="#181930" stroke="#fd4c83" stroke-width="4" stroke-linejoin="round"/>
+<path d="M32 63Q10 67 22 89L34 96Z" fill="#121228" stroke="#ff3d77" stroke-width="3"/></g>
+<path d="M24 128Q45 101 64 100Q88 102 104 128" fill="#161939"/>
+<path d="M47 109 64 120 81 109 77 127 64 120 50 127Z" fill="#d8f6ff"/>
+<path d="M56 128 64 117 72 128Z" fill="#2ee0d6"/>
+<path d="M24 64C24 -1 105 -4 105 63Q108 105 64 113Q24 108 24 64" fill="url(#face)" stroke="#112242" stroke-width="3"/>
+<ellipse cx="37" cy="93" rx="7" ry="3" fill="#ff9f9e" opacity=".8"/><ellipse cx="46" cy="79" rx="9" ry="13" fill="url(#eye)" stroke="#122444" stroke-width="2"/>
+<ellipse cx="46" cy="75" rx="4" ry="8" fill="#102442"/>
+<circle cx="42" cy="73" r="3.6" fill="white"/><circle cx="50" cy="84" r="1.8" fill="white"/>
+<path d="M31 63Q38 68 42 65Q51 62 56 72Q44 65 37 77Z" fill="#171930"/>
+<g transform="translate(128) scale(-1 1)"><ellipse cx="37" cy="93" rx="7" ry="3" fill="#ff9f9e" opacity=".8"/><ellipse cx="46" cy="79" rx="9" ry="13" fill="url(#eye)" stroke="#122444" stroke-width="2"/>
+<ellipse cx="46" cy="75" rx="4" ry="8" fill="#102442"/>
+<circle cx="42" cy="73" r="3.6" fill="white"/><circle cx="50" cy="84" r="1.8" fill="white"/>
+<path d="M31 63Q38 68 42 65Q51 62 56 72Q44 65 37 77Z" fill="#171930"/></g>
+<path d="M58 97Q64 101 70 97Q65 106 58 97" fill="#961c47"/>
+<path d="M31 104C15 51 24 14 60 14C96 9 119 43 97 105L91 61Q80 49 81 32Q80 53 68 67L67 45Q60 66 44 61Q54 51 52 40Q47 59 34 65Z" fill="url(#hair)" stroke="#12335a" stroke-width="3" stroke-linejoin="round"/>
+<path d="M24 50Q26 9 70 14Q46 18 42 33L38 30Z M60 56Q69 37 60 24Q73 35 60 56M81 22Q99 32 102 54L93 44Z" fill="url(#shine)"/>
+<path d="M38 31 51 23 48 31 57 29 51 35 45 34 39 40Z M67 24 74 25 77 31 71 30Z" fill="white"/>
+<path d="M15 88 16 93 21 94 16 96 15 101 13 96 8 94 13 93M109 51 111 57 117 59 111 61 109 67 107 61 101 59 107 57" fill="#fff"/>
+</g>
+<rect x="3" y="3" width="122" height="122" rx="33" fill="none" stroke="url(#rim)" stroke-width="2"/>
+</svg>

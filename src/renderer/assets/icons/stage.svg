@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="1" y2="1"><stop offset="0.000" stop-color="#12315d"/><stop offset="0.333" stop-color="#101130"/><stop offset="0.667" stop-color="#671779"/><stop offset="1.000" stop-color="#ed2982"/></linearGradient>
+<linearGradient id="hair" x1="0.3" y1="0" x2="0.5" y2="1"><stop offset="0.000" stop-color="#bcfff7"/><stop offset="0.333" stop-color="#37f2e7"/><stop offset="0.667" stop-color="#08b5ca"/><stop offset="1.000" stop-color="#1c4387"/></linearGradient>
+<linearGradient id="shine" x1="0.1" y1="0.2" x2="0.3" y2="1"><stop offset="0.000" stop-color="#fff"/><stop offset="0.500" stop-color="#e7ffff"/><stop offset="1.000" stop-color="#63fff9"/></linearGradient>
+<linearGradient id="eye" x1="0" y1="0" x2="0.12" y2="1"><stop offset="0.000" stop-color="#172043"/><stop offset="0.500" stop-color="#007697"/><stop offset="1.000" stop-color="#37f5ed"/></linearGradient>
+<linearGradient id="face" x1="0" y1="0" x2="0.14" y2="1"><stop offset="0.000" stop-color="#ffcecb"/><stop offset="0.500" stop-color="#fff3e7"/><stop offset="1.000" stop-color="#fff7ec"/></linearGradient>
+<linearGradient id="rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0.000" stop-color="#b4fff3"/><stop offset="0.333" stop-color="#1fcfd3"/><stop offset="0.667" stop-color="#3458aa"/><stop offset="1.000" stop-color="#fa5696"/></linearGradient>
+<clipPath id="frame"><rect x="3" y="3" width="122" height="122" rx="33"/></clipPath>
+</defs>
+<g clip-path="url(#frame)">
+<rect width="128" height="128" fill="url(#sky)"/>
+<circle cx="64" cy="62" r="48" stroke="#ff4f8d" fill="#151533" stroke-width="2"/>
+<path d="M22 57C19 1 109 1 106 57" stroke="url(#hair)" stroke-width="8" fill="none"/>
+<path d="M29 46Q6 28 1 74T-9 138Q32 125 23 93T29 46" fill="url(#hair)"/>
+<path d="M8 121Q15 98 13 80Q23 111 8 121" fill="#54f3ff"/>
+<path d="M18 45 20 24 38 41 29 65Z" fill="#181531" stroke="#fb528d" stroke-width="4" stroke-linejoin="round"/>
+<rect x="15" y="56" width="19" height="36" rx="9" fill="#201334" stroke="#1b1530" stroke-width="4"/>
+<rect x="16" y="59" width="6" height="26" rx="3" fill="#ff5088"/>
+<path d="M24 75C20 16 69 14 76 35Q62 65 24 75Z" fill="url(#hair)"/>
+<g transform="translate(128) scale(-1 1)"><path d="M29 46Q6 28 1 74T-9 138Q32 125 23 93T29 46" fill="url(#hair)"/>
+<path d="M8 121Q15 98 13 80Q23 111 8 121" fill="#54f3ff"/>
+<path d="M18 45 20 24 38 41 29 65Z" fill="#181531" stroke="#fb528d" stroke-width="4" stroke-linejoin="round"/>
+<rect x="15" y="56" width="19" height="36" rx="9" fill="#201334" stroke="#1b1530" stroke-width="4"/>
+<rect x="16" y="59" width="6" height="26" rx="3" fill="#ff5088"/>
+<path d="M24 75C20 16 69 14 76 35Q62 65 24 75Z" fill="url(#hair)"/></g>
+<path d="M26 71C21 29 53 17 70 33Q82 32 96 52L99 70Q81 55 78 46Q75 59 64 65L63 48Q50 68 26 71" fill="url(#hair)" />
+<path d="M32 54Q40 26 64 31L53 39 49 38Z" fill="#acfff9"/>
+<path d="M35 79Q41 72 53 80L55 91 37 86Z" fill="url(#shine)"/>
+<g transform="translate(128) scale(-1 1)"><path d="M35 79Q41 72 53 80L55 91 37 86Z" fill="url(#shine)"/></g>
+<path d="M29 88Q31 106 66 106" stroke="#65fdf0" stroke-width="4" fill="none"/><rect x="55" y="101" width="19" height="10" rx="5" fill="#f65a97"/>
+<path d="M98 8 101 18 111 21 101 24 98 34 95 24 85 21 95 18Z" fill="white"/>
+</g>
+<rect x="3" y="3" width="122" height="122" rx="33" fill="none" stroke="url(#rim)" stroke-width="2"/>
+</svg>

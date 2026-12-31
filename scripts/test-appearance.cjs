@@ -69,8 +69,8 @@ test('every skin starts with its own colour, even with an active cover',()=>{
 });
 
 test('Liquid Glass starts and resets at 20px while preserving explicit blur values',async()=>{
-  for(const bgMode of ['cover','gradient','image','video']){
-    const {c,nodes,reset}=state({design:'liquid',bgMode,bgBlur:24});
+  for(const bgMode of ['base','cover','gradient','image','video']){
+    const {c,nodes,reset}=state({design:'liquid',backgroundVersion:2,bgMode,bgBlur:24},{wallImage:'local.png',wallVideo:'local.mp4'});
     assert.equal(c.wallBlur,20);
     assert.equal(nodes.bg.style.getPropertyValue('--wall-blur'),'20px');
     c.set({liquidBgBlur:0});
@@ -87,7 +87,7 @@ test('legacy saved choices are honoured, including a missing active mode and zer
     assert.equal(state({design,accentMode:'fixed',[design+'Accent']:'auto'}).c.s.accentMode,'fixed');
   }
   assert.equal(state({sugarAccent:'cover'}).c.s.accentMode,'cover');
-  assert.equal(state({design:'liquid',bgMode:'image',bgBlur:38}).c.wallBlur,38);
+  assert.equal(state({design:'liquid',bgMode:'image',bgBlur:38},{wallImage:'local.png'}).c.wallBlur,38);
   assert.equal(state({design:'liquid',bgMode:'video',bgBlur:38,liquidBgBlur:0}).c.wallBlur,0);
 });
 
@@ -113,7 +113,7 @@ test('manual modes persist per style and reset returns to Theme',async()=>{
 });
 
 test('liquid blur updates the wallpaper only, without restarting video or changing panel blur',()=>{
-  const {c,nodes,doc,queued,plays,themes}=state({design:'liquid',bgMode:'video',bgBlur:27,glassBlur:11},{wallVideo:'test.mp4'});
+  const {c,nodes,doc,queued,plays,themes}=state({design:'liquid',backgroundVersion:2,bgMode:'video',bgBlur:27,glassBlur:11},{wallVideo:'test.mp4'});
   const root=doc.documentElement.style, writes=root.writes;
   assert.equal(plays(),1);
   for(let n=0;n<=60;n++){
@@ -132,9 +132,9 @@ test('liquid blur updates the wallpaper only, without restarting video or changi
   assert.equal(c.wallBlur,60);
 });
 
-test('all four glass backgrounds keep the selected radius and the inner layer releases old photos',()=>{
+test('all five glass backgrounds keep the selected radius and the inner layer releases old photos',()=>{
   const {c,nodes}=state({design:'liquid',liquidBgBlur:9},{wallImage:'local.png',wallVideo:'local.mp4'});
-  for(const bgMode of ['image','cover','video','gradient','cover']){
+  for(const bgMode of ['image','base','cover','video','base','gradient','cover']){
     c.set({bgMode});
     assert.equal(nodes.bg.style.getPropertyValue('--wall-blur'),'9px');
     assert.equal(nodes.bgWall.style.backgroundImage,bgMode==='image'?'url("local.png")':'');
@@ -164,7 +164,7 @@ test('reset and undo keep background, material and other skins independent',asyn
 });
 
 test('removing an active wallpaper restores the built-in one, failed deletion leaves settings intact',async()=>{
-  const {c,window,nodes,queued,messages}=state({design:'liquid',bgMode:'video',liquidBgBlur:22},{wallVideo:'local.mp4'});
+  const {c,window,nodes,queued,messages}=state({design:'liquid',backgroundVersion:2,bgMode:'video',liquidBgBlur:22},{wallVideo:'local.mp4'});
   window.zvuk.media.clear=async()=>false;
   assert.equal(await c.clearMedia('wallVideo'),false);
   assert.equal(messages.length,1);
@@ -174,15 +174,15 @@ test('removing an active wallpaper restores the built-in one, failed deletion le
   await c.clearMedia('vizVideo');
   assert.equal(c.s.bgMode,'video');
   await c.clearMedia('wallVideo');
-  assert.equal(c.s.bgMode,'cover');
+  assert.equal(c.s.bgMode,'base');
   assert.equal(nodes.bgVideo.src,'');
   assert.equal(c.wallBlur,22);
-  assert.equal(queued.at(-1).custom.bgMode,'cover');
+  assert.equal(queued.at(-1).custom.bgMode,'base');
 });
 
 test('malformed preferences cannot leave a hidden background, invalid radius or missing accent button',()=>{
-  const {c}=state({design:'liquid',accentMode:'missing',bgMode:'lost',gradient:'constructor',liquidBgBlur:999});
-  assert.equal(c.s.bgMode,'cover');
+  const {c}=state({design:'liquid',backgroundVersion:2,accentMode:'missing',bgMode:'lost',gradient:'constructor',liquidBgBlur:999});
+  assert.equal(c.s.bgMode,'base');
   assert.equal(c.s.gradient,'aurora');
   assert.equal(c.s.accentMode,'auto');
   assert.equal(c.wallBlur,60);
@@ -194,8 +194,56 @@ test('malformed preferences cannot leave a hidden background, invalid radius or 
 test('the wallpaper control precedes the collapsed options and the initial pressed button is Theme',()=>{
   const {page}=state({design:'liquid'});
   const html=page.appearance({looks:[]},false);
+  assert.match(html,/data-cseg="bgMode" data-val="base" class="on" aria-pressed="true">Базовый/);
   assert.match(html,/data-cseg="accentMode" data-val="auto" class="on" aria-pressed="true">Тема/);
   assert.match(html,/aria-label="Размытие фона" min="0" max="60" step="1" data-cset="liquidBgBlur"/);
   assert.ok(html.indexOf('data-field="liquidBgBlur"')<html.indexOf('data-field="wall"'));
   assert.ok(html.includes('aria-label="Размытие панелей"'));
+});
+
+test('all existing backgrounds switch to Base once without losing custom media or later choices',()=>{
+  assert.equal(state().c.s.bgMode,'base');
+  const media={wallImage:'local.png',wallVideo:'local.mp4'};
+  for(const design of ['liquid','miku','agata']){
+    for(const backgroundVersion of [undefined,1]){
+      for(const bgMode of ['base','cover','gradient','image','video']){
+        const {doc,committed,plays}=state({design,backgroundVersion,bgMode,gradient:'ocean',liquidBgBlur:0},media);
+        assert.ok(doc.body.classList.all.has('bg-mode-base'));
+        assert.equal(plays(),0);
+        assert.equal(committed.length,1);
+        const saved=committed[0].custom;
+        assert.equal(saved.bgMode,'base');
+        assert.equal(saved.backgroundVersion,2);
+        assert.equal(saved.gradient,'ocean');
+        assert.equal(saved.liquidBgBlur,0);
+        assert.equal(saved.design,design);
+        const next=state(saved,media);
+        assert.equal(next.committed.length,0);
+        next.c.set({bgMode});
+        const reopened=state(next.queued.at(-1).custom,media);
+        assert.equal(reopened.c.s.bgMode,bgMode);
+        assert.equal(reopened.committed.length,0);
+        assert.equal(reopened.plays(),bgMode==='video'?1:0);
+      }
+    }
+  }
+});
+
+test('empty wallpaper modes return to Base, changing sources keeps files and stops playback',async()=>{
+  for(const [bgMode,key] of [['image','wallImage'],['video','wallVideo']]){
+    const empty=state({backgroundVersion:2,bgMode});
+    assert.equal(empty.c.s.bgMode,'base');
+    empty.c.set({bgMode});
+    assert.equal(empty.c.s.bgMode,'base');
+    const {c,nodes,doc,reset,undo}=state({backgroundVersion:2,bgMode},{[key]:'local'});
+    assert.equal(c.s.bgMode,bgMode);
+    await reset('wall');
+    assert.equal(c.s.bgMode,'base');
+    assert.equal(nodes.bgVideo.src,'');
+    assert.equal(nodes.bgWall.style.backgroundImage,'');
+    assert.equal(c.media[key],'local');
+    assert.ok(!doc.body.classList.all.has('lg-rich-bg'));
+    await undo();
+    assert.equal(c.s.bgMode,bgMode);
+  }
 });

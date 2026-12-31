@@ -81,6 +81,8 @@ mod updates;
 #[cfg_attr(windows, path = "winx_windows.rs")]
 #[cfg_attr(not(windows), path = "winx_other.rs")]
 mod winx;
+#[cfg(windows)]
+mod app_icons;
 mod zvuk;
 
 use std::path::PathBuf;
@@ -186,6 +188,32 @@ fn main_only(label: &str) -> bool {
 
 fn forbidden() -> ApiError {
     err("FORBIDDEN", "Команда доступна только главному окну приложения")
+}
+
+#[tauri::command]
+async fn app_icon(
+    app: S<'_>,
+    webview: tauri::Webview,
+    window: WebviewWindow,
+    mode: Option<String>,
+    png: Option<String>,
+    refresh: Option<bool>,
+) -> Result<Value, String> {
+    if !main_only(webview.label()) || !main_only(window.label()) {
+        return Err("Доступно только в главном окне".into());
+    }
+    #[cfg(windows)]
+    {
+        let state = app.inner().clone();
+        return tauri::async_runtime::spawn_blocking(move || {
+            app_icons::update(&state, window, mode, png, refresh.unwrap_or(false))
+        }).await.map_err(|_| "Не удалось обновить значок")?;
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (app, window, mode, png, refresh);
+        Err("Доступно в Windows".into())
+    }
 }
 
 #[tauri::command]
@@ -1695,6 +1723,10 @@ fn create_window(handle: &AppHandle, app: &Arc<App>) -> tauri::Result<WebviewWin
         b = b.center();
     }
     let win = b.build()?;
+    #[cfg(windows)]
+    if !shot && a.account_test.is_none() {
+        app_icons::restore(&win, &app.store, a.portable);
+    }
     if shot {
         winx::make_invisible(&win);
     } else if bounds
@@ -1971,6 +2003,7 @@ pub fn run() {
             std::thread::spawn(move || responder.respond(media::serve_file(&a.store, &req)));
         })
         .invoke_handler(tauri::generate_handler![
+            app_icon,
             resonance_demix,
             verse_model,
             verse_analyze,

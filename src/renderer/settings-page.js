@@ -32,7 +32,7 @@ window.SettingsPage = (() => {
     mid: 'До 128 кбит/с. Для медленного интернета и экономии трафика.',
   };
   const seekTypes = { line:'Линия', glow:'Сияние', wave:'Волна', liquid:'Жидкость' };
-  const backgrounds = { cover:'Цвета трека', gradient:'Градиент', image:'Фото', video:'Видео' };
+  const backgrounds = { base:'Базовый', cover:'Цвета трека', gradient:'Градиент', image:'Фото', video:'Видео' };
   const perfNotes = {
     auto: 'Плеер сам приостанавливает невидимые эффекты.',
     full: 'Все видимые эффекты работают с частотой экрана.',
@@ -187,12 +187,13 @@ window.SettingsPage = (() => {
       Hatsune Miku by Crypton Future Media, INC. 2007 is licensed under a Creative Commons Attribution-NonCommercial 3.0 Unported License.
       Based on a work at https://piapro.net/license<br>https://creativecommons.org/licenses/by-nc/3.0/<br>
       Иллюстрация KEI в базовой теме. Использован фрагмент оригинала. Только для некоммерческого использования.
-    </details>`) + card('Цвет и фон',accent + range('liquidBgBlur','image') + wall + glass) +
-      character(look,returnToGame) +
+    </details>`) + (window.ZG_MOBILE || !window.AppIcons ? '' : card('Иконка приложения',AppIcons.html())) +
+      card('Цвет и фон',accent + range('liquidBgBlur','image') + wall + glass) +
       card('Интерфейс',select('font','type','Шрифт',fonts) + stepper() +
       toggle('compact','chevronsLeft','Свернуть боковую панель','Оставить только значки','data-act="toggle-compact"') +
       toggle('reduceMotion','motion','Меньше анимаций','Убрать движение фона и переходы') +
-      fold('reset','refresh','Сбросить оформление',['palette','wall','material','interface','look'].map(resetLink).join('')));
+      fold('reset','refresh','Сбросить оформление',['palette','wall','material','interface','look'].map(resetLink).join(''))) +
+      character(look,returnToGame);
   }
   function preview() {
     return `<div class="ns-sample" data-field="theme">
@@ -207,7 +208,7 @@ window.SettingsPage = (() => {
     const mode = Custom.s.bgMode;
     if (mode === 'gradient') return `<div class="ns-gradients">${Object.entries(Custom.GRADIENTS).map(([id,g])=>
       `<button data-grad="${id}" style="background:linear-gradient(135deg,${g.colors.join(',')})"><span>${g.name}</span></button>`).join('')}</div>`;
-    if (mode === 'cover') return '';
+    if (mode === 'base' || mode === 'cover') return '';
     const video = mode === 'video', key = video ? 'wallVideo' : 'wallImage';
     const url = Custom.media[key];
     return `<div class="ns-media">
@@ -372,6 +373,7 @@ window.SettingsPage = (() => {
   function mount(view, params, signal, normalize, look) {
     view.innerHTML = shell(look,params.fromGame && App.history.at(-1)?.view==='resonance');
     const root = view.querySelector('.ns');
+    if (!window.ZG_MOBILE) AppIcons.mount(root,signal);
     Verse.attach(root,signal);
     FlowUI.connect(root,signal);
     const $ = s=>root.querySelector(s);
@@ -451,7 +453,7 @@ window.SettingsPage = (() => {
     const previewWall = $('.ns-wall');
     function syncWallFilter() {
       const s = Custom.s;
-      const blur = s.design==='liquid' ? Custom.wallBlur * .4 : s.bgMode==='cover' ? 26 :
+      const blur = s.bgMode==='base' ? 0 : s.design==='liquid' ? Custom.wallBlur * .4 : s.bgMode==='cover' ? 26 :
         s.bgMode==='gradient' ? 0 : s.bgBlur;
       previewWall.style.filter = `blur(${blur}px) brightness(${1-s.bgDim*.009})`;
     }
@@ -515,8 +517,8 @@ window.SettingsPage = (() => {
         $('#wallControls').innerHTML = wallpaperControls();
         wallType = type;
       }
-      $('#wallName').textContent = s.bgMode==='cover' ? 'Цвета трека' : backgrounds[s.bgMode];
-      $('[data-field="liquidBgBlur"]').hidden = s.design!=='liquid';
+      $('#wallName').textContent = backgrounds[s.bgMode];
+      $('[data-field="liquidBgBlur"]').hidden = s.design!=='liquid' || s.bgMode==='base';
       $('[data-field="bgBlur"]').hidden = s.design==='liquid' || !['image','video'].includes(s.bgMode);
       all('[data-grad]').forEach(b=>setOn(b,b.dataset.grad===s.gradient));
       all('[data-cseg]').forEach(b=>setOn(b,s[b.dataset.cseg]===b.dataset.val));
@@ -561,11 +563,12 @@ window.SettingsPage = (() => {
       ['seekColor',1,'Цвет полосы времени','радуга перемотка'],
       ['seekThumb',1,'Ползунок','скрыть при наведении полоса времени бегунок'],
       ['design',2,'Стиль интерфейса','жидкое стекло тема агата agata тёмная золото аниме хатсуне хацунэ мику hatsune miku'],
+      ...(window.ZG_MOBILE ? [] : [['appIcon',2,'Иконка приложения','значок логотип панель задач ярлыки пуск закрепление windows png ico иконка мику агата']]),
       ['agataLook',2,'Образ Агаты','агата agata стиль стили подсветка цвет глаз янтарь лёд лед ирис коралл резонанс гримёрная'],
       ['agataGlow',2,'Свечение линий в цвет глаз','агата agata подсветка свет глаза'],
 
       ['accent',2,'Цвет акцента','палитра оттенок обложка тема свой '+Custom.ACCENTS.map(c=>c.name).join(' ')],
-      ['wall',2,'Фон приложения','обои видео изображение фото градиент загрузить файл '+Object.values(Custom.GRADIENTS).map(g=>g.name).join(' ')],
+      ['wall',2,'Фон приложения','базовый стандартный фон цвета трека обои видео изображение фото градиент загрузить файл '+Object.values(Custom.GRADIENTS).map(g=>g.name).join(' ')],
       ['bgDim',2,'Затемнение фона','яркость обои'],
       ['bgBlur',2,'Размытие обоев','фон картинка видео'],
       ['liquidBgBlur',2,'Размытие фона','жидкое стекло обои фото картинка видео градиент резкость'],
@@ -712,6 +715,11 @@ window.SettingsPage = (() => {
         el = $('[data-field="youtube"]');
         toast('Сначала подключите YouTube для настройки клипов');
       }
+      if (el.hidden && key==='liquidBgBlur') {
+        el=$('[data-field="wall"]');
+        el.open=true;
+        toast('У базового фона нет обоев. Для размытия выберите другой фон.');
+      }
       if (el.hidden && key==='bgBlur') {
         el = $('[data-field="wall"]');
         toast('В этой теме размытие доступно для фото и видео');
@@ -846,6 +854,13 @@ window.SettingsPage = (() => {
           syncAll();
           ($('#wallControls button') || $('[data-cseg="bgMode"][aria-pressed="true"]'))?.focus({preventScroll:true});
         }
+      } else if (d.cseg==='bgMode' && ['image','video'].includes(d.val)) {
+        const key=d.val==='image'?'wallImage':'wallVideo';
+        const before=Custom.s.bgMode;
+        if(!Custom.media[key] && !await Custom.pickMedia(key,d.val))return;
+        if(signal.aborted || before!==Custom.s.bgMode)return;
+        Custom.set({bgMode:d.val});
+        syncAll();
       } else if (d.cseg || d.cswitch || d.seekstyle || d.grad) {
         if (d.cseg) Custom.set({[d.cseg]:d.val});
         else if (d.cswitch) Custom.set({[d.cswitch]:!Custom.s[d.cswitch]});

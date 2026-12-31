@@ -18,12 +18,14 @@ await withPlayer(process.argv[2],async({evaluate:e,send})=>{
    assert.deepEqual(info.slice(-3),[true,false,false]);n++;
  };
  await run(`FX.t=FX.tracks.slice(0,4).map((t,i)=>({...t,release:{...t.release,image:{src:location.origin+'/brand.png?'+i,palette:i%2?'#155aff,#08090a':'#d13a67,#271a20'}}}));Player.playList(FX.t)`);
- await until('Player.playing && Player.audio.currentTime>.25 && $("#plCover").naturalWidth');
+ await until('Player.playing && Player.audio.currentTime>.25 && $("#plCover").naturalWidth && $("#plCover").src.endsWith("?0")');
  await check('$("#plEq i").getAnimations().length>0');
  await run('FX.prev=$("#plCover");Player.playAt(1)');
+ await check('$("#plCover").naturalWidth>0');
+ await until('$("#plCover").src.endsWith("?1")&&$("#plCover").naturalWidth>0');
  await check('FX.prev!==$("#plCover") && $("#plCover").src.endsWith("?1")');
  await run('Player.playAt(2);Player.playAt(3);Player.playAt(0)');
- await until('Player.playing && $("#plCover").naturalWidth && Player.index===0');
+ await until('Player.playing && $("#plCover").naturalWidth && Player.index===0 && $("#plCover").src.endsWith("?0")');
  await check('$("#plCover").src.endsWith("?0")');
  await run('Player.pause()');await wait(100);
  await check('getComputedStyle($("#plEq")).display==="none"');

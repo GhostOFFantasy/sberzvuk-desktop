@@ -298,16 +298,17 @@
     if (!button) return;
     button.disabled = !track;
     const image = button.querySelector('img');
-    const src = track ? cover(track, 160) : '';
-    image.onerror = () => { image.onerror = null; image.src = EMPTY_IMAGE; };
+    const src = (track && cover(track, 160)) || EMPTY_IMAGE;
+    if (image.getAttribute('src') !== src) {
+      image.onerror = () => { image.onerror = null; image.src = EMPTY_IMAGE; };
+      image.src = src;
+    }
     if (track) {
-      image.src = src || EMPTY_IMAGE;
       button.classList.remove('is-empty');
       button.querySelector('b').textContent = track.title;
       button.querySelector('em').textContent = artistsText(track.artists);
       button.setAttribute('aria-label', `${button.querySelector('small').textContent}: ${track.title} — ${artistsText(track.artists)}`);
     } else {
-      image.src = EMPTY_IMAGE;
       button.removeAttribute('aria-label');
       button.classList.add('is-empty');
       button.querySelector('b').textContent = 'Нет трека';
@@ -320,35 +321,47 @@
     if (element) element.textContent = value;
   }
 
-  // Сразу берём тот же маленький ресурс, что и у кнопки плеера.
-  // Полноразмерное изображение заменит его только после декодирования.
-  function prepareArtwork(track) {
-    const large = track ? cover(track, 800) : '';
-    if (artwork && artwork.id === track?.id && artwork.large === large) return;
-    const ticket = artwork = { id: track?.id, large };
-    const small = track ? cover(track, devicePixelRatio > 1.8 ? 200 : 96) || NovaStudio.sleeve(track) : EMPTY_IMAGE;
-    const pictures = [ui.querySelector('#liquidCover'), ui.querySelector('#liquidCinemaCover'), lyricsView.querySelector('#liquidLyricsCover')].map(old => {
-      // Замена элемента не оставляет предыдущий альбом на время загрузки.
-      const next = new Image();
-      next.id = old.id;
-      next.alt = '';
-      next.draggable = false;
-      next.onerror = () => {
-        next.onerror = null;
-        if (artwork === ticket) next.src = track ? NovaStudio.sleeve(track) : EMPTY_IMAGE;
-      };
-      next.src = small;
-      old.replaceWith(next);
-      return next;
-    });
-    if (!large || large === small) return;
-    const full = new Image();
-    full.decoding = 'async';
-    full.src = large;
-    full.decode().then(() => {
+  function showArtwork(src) {
+    for (const picture of [$('#liquidCover'), $('#liquidCinemaCover'), $('#liquidLyricsCover')]) {
+      if (picture && picture.src !== src) {
+        picture.draggable = false;
+        picture.src = src;
+      }
+    }
+  }
+  // Не запрашиваем 800 px для скрытой сцены и пропускаемых треков.
+  let detailTimer = 0;
+  function requestDetail() {
+    const ticket = artwork;
+    if (!NP.isOpen || !ticket || ticket.requested || !ticket.entry.large ||
+        ticket.entry.large === ticket.entry.src) return;
+    clearTimeout(detailTimer);
+    detailTimer = setTimeout(async () => {
+      if (artwork !== ticket || !NP.isOpen) return;
+      ticket.requested = true;
+      const full = new Image();
+      full.src = ticket.entry.large;
+      try { await full.decode(); } catch { return; }
       if (artwork !== ticket) return;
-      for (const el of pictures) el.src = large;
-    }).catch(() => {}); // Малая версия остаётся, если большая недоступна.
+      ticket.detailed = true;
+      showArtwork(full.src);
+    }, 220);
+  }
+  function prepareArtwork(track) {
+    const entry = playerArtwork(track);
+    if (entry && entry === artwork?.entry) return;
+    clearTimeout(detailTimer);
+    if (!entry) {
+      artwork = null;
+      showArtwork(EMPTY_IMAGE);
+      return;
+    }
+    if (!artwork) showArtwork('brand.png');
+    const ticket = artwork = {entry};
+    entry.preview.then(image => {
+      if (image && artwork === ticket && !ticket.detailed) showArtwork(image.src);
+    });
+    requestDetail();
   }
 
   function updateTrack(track) {
@@ -366,12 +379,10 @@
         npLyrics.replaceChildren();
         lastLyricNode = null;
       }
-      if (NP.isOpen && lastTrackId !== null) {
+      if (NP.isOpen && lastTrackId !== null && !sheet) {
         stopMotion();
-        const coverImage = mode === 'clip' ? art() : art().querySelector('img');
-        move(coverImage, [{ opacity: .2, transform: 'scale(1.06)' }, { opacity: 1, transform: 'scale(1)' }], 450);
         const meta = mode === 'clip' ? '.lg-cinema-copy' : NP.lyricsOn ? '#liquidLyricsTitle' : '#liquidMetaSlot';
-        move(root.querySelector(meta), [{ opacity: 0, translate: '0 14px' }, { opacity: 1, translate: '0 0' }], 330);
+        move(root.querySelector(meta), [{ translate: '0 5px' }, { translate: '0 0' }], 220);
         move(ui.querySelector('.lg-vinyl'), [{ translate: '-20% 0' }, { translate: '0 0' }], 450);
       }
       followingLyrics();
@@ -984,6 +995,7 @@
     get movingCover() { return Boolean(pendingMove || motion.size); },
     onOpen(shown) {
       if (!active) return false;
+      requestDetail();
       wake();
       syncQuality();
       syncClip(true);
@@ -1002,6 +1014,7 @@
     },
     onClose(hidden) {
       if (!active) return false;
+      clearTimeout(detailTimer);
       lastLyricNode = null;
       TrackWaveform.stop();
       if (windowFullscreen) setWindowFullscreen(false);

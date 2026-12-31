@@ -9,7 +9,13 @@ await withPlayer(process.argv[2]||'--headless',async({evaluate:e,send,errors})=>
   const measure=()=>{
     const v=document.querySelector('#view');
     const r=document.querySelector('#player').getBoundingClientRect();
+    const painted=[...document.querySelectorAll('#view .i,#view .nx-emblem,#sidebar .i,#player .i')].find(el=>{
+      if(!el.getClientRects().length)return false;
+      const style=getComputedStyle(el);
+      return style.backgroundColor!=='rgba(0, 0, 0, 0)'||style.backgroundImage!=='none';
+    });
     const data={route:v.dataset.page,overflow:v.scrollWidth-v.clientWidth,content:v.childElementCount,
+      iconBackground:painted?.parentElement.className,
       busy:v.ariaBusy,alert:v.querySelector('[role=alert]')?.innerText.slice(0,80),
       playerOK:r.left>=-1&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1&&r.width>0};
     return data;
@@ -24,7 +30,7 @@ await withPlayer(process.argv[2]||'--headless',async({evaluate:e,send,errors})=>
         await run('App.navigate('+JSON.stringify(name)+',{q:"ночь",id:"51",settingsTab:2})',210);
         for(let i=0;i<20&&await e('document.querySelector("#view").ariaBusy==="true"');i++)await wait(100);
         const info=await e('('+measure.toString()+')()');
-        if(info.route!==name||info.overflow>2||!info.content||!info.playerOK||info.busy==='true'||info.alert)failed.push({theme,width,name,...info});
+        if(info.route!==name||info.overflow>2||!info.content||!info.playerOK||info.busy==='true'||info.alert||info.iconBackground!=null)failed.push({theme,width,name,...info});
         checks++;
       }
       console.log(width,height,theme,checks,failed.length);

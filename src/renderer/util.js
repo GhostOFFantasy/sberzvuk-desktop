@@ -50,6 +50,29 @@
     if (item.image?.src) return img(item.image.src, size);
     return '';
   }
+  // Мини-плеер, фон и сцены используют один декодированный эскиз. Пока
+  // следующий ресурс в пути, уже показанные картинки остаются на экране.
+  let latestArtwork;
+  function playerArtwork(track) {
+    if (!track) return latestArtwork = null;
+    const src = cover(track, devicePixelRatio > 1.8 ? 200 : 96) || NovaStudio.sleeve(track);
+    if (latestArtwork?.src === src && latestArtwork.id === track.id) return latestArtwork;
+    const entry = latestArtwork = { id: track.id, src, large: cover(track, 800) };
+    entry.preview = (async () => {
+      const image = new Image();
+      image.fetchPriority = 'high';
+      image.src = src;
+      try {
+        await image.decode();
+      } catch {
+        if (latestArtwork !== entry) return null;
+        image.src = NovaStudio.sleeve(track);
+        try { await image.decode(); } catch { return null; }
+      }
+      return latestArtwork === entry ? image : null;
+    })();
+    return entry;
+  }
   /** Обложка плейлиста: своя, мозаика 2×2 из альбомов треков или одна обложка трека. */
   function playlistArt(p, size = 300, deferFixed = false) {
     if (!p) return '';
@@ -787,7 +810,7 @@
   }
 
   Object.assign(window, {
-    $, $$, esc, img, cover, playlistArt, palette, fmtTime, fmtTotal, plural, tracksWord, year, releaseType, artistsText, artistsLinks,
+    $, $$, esc, img, cover, playerArtwork, playlistArt, palette, fmtTime, fmtTotal, plural, tracksWord, year, releaseType, artistsText, artistsLinks,
     debounce, shuffleArr, themeFromPalette, applyTheme, api, toast, openMenu, closeMenu, modal, slider, parseLyrics, positionTabMarker,
   });
 })();

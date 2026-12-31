@@ -14,8 +14,10 @@
   // Не оставляем значок повреждённого изображения, если отдельная обложка не загрузилась.
   document.addEventListener('error', event => {
     const image = event.target;
-    if (image instanceof HTMLImageElement && image.matches('#view .mosaic > img, #view .card .cover > img, #view .nc img, #view .nd-photo img, #view .nd-wave img')
+    if (image instanceof HTMLImageElement && image.matches('#view .mosaic > img, #view .card .cover > img, #view .nc img, #view .nd-photo img, #view .nd-wave img, #view .tr .ti > img, #sidePanel .sp-thumb > img, #sidePanel .sp-art > img, .ctx.np-track-menu .mh > img')
         && image.getAttribute('src') !== 'brand.png') {
+      // Виртуальная строка могла уже получить другой трек, пока шёл запрос.
+      if (image.closest('.tr,.qi') && (!image.complete || image.naturalWidth)) return;
       // Если уменьшенный вариант недоступен, пробуем исходную обложку.
       if (image.hasAttribute('srcset')) {
         const smaller = image.currentSrc !== image.src;

@@ -3,6 +3,7 @@
    Пока плеер закрыт, она inert, без анимаций, видео и активных сцен. */
 body.design-liquid #nowPlaying.np-ready.hidden {
   display: block !important;
+  visibility: hidden;
   z-index: -1;
   pointer-events: none;
 }

@@ -286,20 +286,14 @@ body.design-liquid :is(.page-kicker, .home-wave-kicker, .wv-section-kicker, .set
 body.design-liquid .section { color: var(--lg-text-2); }
 body.design-liquid .section-head .more { color: var(--lg-text-3); border-radius: 999px; }
 body.design-liquid .section-head .more:hover { color: var(--lg-text); background: var(--surface-2); }
-body.design-liquid .view.enter { animation: lgViewIn .22s cubic-bezier(.22,1,.36,1); }
-/* Во время перехода по страницам — тот же ход, но без прозрачности: длительность везде одна. */
-body.design-liquid.ui-nav-transition .view.enter { animation: lgSafeViewIn .3s cubic-bezier(.22,1,.36,1); }
+/* Анимируются элементы страницы. Весь список не гасим и не выносим в отдельный слой. */
+body.design-liquid .view.enter { animation: none; }
 /* Вход плеера в «Жидком стекле» — без сдвига вниз: пульт стоит в 22px от низа окна, и сдвиг на 30px
    на миг выводил его за край на 1920×1080. Масштаб и растворение остаются. */
 body.design-liquid .np { animation: lgNpIn 0.3s var(--ease); }
 @keyframes lgNpIn { from { opacity: 0; transform: scale(0.985); } to { opacity: 1; transform: none; } }
 body.design-liquid .np.closing { animation: lgNpOut 0.18s var(--ease) forwards; }
 @keyframes lgNpOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(0.985); } }
-
-/* Отключаем только вход страницы, сохраняя отклик элементов управления. */
-body.design-liquid.perf-eco .view.enter { animation: none; }
-/* Внешняя анимация не сдвигает границу прокрутки. Движением управляют элементы страницы. */
-@keyframes lgViewIn { from { opacity: .25; } to { opacity: 1; } }
 
 /* ---------------------------------------------------------------- Кнопки и элементы управления */
 body.design-liquid :is(.btn, .chip, .opt-pill, .mood, .design-tile, .seek-tile, .grad-tile, .yt-guide-step, .hq-preset, .accent-preset) {
@@ -554,19 +548,6 @@ body.design-liquid .manual-card .steps li { border: 1px solid var(--line); borde
 body.design-liquid .login-loader-orbit i { border-color: rgba(255,255,255,.24); }
 body.design-liquid .login-loader-orbit span { border-radius: 32%; background: var(--surface-2); box-shadow: none; }
 
-/* На движущихся поверхностях остаётся их непрозрачная подложка, без покадрового blur.
-   Это правило должно быть последним в каскаде: ранняя защита в nova-polish иначе перекрывалась. */
-body.design-liquid.ui-nav-transition :is(.titlebar, .player, .side-panel, .ctx, .suggest, .modal, .modal-card, .wn, .toast, .np-eq, .vz-panel, .pulse-dialog),
-body.design-liquid.win-restoring :is(.titlebar, .player, .side-panel, .ctx, .suggest, .modal, .modal-card, .wn, .toast, .np-eq, .vz-panel, .pulse-dialog) {
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-}
-body.design-liquid.ui-nav-transition :is(#nowPlaying .lg-scene-tabs, #nowPlaying .lg-queue, #nowPlaying .lg-sync, #nowPlaying .np-close, #nowPlaying .lg-bar, #nowPlaying .lg-track-card, #nowPlaying #sidePanel.liquid-inline-queue) {
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-}
-body.design-liquid.ui-nav-transition .np :is(.np-art, .viz-bg) { filter: none !important; }
-
 /* Полноэкранный плеер стоит над уже размытой обложкой: второй backdrop не даёт
    визуального выигрыша, но стоит кадр при входе и при смене панелей. */
 body.design-liquid #nowPlaying :is(.lg-scene-tabs, .lg-queue, .lg-sync, .np-close, .lg-bar, .lg-track-card, #sidePanel.liquid-inline-queue) {
@@ -582,10 +563,6 @@ body.design-liquid :is(.ctx, .ctx-out) {
 }
 body.design-liquid .ctx { background: var(--lg-glass-strong); -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 
-body.design-liquid.ui-scrolling .titlebar {
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-}
 /* При прокрутке останавливаем только циклический декор. Глобальный селектор
    заставлял пересчитывать стиль каждой строки и замораживал появление меню.
    Для свёрнутого окна сохраняем полную паузу. */
@@ -631,7 +608,6 @@ body.design-liquid .pl-cover .eq i:nth-child(3) { transform: scaleY(.4); }
 
 /* ---------------------------------------------------------------- Производительность и доступность */
 body.design-liquid.perf-eco :is(.titlebar, .sidebar, .player, .side-panel, .ctx, .suggest, .modal, .modal-card, .wn, .clip-offer, .vz-panel, .np-eq, .toast, .upd-banner, .telegram-update-note, .pulse-dialog, .pulse-panel, .login-card) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
-body.design-liquid.window-resizing :is(.titlebar, .sidebar, .player, .side-panel, .ctx, .suggest, .modal, .modal-card, .wn, .clip-offer, .vz-panel, .np-eq, .toast, .upd-banner, .telegram-update-note, .pulse-dialog, .pulse-panel) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 body.design-liquid.reduce-motion .view.enter { animation: none; }
 body.design-liquid.reduce-motion :is(.card, .nav-item, .btn, .chip, .icon-btn, .opt-pill, .mood, .tr) { transition-duration: .01ms !important; }
 @media (prefers-reduced-motion: reduce) {
@@ -1009,11 +985,19 @@ body.design-liquid .vz-controls-head {
   backdrop-filter: none;
 }
 body.design-liquid .vz-section + .vz-section { border-top-color: var(--line); }
-body.design-liquid .vz-controls .vz-clip,
-body.design-liquid .vz-controls .vz-sync-box,
-body.design-liquid .vz-controls .vz-clip-now {
+body.design-liquid .vz-controls .vz-clip {
   border-color: var(--line);
   background: var(--surface-2);
+}
+body.design-liquid .vz-clip :is(.vz-clip-now, .vz-sync-box) {
+  padding: 0;
+  border: none;
+  background: none;
+}
+body.design-liquid .vz-clip .vz-sync-box {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
 }
 body.design-liquid .vz-controls .vz-clip-copy b { color: var(--lg-text); }
 body.design-liquid .vz-controls .vz-clip-copy span,
@@ -1067,7 +1051,6 @@ body.design-liquid .vz-style-card.on {
 }
 body.design-liquid .vz-style-card .vz-style-preview {
   height: 56px;
-  border: 1px solid var(--line);
   border-radius: var(--lg-r-item);
   background: var(--surface-2);
 }

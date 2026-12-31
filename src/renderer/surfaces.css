@@ -201,7 +201,7 @@ body.design-liquid:is([data-skin=liquid],[data-skin=miku]){
     background:var(--facet)!important;border-color:var(--line-strong)!important;box-shadow:var(--rim);color:var(--lg-text-2)
   }
   & #nowPlaying .lg-dock .lg-bar {background:transparent!important}
-  & #nowPlaying :is(.lg-indicator,.lg-track-card:hover,.lg-queue.on,.lg-sync.on,.nd-opt.on,.lg-settings.on,.vz-style-card.on,.vz-response-preset.on) {background:color-mix(in srgb,var(--accent) 18%,#091c27)!important;color:var(--nova-key)!important}
+  & #nowPlaying :is(.lg-indicator,.lg-track-card:hover,.lg-queue.on,.lg-sync.on,.lg-settings.on,.vz-style-card.on,.vz-response-preset.on) {background:color-mix(in srgb,var(--accent) 18%,#091c27)!important;color:var(--nova-key)!important}
   & #nowPlaying #npPlay {background:var(--nova-key)!important;color:var(--nova-ink)!important}
   & :is(#app,#nowPlaying) #sidePanel {
     --sp-fg:var(--lg-text);--sp-muted:var(--lg-text-2);--sp-ac:var(--nova-key);--sp-line:var(--line);--sp-background:var(--surface-1);

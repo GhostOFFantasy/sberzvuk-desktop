@@ -6436,7 +6436,7 @@ dependencies = [
 
 [[package]]
 name = "zvuk-glass"
-version = "5.2.0"
+version = "5.2.2"
 dependencies = [
  "aes-gcm",
  "arboard",
@@ -6444,6 +6444,7 @@ dependencies = [
  "bzip2",
  "chrono",
  "futures",
+ "image",
  "jni 0.21.1",
  "ndk-context",
  "open",

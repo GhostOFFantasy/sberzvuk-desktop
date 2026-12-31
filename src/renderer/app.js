@@ -254,7 +254,7 @@
       $('#plTitle').title = $('#plArtist').title = '';
       for (const id of ['plArtist', 'npTitle', 'npArtist', 'npLyrics', 'spBody', 'spSong']) $('#' + id).textContent = '';
       $('#plCover').removeAttribute('src');
-      bgSrc = '';
+      currentArtwork = playerArtwork(null);
       $('#npBg').style.backgroundImage = '';
     }
     $('#app').classList.add('hidden');
@@ -1580,30 +1580,23 @@
   };
   App.setPageTheme = () => {}; // фон определяется текущим треком
 
-  let bgSrc = '';
+  let currentArtwork = null;
   function setBackground(t) {
-    // для размытого фона хватает крошечной картинки: растянутая, она уже мягкая, а размытие дешевле
-    const src = cover(t, 96) || (t ? NovaStudio.sleeve(t) : '');
-    if (!src && bgSrc) {
-      bgSrc='';
-      for(const node of $$('#npBg,#vizBg'))node.style.backgroundImage='';
-    }
-    if (src && src !== bgSrc) {
-      bgSrc = src;
-      const pre = new Image();
-      pre.onload = () => {
-        if (bgSrc !== src) return;
-        $('#npBg').style.backgroundImage = `url("${src}")`;
-        const vb = $('#vizBg');
-        if (vb) vb.style.backgroundImage = `url("${src}")`;
-      };
-      pre.onerror = () => {
-        if (bgSrc !== src) return;
-        pre.onerror = null;
-        const fallback = NovaStudio.sleeve(t);
-        for (const node of $$('#npBg,#vizBg')) node.style.backgroundImage = `url("${fallback}")`;
-      };
-      pre.src = src;
+    const entry = playerArtwork(t);
+    if (entry !== currentArtwork) {
+      currentArtwork = entry;
+      if (entry && !$('#plCover').getAttribute('src')) $('#plCover').src = 'brand.png';
+      entry?.preview.then(image => {
+        if (!image || currentArtwork !== entry) return;
+        const old = $('#plCover');
+        if (old.src !== image.src) {
+          image.id = 'plCover';
+          image.alt = '';
+          image.draggable = false;
+          old.replaceWith(image);
+        }
+        for (const node of $$('#npBg,#vizBg')) node.style.backgroundImage = `url("${image.src}")`;
+      });
     }
     Custom.setTrackTheme(themeFromPalette(palette(t)));
   }
@@ -1930,26 +1923,10 @@
       $('#plTitle').title = t.title || '';
       $('#plTitle').tabIndex = t.release ? -1 : 0;
       $('#plArtist').title = $('#plArtist').textContent;
-      // Changing src in place leaves the previous bitmap visible until the next decode.
-      // Share the small cached artwork with the background and track list.
-      const art = new Image();
-      art.id='plCover';
-      art.alt='';
-      art.draggable=false;
-      art.fetchPriority='high';
-      art.onerror=()=>{art.onerror=null;art.src=NovaStudio.sleeve(t);};
-      art.src=cover(t,devicePixelRatio>1.8?200:96)||NovaStudio.sleeve(t);
-      $('#plCover').replaceWith(art);
       $('#npTitle').textContent = t.title;
       $('#npTitle').title = t.title || '';
       $('#npArtist').innerHTML = artistsLinks(t.artists);
       $('#npArtist').title = artistsText(t.artists);
-      const meta = $('.np-meta');
-      meta.classList.remove('swap');
-      if (NP.isOpen && !document.body.classList.contains('np-moving')) {
-        void meta.offsetWidth;
-        meta.classList.add('swap');
-      }
       setBackground(t);
       refreshLikeButtons();
       markPlayingRows();
@@ -3404,7 +3381,7 @@
       case 'nav':
         e.stopPropagation();
         if (el.classList.contains('nav-item')) navTapEffect(el, e);
-        if (el.classList.contains('nav-item') && ['liked','history'].includes(d.view) && App.route?.view === d.view) {
+        if (el.matches('#sidebar .nav-item:not(#profileChip)') && d.view !== 'search' && !d.id && App.route?.view === d.view) {
           closeNowPlayingIfNav(el);
           break;
         }
