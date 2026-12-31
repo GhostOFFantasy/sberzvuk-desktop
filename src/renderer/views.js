@@ -52,7 +52,7 @@
     const noAlbum = o.album === false;
     const playLabel = `Слушать: ${t.title} — ${artistsText(t.artists)}`;
     return `<div class="tr${noAlbum ? ' no-album' : ''}${cur ? ' playing' : ''}" data-track="${esc(t.id)}" data-list="${listId}" data-idx="${i}"${playedAt ? ` data-played-at="${esc(playedAt)}"` : ''}>
-      <div class="n" role="button" tabindex="0" data-act="play-row" aria-label="${esc(playLabel)}"><span class="num">${o.num ? o.num(t, i) : i + 1}</span><span class="pi" data-play-icon data-icon-state="${cur && Player.playing ? 'pause' : 'play'}">${cur && Player.playing ? ICONS.pause : ICONS.play}</span><span class="eqs"><i></i><i></i><i></i></span></div>
+      <div class="n" role="button" tabindex="0" data-act="play-row" aria-label="${esc(playLabel)}"><span class="num">${o.num ? o.num(t, i) : i + 1}</span><span class="pi" data-play-icon data-icon-state="${cur && Player.canPause ? 'pause' : 'play'}">${cur && Player.canPause ? ICONS.pause : ICONS.play}</span><span class="eqs"><i></i><i></i><i></i></span></div>
       <div class="ti">${o.cover === false ? '' : `<img loading="lazy" decoding="async" src="${esc(cover(t, 96))}" alt="" role="button" tabindex="0" data-act="play-row" aria-label="${esc(playLabel)}" style="cursor:pointer" title="Слушать">`}
         <div class="tt"><div class="t1"><span class="tn">${esc(t.title)}</span>${Originals.mark(t)}${t.explicit ? '<span class="explicit">E</span>' : ''}</div>
         <div class="t2">${artistsLinks(t.artists)}</div></div></div>
@@ -170,7 +170,7 @@
     const a = track.artists[0], r = track.release;
     const label = `Слушать: ${track.title} — ${a.title}`;
     play.ariaLabel = label;
-    const symbol = current && Player.playing ? 'pause' : 'play';
+    const symbol = current && Player.canPause ? 'pause' : 'play';
     if (glyph.dataset.iconState !== symbol) {
       glyph.dataset.iconState = symbol;
       glyph.innerHTML = ICONS[symbol];
@@ -624,493 +624,13 @@
 
   const Views = {};
 
-  /** Посчитанная база недели: за неделю всё, что уже есть в итогах или в истории. */
-  function homeWeekData(hist) {
-    const since = new Date();
-    since.setHours(0, 0, 0, 0);
-    since.setDate(since.getDate() - 6);
-    const fromMs = since.getTime();
-    const recapEvents = Recap.current?.stats?.events || [];
-    let events = recapEvents.filter((event) => event.playedMs >= fromMs && event.track?.id);
-    if (!events.length) {
-      const dated = hist.filter((track) => Number.isFinite(new Date(track.playedAt).getTime()));
-      const tracks = dated.filter(track => new Date(track.playedAt).getTime() >= fromMs);
-      events = tracks.map((track) => ({ track, playedMs: new Date(track.playedAt).getTime() }));
+  Views.home = (view) => NovaHome.mount(view, {
+    signal: pageEvents.signal, greeting, loadChart, releaseCard, artistCard, imagesHidden,
+    onVisible(fn) {
+      resumeHomeFeed = fn;
+      return () => { if (resumeHomeFeed === fn) resumeHomeFeed = null; };
     }
-    const ids = new Set(events.map((event) => String(event.track.id)));
-    let listenedMs = 0;
-    const artists = new Map();
-    for (const event of events) {
-      const track = event.track;
-      listenedMs += Number(event.listenedMs) > 0 ? Number(event.listenedMs) : Math.max(0, Number(track.duration) || 0) * 1000;
-      for (const artist of track.artists || []) {
-        const key = String(artist.id || artist.title || '');
-        if (!key) continue;
-        const item = artists.get(key) || { title: artist.title || 'Неизвестный исполнитель', plays: 0 };
-        item.plays++;
-        artists.set(key, item);
-      }
-    }
-    return { ids, listenedMs, artists };
-  }
-
-  /** Живые числа недели: к посчитанному добавляется всё, что слушается прямо сейчас. */
-  function homeWeekText(data, live) {
-    const unique = new Set([...data.ids, ...(live?.ids || [])]);
-    const artists = new Map([...data.artists].map(([key, item]) => [key, { ...item }]));
-    for (const [key, item] of live?.artists || []) {
-      const current = artists.get(key) || { title: item.title, plays: 0 };
-      current.plays += item.plays;
-      artists.set(key, current);
-    }
-    const listenedMs = data.listenedMs + Math.max(0, live?.ms || 0);
-    let topArtist = null;
-    for (const item of artists.values()) if (!topArtist || item.plays > topArtist.plays) topArtist = item;
-    return {
-      tracks: tracksWord(unique.size),
-      minutes: Math.round(listenedMs / 60000) + ' мин',
-      artist: topArtist?.title || 'Появится после первых треков',
-    };
-  }
-
-  // Главная. Ни один предпросмотр не меняет очередь до явного запуска.
-  function homeUnique(items, except) {
-    const seen = new Set(except ? [String(except)] : []);
-    return items.filter(t => {
-      if (!t?.id || seen.has(String(t.id))) return false;
-      seen.add(String(t.id));
-      return true;
-    });
-  }
-
-  // Подбираем ближайшую длительность снизу, в целых секундах. Один трек берём только один раз.
-  function homeTimedMix(pool, minutes) {
-    const cap = minutes * 60;
-    const picks = pool.filter(t => Number.isFinite(+t.duration) && +t.duration > 0 && +t.duration <= cap);
-    for (let i = picks.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [picks[i], picks[j]] = [picks[j], picks[i]];
-    }
-    const via = new Int16Array(cap + 1).fill(-1);
-    via[0] = 0;
-    let best = 0;
-    for (let i = 0; i < picks.length && best < cap; i++) {
-      const n = Math.ceil(picks[i].duration);
-      for (let s = Math.min(cap, best + n); s >= n; s--) {
-        if (via[s] !== -1 || via[s - n] === -1) continue;
-        via[s] = i;
-        if (s > best) best = s;
-      }
-    }
-    const mix = [];
-    while (best > 0) {
-      const t = picks[via[best]];
-      mix.push(t);
-      best -= Math.ceil(t.duration);
-    }
-    return mix;
-  }
-
-  function homeRows(items, title, limit = items.length) {
-    const id = registerList(items, { kind: 'list', title });
-    const rows = items.slice(0, limit).map((t, i) => {
-      const by = artistsText(t.artists) || 'Неизвестный исполнитель';
-      return `<button type="button" class="nh-song" data-act="play-row" data-list="${id}" data-idx="${i}" data-song="${esc(t.id)}" aria-label="Слушать ${esc(t.title)} — ${esc(by)}">
-        <span class="nh-cover"><img loading="lazy" decoding="async" alt="" src="${esc(cover(t, 96) || 'brand.png')}">${icon('play')}</span>
-        <span class="nh-copy"><b>${esc(t.title)}</b><small>${esc(by)}</small></span>
-        <span class="nh-duration">${fmtTime(t.duration)}</span></button>`;
-    });
-    return { id, html: `<div class="nh-songs">${rows.join('')}</div>` };
-  }
-
-  function homeGreeting() {
-    const name = App.settings.profileLocal?.name || App.profile?.name;
-    return greeting() + (name ? ', ' + name : '');
-  }
-
-  function homeScene() {
-    const welcome = homeGreeting();
-    const stage = Custom.s.homeBackdrop;
-    return `<header class="nh-scene" id="h-mood" data-stage="${stage}">
-      <div class="nh-art" aria-hidden="true"></div>
-      <canvas class="nh-atmosphere" aria-hidden="true"></canvas>
-      <div class="nh-nova" aria-hidden="true"><canvas></canvas></div>
-      <div class="nh-light" aria-hidden="true"></div>
-      <button type="button" class="nh-studio" data-studio="deck" title="Студия · Мой поток во весь экран" aria-label="Открыть студию «Мой поток»"><span class="nh-studio-label">Студия</span>${icon('fullscreen')}</button>
-      <button type="button" class="nh-video" aria-label="Изнанка обложки" aria-pressed="false">${icon('video')}</button>
-      <button type="button" class="nh-backdrop" aria-label="Сменить фон потока">${icon('image')}</button>
-      <div class="nh-greeting">${icon('sparkle')}<span title="${esc(welcome)}">${esc(welcome)}</span></div>
-      <h1>Мой поток</h1>
-      <div class="ft-home-line" data-flow-summary></div>
-      <div class="nh-actions">
-        <button type="button" class="nh-primary" data-act="wave-toggle">${icon('play')}Слушать</button>
-        <button type="button" class="nh-tune" data-act="nav" data-view="wave" title="Выбрать поток" aria-label="Выбрать поток">${icon('eq')}<span>Выбрать поток</span></button>
-      </div>
-    </header>`;
-  }
-
-  function homeTools(view, history, historyReady, popular, signal) {
-    const panel = view.querySelector('#homeMix');
-    const similar = view.querySelector('[data-mix="related"]');
-    const timer = view.querySelector('[data-mix="timer"]');
-    let active = '', generation = 0, minutes = 15, seed, pool, listId;
-    const seeds = () => homeUnique([Player.current, ...history()]).slice(0, 8);
-    const resetList = () => {
-      if (listId) Lists.delete(listId);
-      listId = null;
-    };
-    const close = (focus = true) => {
-      generation++;
-      resetList();
-      const trigger = active === 'related' ? similar : timer;
-      trigger.setAttribute('aria-expanded', 'false');
-      active = '';
-      panel.hidden = true;
-      panel.replaceChildren();
-      if (focus) trigger.focus();
-    };
-    const makePool = async () => {
-      await historyReady.catch(() => {});
-      if (signal.aborted) return;
-      const recent = history();
-      const ids = [...(App.likes.track || [])];
-      const offset = Math.floor(Math.random() * ids.length);
-      const sample = Array.from({ length: Math.min(ids.length, 50) }, (_, i) => ids[(offset + i) % ids.length]);
-      const likes = sample.length ? await api('getTracks', sample).catch(() => []) : [];
-      const tracks = homeUnique([...recent, ...likes]).filter(t => t.duration > 0);
-      if (signal.aborted) return;
-      if (tracks.length) return { tracks, origin: recent.length && likes.length ? 'Из истории и любимых' : likes.length ? 'Из любимых' : 'Из истории' };
-      const chart = await popular();
-      return { tracks: homeUnique(chart?.top?.tracks || []), origin: 'Из чарта' };
-    };
-    const show = async () => {
-      const request = ++generation;
-      const current = () => !signal.aborted && view.isConnected && request === generation;
-      const result = panel.querySelector('.nh-result');
-      const timed = active === 'timer';
-      resetList();
-      result.setAttribute('aria-busy', 'true');
-      result.innerHTML = '<p role="status">Подбираем музыку…</p>';
-      try {
-        let tracks, detail, title;
-        if (timed) {
-          pool ||= makePool().catch(error => { pool = null; throw error; });
-          const data = await pool;
-          if (!current()) return;
-          tracks = homeTimedMix(data.tracks, minutes);
-          title = `Микс до ${minutes} мин`;
-          detail = data.origin;
-        } else {
-          const id = seed.id;
-          const related = await api('getRelatedTracks', String(id), 24);
-          if (!current()) return;
-          tracks = homeUnique(related || [], id).slice(0, 12);
-          title = `Похоже на «${seed.title}»`;
-          detail = title;
-        }
-        if (!tracks.length) {
-          if (timed) pool = null;
-          result.innerHTML = `<p role="status">${timed ? 'Не нашли целых треков на это время. Выберите другой интервал.' : 'Похожих треков пока нет. Попробуйте другую песню.'}</p>
-            <button data-retry class="nh-link">Повторить</button> <button class="nh-link" data-act="nav" data-view="popular">Популярное</button>`;
-          return;
-        }
-        const list = homeRows(tracks, title);
-        listId = list.id;
-        const seconds = Math.round(tracks.reduce((sum, t) => sum + (+t.duration || 0), 0));
-        result.innerHTML = `<div class="nh-summary">
-          <button class="nh-primary" data-act="play-list-all" data-list="${listId}">${icon('play')}Слушать всё</button>
-          <div class="nh-copy" role="status"><b title="${esc(detail)}">${esc(detail)}</b><small>${tracksWord(tracks.length)} · ${fmtTime(seconds)}</small></div>
-          ${timed ? `<button type="button" class="nh-link" data-retry>${icon('shuffle')}Другой микс</button>` : ''}
-        </div>${list.html}`;
-        markHomeSong(view);
-        if (homeMotion()) {
-          result.querySelectorAll(".nh-song").forEach((row, i) => {
-            row.animate([{ opacity: 0, transform: "translateY(9px)" }, { opacity: 1, transform: "none" }],
-              { duration: 260, delay: Math.min(i, 8) * 24, fill: "backwards", easing: "ease-out" });
-          });
-        }
-      } catch {
-        if (!current()) return;
-        result.innerHTML = '<p role="status">Не получилось загрузить музыку.</p><button type="button" class="nh-link" data-retry>Повторить</button>';
-      } finally {
-        if (current()) result.setAttribute('aria-busy', 'false');
-      }
-    };
-    const open = mode => {
-      if (mode === active) return close();
-      if (active) close(false);
-      const timed = mode === 'timer';
-      const options = seeds();
-      seed = options[0];
-      if (!timed && !seed) return App.navigate('search');
-      active = mode;
-      (timed ? timer : similar).setAttribute('aria-expanded', 'true');
-      panel.innerHTML = `<div class="nh-panel-head">
-        <h2 id="nhMixTitle">${timed ? 'Сколько есть времени?' : 'Выберите трек для поиска похожих'}</h2>
-        <button class="icon-btn" data-close-mix aria-label="Закрыть подборку">${icon('close')}</button></div>
-        <div class="nh-options" role="group" aria-labelledby="nhMixTitle">${timed
-          ? [15, 30, 45].map(n => `<button data-minutes="${n}" aria-pressed="${n === minutes}">До ${n} мин</button>`).join('')
-          : options.map((t, i) => `<button data-seed="${i}" aria-pressed="${!i}" title="${esc(t.title)} — ${esc(artistsText(t.artists))}"><img src="${esc(cover(t, 96) || 'brand.png')}" alt=""><span>${esc(t.title)}</span></button>`).join('')}
-        </div><div class="nh-result"></div>`;
-      panel.hidden = false;
-      const buttons = panel.querySelectorAll('.nh-options button');
-      buttons.forEach((button, i) => button.addEventListener('click', () => {
-        if (button.getAttribute('aria-pressed') === 'true') return;
-        for (const b of buttons) b.setAttribute('aria-pressed', String(b === button));
-        if (timed) minutes = Number(button.dataset.minutes);
-        else seed = options[i];
-        show();
-      }));
-      panel.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
-      show();
-      const sc = document.getElementById('scroller');
-      const top = timer.closest('.nh-shortcuts').getBoundingClientRect().top - sc.getBoundingClientRect().top;
-      if (top < 0 || top + 440 > sc.clientHeight) {
-        sc.scrollBy({ top: top - 8, behavior: homeMotion() ? 'smooth' : 'instant' });
-      }
-    };
-    panel.addEventListener('click', e => {
-      if (e.target.closest('[data-close-mix]')) close();
-      if (e.target.closest('[data-retry]')) {
-        panel.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
-        show();
-      }
-    });
-    panel.addEventListener('keydown', e => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        close();
-      }
-    });
-    timer.addEventListener('click', () => open('timer'));
-    similar.addEventListener('click', () => open('related'));
-  }
-  function homeMotion() {
-    return !document.body.matches('.reduce-motion,.perf-eco,.win-hidden') &&
-      !matchMedia('(prefers-reduced-motion: reduce)').matches;
-  }
-
-  function markHomeSong(root) {
-    const id = String(Player.current?.id || '');
-    for (const row of root.querySelectorAll('[data-song]')) row.classList.toggle('is-current', row.dataset.song === id);
-  }
-
-  function homeTransport(view, history, signal) {
-    const resume = view.querySelector('#homeContinue');
-    const primary = view.querySelector('[data-act="wave-toggle"]');
-    const related = view.querySelector('[data-mix="related"]');
-    const scene = view.querySelector('.nh-scene');
-    const week = view.querySelector('#h-week');
-    let last, lastMode, lastWave, lastTime, lastMinute, base;
-    const live = { ids: new Set(), artists: new Map(), ms: 0 };
-    let lastTick = performance.now(), wasPlaying = false;
-    const update = () => {
-      if (signal.aborted) return;
-      const t = Player.current;
-      const track = t || history()[0];
-      const id = String(t?.id || '');
-      const now = performance.now();
-      if (wasPlaying) live.ms += Math.max(0, Math.min(1500, now - lastTick));
-      lastTick = now;
-      wasPlaying = !!Player.playing;
-      if (id && wasPlaying && !live.ids.has(id)) {
-        live.ids.add(id);
-        lastMinute = null;
-        for (const a of t.artists || []) {
-          const key = String(a.id || a.title || '');
-          if (!key) continue;
-          const item = live.artists.get(key) || { title: a.title, plays: 0 };
-          item.plays++;
-          live.artists.set(key, item);
-        }
-      }
-      if (base && lastMinute !== Math.round((base.listenedMs + live.ms) / 60000)) {
-        lastMinute = Math.round((base.listenedMs + live.ms) / 60000);
-        const text = homeWeekText(base, live);
-        week.hidden = !base.ids.size && !live.ids.size;
-        week.querySelector('b').textContent = `${text.tracks} · ≈ ${text.minutes}`;
-        week.querySelector('strong').textContent = text.artist;
-      }
-      const isWave = App.isMyWave() && t;
-      const playing = isWave && Player.playing;
-      const waveAction = isWave && Player.waitingForNetwork ? 'Отменить' : playing ? 'Пауза' : 'Слушать';
-      if (lastWave !== waveAction) {
-        primary.innerHTML = icon(waveAction === 'Слушать' ? 'play' : 'pause') + waveAction;
-        primary.setAttribute('aria-label', waveAction + ' · Мой поток');
-        scene.classList.toggle('is-playing', Boolean(playing));
-        lastWave = waveAction;
-      }
-      if (last !== track || resume.dataset.track !== id) {
-        last = track;
-        lastMode = lastTime = null;
-        resume.dataset.track = id;
-        resume.innerHTML = track
-          ? `<img alt="" src="${esc(cover(track, 144) || 'brand.png')}"><span class="nh-copy"><small></small><b title="${esc(track.title)}">${esc(track.title)}</b></span>
-             <span class="nh-toggle"></span><progress max="100" aria-label="Позиция трека"></progress>`
-          : `<span class="nh-symbol">${icon('heartFill')}</span><span class="nh-copy"><b>Любимые треки</b><small>Открыть коллекцию</small></span>${icon('chevronRight')}`;
-        related.querySelector('small').textContent = track ? `По треку «${track.title}»` : 'Выбрать трек в поиске';
-        related.title = track ? `Найти похожие на «${track.title}»` : 'Перейти к поиску';
-        if (!track) resume.setAttribute('aria-label', 'Открыть любимые треки');
-        markHomeSong(view);
-      }
-      if (!track) return;
-      const pos = t ? Math.max(0, Player._position() || 0) : 0;
-      const duration = t && Number.isFinite(Player.audio.duration) && Player.audio.duration > 0 ? Player.audio.duration : +track.duration;
-      const mode = !t ? 'Из истории' : Player.waitingForNetwork ? 'Отменить' : wasPlaying ? 'Сейчас играет' : pos > 0 ? 'Продолжить' : 'Последний трек';
-      if (mode !== lastMode) {
-        resume.querySelector('.nh-toggle').innerHTML = icon(t && (wasPlaying || Player.waitingForNetwork) ? 'pause' : 'play');
-        resume.setAttribute('aria-label', `${t ? Player.toggleLabel : 'Слушать'} · ${track.title} — ${artistsText(track.artists)}`);
-        lastMode = mode;
-        lastTime = null;
-      }
-      const seconds = Math.floor(pos);
-      if (seconds !== lastTime) {
-        const progress = resume.querySelector('progress');
-        progress.hidden = !(duration > 0 && pos > 0);
-        progress.value = duration > 0 ? Math.min(100, pos / duration * 100) : 0;
-        resume.querySelector('small').textContent = mode + (seconds > 0 ? ` · ${fmtTime(pos)}` : '');
-        lastTime = seconds;
-      }
-    };
-    resume.addEventListener('click', () => {
-      if (Player.current) Player.toggle();
-      else if (history().length) Player.playList(homeUnique(history()), 0, { kind: 'list', title: 'Из истории' });
-      else App.navigate('liked');
-    });
-    for (const name of ['state', 'track', 'queue', 'time', 'seek']) Player.events.addEventListener(name, update, { signal });
-    window.addEventListener('zg:flow', update, { signal });
-    update();
-    return () => {
-      base = homeWeekData(history());
-      update();
-    };
-  }
-
-  Views.home = async (view) => {
-    const { signal } = pageEvents;
-    let hist = [], chart;
-    const popular = () => chart ||= loadChart().catch(e => { chart = null; throw e; });
-    const get = sel => view.querySelector(sel);
-    const alive = () => !signal.aborted && view.isConnected;
-    view.innerHTML = `<div class="home-hub">
-      ${homeScene()}
-      <div class="nh-shortcuts">
-        <button class="nh-quick" id="homeContinue"></button>
-        <button class="nh-quick" data-mix="timer" aria-expanded="false" aria-controls="homeMix">
-          <span class="nh-symbol">${icon('clock')}</span><span class="nh-copy"><b>Микс по времени</b><small>15, 30 или 45 минут</small></span>${icon('chevronDown')}
-        </button>
-        <button class="nh-quick" data-mix="related" aria-expanded="false" aria-controls="homeMix">
-          <span class="nh-symbol">${icon('radio')}</span><span class="nh-copy"><b>Похожие треки</b><small></small></span>${icon('chevronDown')}
-        </button>
-      </div>
-      <section id="homeMix" hidden aria-labelledby="nhMixTitle"></section>
-      <div class="nh-feed">
-        <div id="h-playlists"><div class="nh-skeleton skel"></div></div>
-        <div id="h-history"></div>
-        <div id="h-releases"></div>
-        <div id="h-more"><div id="h-artists"></div><div id="h-chart"></div></div>
-        <button id="h-week" data-act="nav" data-view="recap" hidden>
-          ${icon('pulse')}<span class="nh-copy"><small>Последние 7 дней</small><b></b></span>
-          <span class="nh-copy"><small>Артист недели</small><strong></strong></span>
-          <span>Итоги года ${icon('chevronRight')}</span>
-        </button>
-      </div>
-    </div>`;
-    const history = () => hist;
-    const syncHistory = homeTransport(view, history, signal);
-    view.addEventListener('error', e => {
-      const img = e.target;
-      if (img instanceof HTMLImageElement && img.closest('.nh-song,.nh-quick,.nh-options') && img.getAttribute('src') !== 'brand.png') {
-        img.src = 'brand.png';
-      }
-    }, true);
-    const scene = get('.nh-scene');
-    const viewport = document.getElementById('scroller');
-    HomeAtmosphere.mount(scene, signal, () => {
-      const label = scene.querySelector('.nh-greeting span:last-child');
-      const text = homeGreeting();
-      if (label.textContent !== text) label.textContent = label.title = text;
-    });
-
-    const heading = (title, page, link) => `<div class="section-head"><h2>${title}</h2><button class="nh-link" data-act="nav" data-view="${page}">${link}${icon('chevronRight')}</button></div>`;
-    const paint = async (selector, fetchItems, render) => {
-      const slot = get(selector);
-      try {
-        const data = await fetchItems();
-        if (!alive()) return;
-        slot.innerHTML = render(data) || '';
-        markHomeSong(slot);
-        App.syncShelfMasks(slot);
-      } catch {
-        if (!alive()) return;
-        slot.innerHTML = '<button class="nh-link" data-act="reload-view">Нет данных · Обновить главную</button>';
-      }
-    };
-    const historyReady = api('listeningHistory', 100).then(data => {
-      hist = (data || []).slice(0, 30).filter(t => t?.id);
-      return homeUnique(hist);
-    }).finally(() => { if (alive()) syncHistory(); });
-    FlowUI.connect(scene, signal);
-    homeTools(view, history, historyReady, popular, signal);
-    // В самом начале уже запрошены коллекция и история. Пока оба слота
-    // заняты, даём первому клику шанс отменить ещё не отправленные запросы.
-    const opening = !App.collection && !App.demo && !window.__ZG_ARGS__?.screenshot;
-    const shelfRequest = (method, ...args) => async () => {
-      if (opening) await new Promise(resolve => setTimeout(resolve, 300));
-      if (!alive()) return [];
-      return api(method, ...args);
-    };
-    await Promise.all([
-      paint('#h-history', () => historyReady, tracks => tracks.length
-        ? heading('Недавно слушали', 'history', 'История') + homeRows(tracks, 'Недавно слушали', 6).html : ''),
-      paint('#h-playlists', shelfRequest('synthesisPlaylists'), data => {
-        const list = (data || []).filter(p => p?.trackCount);
-        return list.length ? shelf('Подобрано для вас', list.map(p => playlistCard(p)).join(''), { id: 'homePicks' }) :
-          `<button class="nh-link" data-act="nav" data-view="popular">${icon('compass')}Открыть хиты и новинки ${icon('chevronRight')}</button>`;
-      }),
-      paint('#h-releases', shelfRequest('recommendations', [1, 2]), data => {
-        const releases = (data || []).filter(r => r?.__typename === 'Release').slice(0, 12);
-        return releases.length ? shelf('Рекомендуемые релизы', releases.map(releaseCard).join('')) : '';
-      }),
-    ]);
-    if (!alive()) return;
-
-    // Дальние блоки не занимают сеть, пока слушатель не приблизится к ним.
-    const extra = get('#h-more');
-    const load = async () => {
-      const ids = Array.from(App.likes.artist || []).slice(0, 12);
-      if (ids.length) {
-        await paint('#h-artists', () => api('getArtistsShort', ids), items => {
-          const artists = (items || []).filter(Boolean);
-          return artists.length ? shelf('Любимые исполнители', artists.map(artistCard).join(''), { more: 'data-act="nav" data-view="artists"' }) : '';
-        });
-      }
-      if (!alive()) return;
-      await paint('#h-chart', popular, data => {
-        const tracks = homeUnique(data?.top?.tracks || []).slice(0, 6);
-        return tracks.length ? heading('Сейчас популярно', 'popular', 'Весь чарт') + homeRows(tracks, 'Сейчас популярно').html : '';
-      });
-    };
-    let nearby = false;
-    const maybeLoad = () => {
-      if (!nearby || imagesHidden() || !alive()) return;
-      nearby = false;
-      observer.disconnect();
-      resumeHomeFeed = null;
-      void load();
-    };
-    const observer = new IntersectionObserver(entries => {
-      nearby = entries[entries.length - 1].isIntersecting;
-      maybeLoad();
-    }, { root: viewport, rootMargin: '0px 0px 80px' });
-    observer.observe(extra);
-    resumeHomeFeed = maybeLoad;
-    signal.addEventListener('abort', () => {
-      observer.disconnect();
-      if (resumeHomeFeed === maybeLoad) resumeHomeFeed = null;
-    }, { once: true });
-  };
+  });
 
 
   // ---------- Популярное: чарт «Топ 100», чарты, артисты и релизы из чарта, хиты десятилетий, подборки ----------
@@ -1768,7 +1288,7 @@
       view.innerHTML = errorBox(e);
       return;
     }
-    if (!a) {
+    if (a?.id == null) {
       view.innerHTML = errorBox({ message: 'Исполнитель не найден' }, false);
       return;
     }
@@ -1866,12 +1386,12 @@
       view.innerHTML = errorBox(e);
       return;
     }
-    if (!r) {
+    if (r?.id == null) {
       view.innerHTML = errorBox({ message: 'Релиз не найден' }, false);
       return;
     }
     App.setPageTheme(r);
-    const tracks = Originals.restore(r, (r.tracks || []).map((t) => ({ ...t, release: t.release || { id: r.id, title: r.title, image: r.image } })));
+    const tracks = Originals.restore(r, (r.tracks || []).filter(t => t?.id != null).map((t) => ({ ...t, release: t.release || { id: r.id, title: r.title, image: r.image } })));
     const genres = (r.genres || []).map(g => g?.name?.trim()).filter(name => name && !/^unknown$/i.test(name));
     const liked = App.likes.release.has(String(r.id));
     const tl = trackList(tracks, { kind: 'list', title: r.title, collectionKey: 'release:' + id }, { album: false, cover: false });
@@ -1912,11 +1432,12 @@
       view.innerHTML = errorBox(e);
       return;
     }
-    if (!p) {
+    if (p?.id == null) {
       view.innerHTML = errorBox({ message: 'Плейлист не найден' }, false);
       return;
     }
-    if (p.trackIds) p = {...p,tracks:Originals.recover(p.trackIds,p.tracks)};
+    const available = Array.isArray(p.tracks) ? p.tracks.filter(t => t?.id != null) : [];
+    p = { ...p, tracks: p.trackIds ? Originals.recover(p.trackIds, available) : available };
     const own = App.isOwnPlaylist(p);
     App.setPageTheme(p.tracks[0] || p);
     const liked = App.likes.playlist.has(String(p.id));
@@ -2136,9 +1657,26 @@
     if (!signal.aborted && view.isConnected) CollectionPages.mount(view, params, kind, items, signal, normalizedText);
   }
   Views.albums = (view, params = {}) => loadLibrary(view, params, 'release');
+  // История навигации удерживает ключи WeakMap и после истечения срока кэша.
+  // Оставляем полные списки только для недавних переходов, сами маршруты сохраняем.
+  function returnCache() {
+    const records = new WeakMap();
+    if (typeof WeakRef !== 'function') return records;
+    const recent = [];
+    return {
+      get: key => records.get(key),
+      set(key, data) {
+        records.set(key, data);
+        const previous = recent.findIndex(ref => ref.deref() === key);
+        if (previous >= 0) recent.splice(previous, 1);
+        recent.push(new WeakRef(key));
+        if (recent.length > 6) records.delete(recent.shift().deref());
+      },
+    };
+  }
   // Быстрый возврат из портрета в уже открытую коллекцию. Новый заход через меню
   // получает новый маршрут. При изменении состава коллекции заново читаем список.
-  const artistGrids = new WeakMap();
+  const artistGrids = returnCache();
   Views.artists = (view) =>
     collectionGrid(view, 'Исполнители', async () => {
       const route = App.route;
@@ -2146,7 +1684,12 @@
       if (snapshot && Date.now() - snapshot.at < 120000 && snapshot.ids === [...App.likes.artist].join(',')) return snapshot.items;
       const c = await App.refreshCollection(true);
       if (!c || !view.isConnected) return [];
-      const items = await api('getArtistsShort', c.artists.slice(0, 500));
+      const items = [];
+      for (let i = 0; i < c.artists.length && view.isConnected; i += 500) {
+        const page = await api('getArtistsShort', c.artists.slice(i, i + 500));
+        if (!Array.isArray(page)) throw Error('Не удалось загрузить исполнителей');
+        for (const artist of page) if (artist?.id != null) items.push(artist);
+      }
       if (view.isConnected) artistGrids.set(route, { ids: c.artists.join(','), at: Date.now(), items });
       return items;
     }, artistCard, 'Добавляйте исполнителей в коллекцию — они появятся здесь.');
@@ -2189,7 +1732,7 @@
       }
     };
   }
-  const historyCache = new WeakMap();
+  const historyCache = returnCache();
   Views.history = async (view, params = {}) => {
     trackPageLoading(view, 'История прослушиваний');
     let pager = historyCache.get(params);
@@ -2200,6 +1743,7 @@
         if (view.isConnected) view.innerHTML = `<h1 class="page-title">История прослушиваний</h1>${errorBox(e)}`;
         return;
       }
+      if (!view.isConnected) return;
       pager.at = Date.now();
       historyCache.set(params, pager);
     }
@@ -2219,7 +1763,7 @@
         </div>
         <div class="vz-ctrl">
           <button class="icon-btn" data-act="prev" title="Предыдущий">${icon('prev')}</button>
-          <button class="play-orb" data-act="toggle" id="vizPlay" title="${Player.toggleLabel}" aria-label="${Player.toggleLabel}">${icon(Player.playing || Player.waitingForNetwork ? 'pause' : 'play')}</button>
+          <button class="play-orb" data-act="toggle" id="vizPlay" title="${Player.toggleLabel}" aria-label="${Player.toggleLabel}">${icon(Player.canPause ? 'pause' : 'play')}</button>
           <button class="icon-btn" data-act="next" title="Следующий">${icon('next')}</button>
         </div>
       </div>

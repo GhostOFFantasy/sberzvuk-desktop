@@ -25,7 +25,7 @@ await withPlayer(process.argv[2],async({send,evaluate:e,errors})=>{
   await click('[data-ft=modes]');
   assert.equal(await e('document.querySelectorAll("#menuLayer [role=menuitem]").length'),6);
   await run('closeMenu()');
-  await click('.nh-tune');
+  await click('.hh-flow-link');
   assert.equal(await e('document.querySelectorAll(".ft-grid [data-mode]").length'),6);
   await run('showFlow({mode:"discover"})');
   assert.ok(await e('document.querySelector("#ft-balance").disabled && document.querySelector("#ft-balance").value==="100"'));

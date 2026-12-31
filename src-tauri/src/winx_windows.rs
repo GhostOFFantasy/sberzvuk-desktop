@@ -300,7 +300,8 @@ pub fn make_invisible(win: &WebviewWindow) {
             SetWindowLongPtrW(
                 hwnd,
                 GWL_EXSTYLE,
-                ex | WS_EX_LAYERED.0 as isize | WS_EX_TOOLWINDOW.0 as isize,
+                ex | WS_EX_LAYERED.0 as isize | WS_EX_TOOLWINDOW.0 as isize
+                    | windows::Win32::UI::WindowsAndMessaging::WS_EX_NOACTIVATE.0 as isize,
             );
             let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 0, LWA_ALPHA);
         }

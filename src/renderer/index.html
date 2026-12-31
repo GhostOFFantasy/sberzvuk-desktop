@@ -33,7 +33,6 @@
   <link rel="stylesheet" href="nova-polish.css" />
   <link rel="stylesheet" href="macos-player.css" />
   <link rel="stylesheet" href="macos-app.css" />
-  <link rel="stylesheet" href="home-hub.css" />
   <link rel="stylesheet" href="seek-settings.css" />
   <link rel="stylesheet" href="nova-design.css" />
   <link rel="stylesheet" href="flow-scene.css" />
@@ -46,7 +45,7 @@
   <link rel="stylesheet" href="discovery-pages.css" />
   <link rel="stylesheet" href="side-panels.css" />
   <link rel="stylesheet" href="np-details.css" />
-  <link rel="icon" href="assets/agata065/Agata-Micro.svg" />
+  <link rel="icon" href="brand.png" />
   <link rel="stylesheet" href="nova-sessions.css" />
   <link rel="stylesheet" href="recap-voyage.css" />
   <link rel="stylesheet" href="agata-theme.css" />
@@ -54,17 +53,25 @@
   <link rel="stylesheet" href="edition.css" />
   <link rel="stylesheet" href="flow-taste.css" />
   <link rel="stylesheet" href="recap-annual.css" />
+  <link rel="stylesheet" href="home-hub.css" />
+  <link rel="stylesheet" href="skins.css" />
+  <link rel="stylesheet" href="surfaces.css" />
 </head>
-<body class="design-liquid design-agata">
-  <!-- Фон: размытая обложка / свои обои / видео / градиент + цветные пятна -->
+<body data-gallery="miku" class="design-liquid design-agata" data-skin="agata">
+  <!-- Static portrait mask, normalized to the aspect ratio of KEI's original illustration. -->
+  <svg aria-hidden="true" width="0" height="0" style="position:absolute;pointer-events:none">
+    <defs><clipPath id="miku-portrait" clipPathUnits="objectBoundingBox">
+      <path clip-rule="evenodd" transform="scale(.0016 .001041667)" d="M75 500 Q120 390 163 285 Q182 228 198 180 L221 110 Q230 83 240 67 L244 46 261 49 Q295 23 347 39 L355 26 361 26 Q382 38 397 68 L427 125 455 181 489 246 528 330 Q576 427 593 500 L583 531 340 541 250 570 149 536Z M248 159 L267 188 269 169 Q281 191 287 181 L295 176 305 174 305 183 295 184 Q285 200 262 205 Q245 208 240 246Z M347 154 Q375 129 377 119 Q397 191 420 298 L465 496 411 499 380 355 372 268 369 257 Q382 221 374 204 Q364 183 347 190 L353 185 346 175 368 182Z M302 333 L335 289 335 393 Q312 363 302 333Z"/>
+    </clipPath></defs>
+  </svg>
+  <!-- Фон, цвета трека и блики отделены от панелей интерфейса. -->
   <div id="bg" aria-hidden="true">
-    <div class="bg-art" id="bgArtA"></div>
-    <div class="bg-art" id="bgArtB"></div>
     <div class="bg-wall" id="bgWall"></div>
     <video class="bg-wall" id="bgVideo" muted loop playsinline></video>
     <div class="blob b1"></div>
     <div class="blob b2"></div>
     <div class="blob b3"></div>
+    <div class="bg-effects"></div>
     <div class="bg-dim"></div>
     <div class="bg-grain"></div>
     <div class="bg-vignette"></div>
@@ -83,7 +90,7 @@
   <div id="app" class="hidden">
     <header class="titlebar">
       <div class="brand" aria-label="Zvuk Nova">
-        <img class="nova-mark" src="assets/agata065/Agata-Compact.svg" width="25" height="25" alt="" />
+        <img class="nova-mark" src="brand.png" width="25" height="25" alt="" />
         <span class="brand-word"><b>ZVUK</b><strong>NOVA</strong></span>
       </div>
       <button class="icon-btn glass-btn recap-launch" id="recapLaunch" data-act="nav" data-view="recap" title="Итоги года" aria-label="Итоги года"><span class="i" data-icon="recap"></span></button>
@@ -372,9 +379,9 @@
   <script src="artist-stats.js"></script>
   <script src="agata-ui.js"></script>
   <script src="nova-sessions.js"></script>
-  <script src="home-nova.js"></script>
-  <script src="home-prism.js"></script>
-  <script src="home-atmosphere.js"></script>
+  <script src="home-mixes.js"></script>
+  <script src="home-extras.js"></script>
+  <script src="home.js"></script>
   <script src="settings-page.js"></script>
   <script src="equalizer-page.js"></script>
   <script src="collection-pages.js"></script>

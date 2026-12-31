@@ -47,9 +47,23 @@ const packs=[
 ]
 const isGame=f=>(f.startsWith('resonance/')&&f!=='resonance/agata-look.js')||f==='assets/agata065/agata.bin'
 const files=list(app)
-const player=new Set(files.filter(f=>!isGame(f)&&! /^(pulse[.-]|rhythm-|wave-(analysis|game)|nova-poster\.)/.test(f)))
+// Superseded home backdrops stay out of the desktop bundle.
+const retiredHome=/^home-(?:day|night|sky|mix|nova|atmosphere|prism)\.(?:png|jpg|js)$/
+const player=new Set(files.filter(f=>!isGame(f)&&!retiredHome.test(f)&&! /^(pulse[.-]|rhythm-|wave-(analysis|game)|nova-poster\.)/.test(f)))
 if(existsSync(dest))for(const f of list(dest))if(!player.has(f))rmSync(path.join(dest,f))
-for(const f of player)emit(path.join(dest,f),readFileSync(path.join(app,f)))
+// The same gallery is available on a clean checkout and in the installer.
+const custom=process.env.NOVA_PERSONAL_WALLPAPERS
+const gallery='assets/themes/gallery/'
+if(custom && !path.isAbsolute(custom))throw Error('Use an absolute wallpaper path')
+for(const name of '1ppld1 e7dp7l 0p9zxj gpj1pl l38mel j3o1dp 1kg8eg lyyp82 o37dol'.split(' ')){
+ if(!player.has(gallery+name+'.jpg'))throw Error('Missing wallpaper '+name)
+}
+for(const f of player){
+ const wallpaper=f.startsWith(gallery)&&f.endsWith('.jpg')
+ const data=readFileSync(custom&&wallpaper?path.join(custom,path.basename(f)):path.join(app,f))
+ if(wallpaper&&(data.length>4*1024*1024||data[0]!==255||data[1]!==216))throw Error('Invalid wallpaper '+f)
+ emit(path.join(dest,f),data)
+}
 for(const pack of packs){
  const {id}=pack
  const entries=files.filter(isGame).map(name=>({name,full:path.join(app,name)}))

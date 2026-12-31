@@ -167,8 +167,8 @@ body.design-liquid #app #player {
   --pl-material:linear-gradient(116deg,#27324deb,#191f31f2 56%,#252540ef);
   /* Keep the whole dock in one paint surface even when WebView2 is occluded. */
   background:var(--pl-material)!important;
-  -webkit-backdrop-filter:none!important;
-  backdrop-filter:none!important;
+  -webkit-backdrop-filter:none;
+  backdrop-filter:none;
   box-shadow:inset 0 1px #ffffff0d,0 12px 32px #03071370;
 }
 body.design-liquid #player .pl-cover { border:1px solid #ffffff23; border-radius:12px; transform:none; }

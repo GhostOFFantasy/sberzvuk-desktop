@@ -1,11 +1,11 @@
 // Проверка упакованного EXE в отдельном профиле WebView2. Запуск через node, путь к EXE — первый аргумент.
-import {withPlayer} from './window.mjs';
+import {withResonance} from './window.mjs';
 import assert from 'node:assert/strict';
 import {setTimeout as wait} from 'node:timers/promises';
 import {writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 
-await withPlayer(process.argv[2],async({evaluate:e,send})=>{
+await withResonance(process.argv[2],async({evaluate:e,send})=>{
   const run=async (expr,ms=120)=>{await e(expr+';true');if(ms)await wait(ms)};
   const until=async expr=>{for(let i=0;i<100;i++){if(await e('Boolean('+expr+')'))return;await wait(80)}throw Error(expr)};
   const check=async expr=>assert.ok(await e('Boolean('+expr+')'),expr);

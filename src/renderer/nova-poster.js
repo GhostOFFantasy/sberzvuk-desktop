@@ -15,7 +15,7 @@ function line(c,x,y,X,Y,col,w=1){path(c,[[x,y],[X,Y]],col,w)}
 function blit(c,img,x=0,y=0,w=W,h=H){c.drawImage(img.canvas||img,x,y,w,h)}
 function waitFrame(){return new Promise(r=>requestAnimationFrame(r))}
 
-const mark=new Image();mark.src='assets/agata065/Agata-Compact.svg';
+const mark=new Image();mark.src='brand.png';
 const floorX=970,van=190,colors=['#4bf0e9','#79acff','#ff7baa','#ffbe65'],keyNames=['D','F','J','K'];
 const taps=[-1e3,-1e3,-1e3,-1e3],hits=new Set();
 let audience=null,lights=null;

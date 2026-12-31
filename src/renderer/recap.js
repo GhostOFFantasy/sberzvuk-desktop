@@ -668,6 +668,7 @@
     try {
       const data = await window.zvuk.recap.build(year, params.force === true);
       if (!view.isConnected || view._recapRequest !== request || !root.isConnected) return;
+      if (!data?.period || !Array.isArray(data.events)) throw Error('Нет данных за выбранный период. Попробуйте обновить итоги.');
       const stats = summarize(data);
       Recap.current = {data,stats};
       Object.assign(ctx,{data,stats});

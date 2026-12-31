@@ -3,7 +3,36 @@
 (function () {
   const audio = document.getElementById('audio');
   // Вхождения одного объекта должны различаться при восстановлении перемешанного списка.
-  const entries = tracks => tracks.filter(Boolean).map(track => ({ ...track }));
+  const validTrack = t => t?.id != null && t.id !== '';
+  const entries = tracks => tracks.filter(validTrack).map(track => ({ ...track }));
+  // Индекс относится к исходному списку, в котором часть треков может быть недоступна.
+  function selection(tracks, index, clone, priority) {
+    if (!Array.isArray(tracks)) return null;
+    const list = [], planned = [];
+    const requested = Number.isInteger(index) && index > 0 ? index : 0;
+    const manual = Array.isArray(priority) && priority.length ? new Set(priority) : null;
+    let start = 0;
+    for (let i = 0; i < tracks.length; i++) {
+      const t = tracks[i];
+      if (!validTrack(t)) continue;
+      if (i < requested) start++;
+      if (manual?.has(i)) planned.push(list.length);
+      list.push(clone ? { ...t } : t);
+    }
+    return list.length ? { list, start: Math.min(start, list.length - 1), planned } : null;
+  }
+
+  // Большую коллекцию нельзя передать целиком аргументами splice или push.
+  function insert(list, at, batch) {
+    if (batch.length < 4096) {
+      list.splice(at, 0, ...batch);
+      return;
+    }
+    const length = list.length;
+    list.length += batch.length;
+    if (at < length) list.copyWithin(at + batch.length, at, length);
+    for (let i = 0; i < batch.length; i++) list[at + i] = batch[i];
+  }
 
   const slim = (t) =>
     t && {
@@ -37,7 +66,12 @@
     _retried: false,
     _failStreak: 0,
     _fetching: false,
+    _refillRetry: null,
+    _advanceSeq: 0,
+    _advanceTimer: null,
+    _deferredEnd: null,
     _prefetch: new Map(),
+    _prefetchTimer: null,
     _preparedUrl: null,
     // Приоритет принадлежит вхождению, а не id композиции.
     _planned: new WeakSet(),
@@ -64,7 +98,7 @@
 
     init(settings) {
       this.quality = settings.quality || 'flac';
-      this.volume = settings.volume ?? 0.8;
+      this.volume = Number.isFinite(settings.volume) ? Math.min(1, Math.max(0, settings.volume)) : 0.8;
       this.shuffle = Boolean(settings.shuffle);
       this.repeat = settings.repeat || 'off';
       AudioFX.init(audio, settings.eq);
@@ -84,7 +118,12 @@
       audio.addEventListener('waiting', () => this._watchStream());
       audio.addEventListener('stalled', () => this._watchStream());
       audio.addEventListener('canplay', () => this._stopWatch());
-      window.addEventListener('online', () => this._resumeNetwork());
+      window.addEventListener('online', () => {
+        this._refillRetry = null;
+        if (this.waitingForNetwork) this._resumeNetwork();
+        else if (this._advanceTimer && this._wantPlay) this.next(false);
+        else if (this.playing) this._ensureBuffer();
+      });
       // Три события подряд бьют в одну и ту же работу — сводим их в один кадр
       const scheduleTime = (event) => {
         // В фоне кадры могут остановиться. Аудиособытия нужны статистике и Media Session.
@@ -116,32 +155,45 @@
     },
 
     // ---------- Управление очередью ----------
-    playList(tracks, start = 0, source = { kind: 'list', title: '' }) {
-      tracks = entries(tracks || []);
-      if (!tracks.length) return;
+    playList(tracks, start = 0, source = { kind: 'list', title: '' }, shuffle) {
+      const selected = selection(tracks, start, true);
+      if (!selected) return;
+      tracks = selected.list;
+      start = selected.start;
+      source ||= { kind: 'list', title: '' };
       this._sourceSeq++;
       this._fetching = false;
       this.source = source;
       this.original = null;
+      // Apply an explicit list action to the new source, even when leaving radio.
+      const changeMode = typeof shuffle === 'boolean' && !source.fetchMore && shuffle !== this.shuffle;
+      if (changeMode) {
+        this.shuffle = shuffle;
+        window.zvuk.settings.set({ shuffle });
+      }
       if (this.shuffle && !source.fetchMore) {
         const first = tracks[start];
         const rest = shuffleArr(tracks.filter((_, i) => i !== start));
-        this.original = tracks.slice();
+        this.original = tracks;
         this.queue = [first, ...rest];
         this._load(0, true);
       } else {
-        this.queue = tracks.slice();
+        this.queue = tracks;
         this._load(start, true);
       }
-      this.emit('queue');
+      if (changeMode) this.emit('modes');
     },
 
     /** Загрузить без автозапуска (восстановление после перезапуска). */
     cue(tracks, index = 0, position = 0, source = null, original = null, priority = [], autoplay = false) {
-      this.original = original;
+      const selected = selection(tracks, index, false, priority);
+      if (!selected) return;
+      index = selected.start;
+      this.original = Array.isArray(original) ? original.filter(validTrack) : null;
+      if (this.original && this.original.length !== selected.list.length) this.original = null;
       this._sourceSeq++;
       this._fetching = false;
-      this.queue = tracks.filter(Boolean);
+      this.queue = selected.list;
       // Одна ссылка на трек может встречаться в списке несколько раз.
       // У каждой позиции своя запись, в исходном порядке используем те же записи.
       const seen = new Set();
@@ -157,29 +209,27 @@
         if (!copies.has(track)) copies.set(track, []);
         copies.get(track).push(copy);
       }
-      if (copies.size && original) {
-        this.original = original.slice();
+      if (copies.size && this.original) {
         for (let i = this.original.length - 1; i >= 0; i--) {
           const track = this.original[i];
           this.original[i] = copies.get(track)?.pop() || track;
         }
       }
       this.source = source || { kind: 'list', title: '' };
-      if (!this.queue.length) return;
-      if (Array.isArray(priority)) for (const i of priority) {
-        if (Number.isInteger(i) && i > index && this.queue[i]) this._planned.add(this.queue[i]);
-      }
-      this._load(Math.min(index, this.queue.length - 1), autoplay, position);
-      this.emit('queue');
+      for (const i of selected.planned) if (i > index) this._planned.add(this.queue[i]);
+      this._load(index, autoplay, Number.isFinite(position) && position > 0 ? position : 0);
     },
 
     playAt(i) {
-      if (i >= 0 && i < this.queue.length) this._load(i, true, 0, null, true);
+      if (Number.isInteger(i) && i >= 0 && i < this.queue.length) this._load(i, true, 0, null, true);
     },
 
     // Одно локальное действие. Следующая смена трека, источника или режима отменяет снимок.
     _rememberQueue(target = null) {
-      this._queueUndo = { target, queue: this.queue.slice(), index: this.index, original: this.original?.slice() || null };
+      this._queueUndo = {
+        target, queue: this.queue.slice(), index: this.index, original: this.original?.slice() || null,
+        planned: this.isPlanned(target), edited: this.source?.edited,
+      };
     },
 
     get canUndoQueue() {
@@ -192,7 +242,11 @@
 
     undoQueue() {
       if (!this.canUndoQueue) return false;
-      const { queue, index, original } = this._queueUndo;
+      const { queue, index, original, target, planned, edited } = this._queueUndo;
+      // Перестановка рекомендации закрепляет её до воспроизведения. Отмена
+      // должна снять только эту отметку, оставив ручные добавления в силе.
+      if (target && !planned && this._planned.delete(target)) this._priorityVersion++;
+      if (this.source?.kind === 'wave') this.source.edited = edited;
       this.queue = queue;
       this.index = index;
       this.original = original;
@@ -206,31 +260,38 @@
       this._rememberQueue(this.queue[from]);
       const [track] = this.queue.splice(from, 1);
       this.queue.splice(to, 0, track);
-      if (this.source?.kind==='wave') this._planned.add(track);
+      if (this.source?.kind === 'wave' && !this.isPlanned(track)) {
+        this._planned.add(track);
+        this._priorityVersion++;
+      }
       this.emit('queue', { undoable: true });
       return true;
     },
 
     playNext(tracks) {
       tracks = entries([].concat(tracks));
+      if (!tracks.length) return;
       if (!this.queue.length) return this.playList(tracks, 0, { kind: 'list', title: 'Очередь' });
       this._rememberQueue();
       for (const track of tracks) this._planned.add(track);
-      if (this.original) this.original.splice(this.original.indexOf(this.current) + 1, 0, ...tracks);
-      this.queue.splice(this.index + 1, 0, ...tracks);
+      if (this.original) insert(this.original, this.original.indexOf(this.current) + 1, tracks);
+      insert(this.queue, this.index + 1, tracks);
       this.emit('queue', { undoable: true });
     },
 
     addToQueue(tracks) {
       tracks = entries([].concat(tracks));
+      if (!tracks.length) return;
       if (!this.queue.length) return this.playList(tracks, 0, { kind: 'list', title: 'Очередь' });
       this._rememberQueue();
       if (this.endless) {
-        // В бесконечной волне «в конец» означает «после ближайших треков»
+        // У бесконечного источника есть конец только у ручной очереди.
+        let at = this.queue.length;
+        while (at > this.index + 1 && !this.isPlanned(this.queue[at - 1])) at--;
         for (const track of tracks) this._planned.add(track);
-        this.queue.splice(this.index + 1, 0, ...tracks);
-      } else this.queue.push(...tracks);
-      if (this.original) this.original.push(...tracks);
+        insert(this.queue, at, tracks);
+      } else insert(this.queue, this.queue.length, tracks);
+      if (this.original) insert(this.original, this.original.length, tracks);
       this.emit('queue', { undoable: true });
     },
 
@@ -262,6 +323,7 @@
 
     /** Бесконечный источник: fetchMore() должен возвращать новую порцию треков. */
     async startEndless(source, initial = null) {
+      this._cancelAdvance();
       const seq = ++this._sourceSeq;
       this._fetching = false;
       this._waitingSource = true;
@@ -276,20 +338,25 @@
           ? this.queue.slice(this.index + 1).filter(t => this._planned.has(t)) : [];
         const tracks = this._dedupe(first, planned);
         if (!tracks.length) throw new Error('Пусто');
-        if (planned.length) tracks.splice(1, 0, ...planned);
+        if (planned.length) insert(tracks, 1, planned);
         // До успешного ответа прежняя очередь и её управление остаются доступны.
         this.source = source;
         this.original = null;
         this.queue = tracks;
         this._waitingSource = false;
         this._load(0, true);
-        this.emit('queue');
+        return true;
       } catch (e) {
         if (seq === this._sourceSeq) toast('Не удалось запустить: ' + e.message, { error: true });
       } finally {
         if (seq === this._sourceSeq) {
+          // Если новая подборка не пришла, доигравшая старая очередь
+          // продолжает работу. Успешная загрузка уже сменила _loadToken.
+          const resume = this._deferredEnd === this._loadToken && audio.ended && this._wantPlay;
+          this._deferredEnd = null;
           this._waitingSource = false;
           this.emit('loading', false);
+          if (resume && seq === this._sourceSeq && this._wantPlay) this._advanceAfterEnd();
         }
       }
     },
@@ -298,16 +365,21 @@
       const recent = new Set(queue.slice(-200).map((t) => String(t.id)));
       const out = [];
       for (const t of list) {
-        if (!t || recent.has(String(t.id))) continue;
+        if (!validTrack(t) || recent.has(String(t.id))) continue;
         recent.add(String(t.id));
         out.push(t);
       }
       return out;
     },
 
-    _ensureBuffer() {
+    _ensureBuffer(force = false) {
       if (!this.endless || this._waitingSource || this.queue.length - this.index > 3) return;
       if (this.source.filterTask) return this.source.filterTask;
+      const retry = this._refillRetry;
+      if (retry && (retry.seq !== this._sourceSeq || retry.revision !== this.source.revision)) {
+        this._refillRetry = null;
+      }
+      if (!force && this._refillRetry?.at > Date.now()) return;
       if (!this._fetching) {
         const seq = this._sourceSeq;
         this._fetching = this._fillBuffer(seq, this.source).finally(() => {
@@ -319,20 +391,24 @@
 
     async _fillBuffer(seq, src) {
       const revision = src.revision;
+      let batch;
       try {
-        for (let tries = 0; tries < 3; tries++) {
-          const more = this._dedupe(await src.fetchMore());
-          if (seq !== this._sourceSeq || src !== this.source) return;
-          if (revision !== src.revision) return src.filterTask;
-          if (more.length) {
-            this.queue.push(...more);
-            this.emit('queue');
-            break;
-          }
-        }
+        batch = await src.fetchMore();
       } catch (e) {
         if (seq === this._sourceSeq) console.warn('fetchMore failed', e);
       }
+      if (seq !== this._sourceSeq || src !== this.source) return;
+      if (revision !== src.revision) return src.filterTask;
+      const more = Array.isArray(batch) ? this._dedupe(batch) : [];
+      if (!more.length) {
+        // timeupdate и progress не должны заново запускать запрос на каждом тике.
+        const delay = Math.min(30000, (this._refillRetry?.delay || 1000) * 2);
+        this._refillRetry = { seq, revision, delay, at: Date.now() + delay };
+        return;
+      }
+      this._refillRetry = null;
+      insert(this.queue, this.queue.length, more);
+      this.emit('queue');
     },
 
     // ---------- Воспроизведение ----------
@@ -359,9 +435,17 @@
       this.emit('buffering', true);
     },
 
+    // У audio.paused значение true и во время получения ссылки. В этот момент
+    // кнопка уже отменяет запуск, даже если браузер ещё не прислал play.
+    get loadingPlay() {
+      return this._loadingStream && this._wantPlay;
+    },
+    get canPause() {
+      return this.playing || this.waitingForNetwork || this.loadingPlay;
+    },
     get toggleLabel() {
       if (this.waitingForNetwork) return 'Нет сети. Отменить автоматическое продолжение';
-      return this.playing ? 'Пауза' : 'Играть';
+      return this.canPause ? 'Пауза' : 'Играть';
     },
 
     get waitingForNetwork() {
@@ -398,6 +482,9 @@
     },
 
     _clearStream() {
+      clearTimeout(this._prefetchTimer);
+      this._prefetchTimer = null;
+      this._lastPos = -1;
       this._stopWatch();
       this._setOfflineTrack(null);
       if (this._restorePosition) {
@@ -438,6 +525,7 @@
     },
 
     _skipAfterFailure(token, t, delay) {
+      this.emit('state', { playing: this.playing });
       this._failStreak++;
       if (!this._wantPlay || this._failStreak >= 5) return;
       const seq = this._sourceSeq;
@@ -450,11 +538,19 @@
     _cancelSource() {
       if (!this._waitingSource) return;
       this._sourceSeq++;
+      this._deferredEnd = null;
       this._waitingSource = false;
       this.emit('loading', false);
     },
 
+    _cancelAdvance() {
+      this._advanceSeq++;
+      if (this._advanceTimer !== null) clearTimeout(this._advanceTimer);
+      this._advanceTimer = null;
+    },
+
     async _load(i, autoplay, startAt = 0, retryDelay = null, selected = false) {
+      this._cancelAdvance();
       this._cancelSource();
       const token = ++this._loadToken;
       this.index = i;
@@ -476,6 +572,7 @@
         this.emit('track', t);
         this.emit('queue');
         this._mediaMeta(t);
+        if (autoplay) this.emit('state', { playing: this.playing });
       }
       let s = this._prefetch.get(t.id) || null;
       this._prefetch.delete(t.id);
@@ -529,7 +626,11 @@
     _scheduleNext(token, t) {
       if (token !== this._loadToken || t !== this.current) return;
       this._ensureBuffer();
-      setTimeout(() => token === this._loadToken && this._prefetchNext(), 8000);
+      clearTimeout(this._prefetchTimer);
+      this._prefetchTimer = setTimeout(() => {
+        this._prefetchTimer = null;
+        if (token === this._loadToken) this._prefetchNext();
+      }, 8000);
     },
 
     async _prefetchNext() {
@@ -556,30 +657,48 @@
     },
     play() {
       if (!this.current) return this.emit('empty');
+      this._cancelAdvance();
       this._wantPlay = true;
-      if (this._loadingStream) return;
+      if (this._loadingStream) {
+        this.emit('state', { playing: this.playing });
+        return;
+      }
       if (!audio.src || audio.error || audio.dataset.trackId !== String(this.current.id)) {
         this._load(this.index, true, this._startAt);
       } else if (audio.paused) audio.play().catch(() => {});
     },
     pause() {
+      this._cancelAdvance();
       this._cancelSource();
+      const cancelLoading = this.loadingPlay && audio.paused && !this.waitingForNetwork;
       this._wantPlay = false;
       this._setOfflineTrack(null);
       this._stopWatch();
       audio.pause();
+      if (cancelLoading) this.emit('state', { playing: false });
     },
 
     async next(user = true) {
       if (!this.queue.length || (!user && this._waitingSource)) return;
-      if (user) window.MyFlow?.skip();
+      this._cancelAdvance();
+      if (user) {
+        this._cancelSource();
+        window.MyFlow?.skip();
+      }
       if (this.index < this.queue.length - 1) return this._load(this.index + 1, true);
       if (this.endless) {
-        const token = this._loadToken;
+        const advance = this._advanceSeq;
         const seq = this._sourceSeq;
-        await this._ensureBuffer();
-        if (token !== this._loadToken || seq !== this._sourceSeq || (!user && !this._wantPlay)) return;
+        await this._ensureBuffer(user);
+        if (advance !== this._advanceSeq || seq !== this._sourceSeq || (!user && !this._wantPlay)) return;
         if (this.index < this.queue.length - 1) return this._load(this.index + 1, true);
+        // На конце дорожки timeupdate уже не приходит. Повторяем только
+        // автопереход, пока слушатель не дал другую команду.
+        if (audio.ended && this._wantPlay && this._refillRetry) {
+          this._advanceTimer = setTimeout(() => {
+            if (advance === this._advanceSeq && seq === this._sourceSeq && this._wantPlay) this.next(false);
+          }, Math.max(0, this._refillRetry.at - Date.now()));
+        }
         return;
       }
       if (this.repeat === 'all' || user) return this._load(0, this.repeat === 'all' || user);
@@ -590,6 +709,7 @@
 
     prev() {
       if (!this.queue.length) return;
+      this._cancelAdvance();
       if (this._position() > 3 || this.index === 0) {
         this._startAt = 0;
         if (audio.src && !this._restorePosition) audio.currentTime = 0;
@@ -605,6 +725,7 @@
     },
     seek(sec) {
       if (!this.current || !Number.isFinite(sec)) return;
+      this._cancelAdvance();
       if (this._loadingStream || this._restorePosition || !audio.src) {
         const duration = this.current.duration || Infinity;
         this._startAt = Math.max(0, Math.min(duration - 0.25, sec));
@@ -621,6 +742,7 @@
     },
 
     setVolume(v) {
+      if (!Number.isFinite(v)) return;
       this.volume = Math.max(0, Math.min(1, v));
       if (this.volume > 0) this.muted = false;
       this._applyVolume();
@@ -658,7 +780,7 @@
         this.queue = this.original.filter(t => !fixed.has(t));
         this.original = null;
         this.index = Math.max(0, this.queue.indexOf(cur));
-        this.queue.splice(this.index + 1, 0, ...next);
+        insert(this.queue, this.index + 1, next);
       }
       this.emit('modes');
       this.emit('queue');
@@ -671,12 +793,16 @@
     },
 
     setQuality(q) {
+      if (this.quality === q) return;
       this.quality = q;
       this._prefetch.clear();
       if (this.current && (audio.src || this._loadingStream)) {
         const pos = this._loadingStream || this._restorePosition ? this._startAt : audio.currentTime;
         const wasPlaying = this._loadingStream ? this._wantPlay : this.playing;
-        this._load(this.index, wasPlaying, pos);
+        // Меняется только аудиопоток. Событие track начинает новое
+        // прослушивание в итогах и в профиле Nova.
+        this._clearStream();
+        this._load(this.index, wasPlaying, pos, 0);
       }
     },
 
@@ -746,7 +872,7 @@
         // Не прерываем воспроизведение. Обычная загрузка остаётся доступна.
       }
     },
-    _lastPos: 0,
+    _lastPos: -1,
     _time() {
       const d = audio.duration;
       let buf = 0;
@@ -763,14 +889,20 @@
           navigator.mediaSession.setPositionState({ duration: d, playbackRate: audio.playbackRate, position: Math.min(audio.currentTime, d) });
         } catch {}
       }
-      if (this.index >= 0 && audio.currentTime > 15) this._ensureBuffer();
+      if (this.playing && this.index >= 0 && audio.currentTime > 15) this._ensureBuffer();
     },
     _ended() {
       // Годовая статистика завершает сессию до повтора или смены трека.
       this.emit('ended', { track: this.current });
       // Ритм-игра завершает счёт до автоматического перехода к следующей записи.
       if (!this.events.dispatchEvent(new Event('beforeAdvance', {cancelable:true}))) return;
-      if (this._waitingSource) return;
+      if (this._waitingSource) {
+        this._deferredEnd = this._loadToken;
+        return;
+      }
+      this._advanceAfterEnd();
+    },
+    _advanceAfterEnd() {
       if (this.repeat === 'one') {
         audio.currentTime = 0;
         audio.play().catch(() => {});

@@ -211,6 +211,12 @@
   let libraryGeneration = 0;
   function showLogin() {
     if (started) {
+      input.value = '';
+      hideSuggest();
+      sugg.replaceChildren();
+      hideRecentTop();
+      recentTopList.replaceChildren();
+      clearTimeout(selectionSearchTimer);
       if (npOpen()) closeNowPlaying();
       if (App.panel) closePanel();
       clearSelection();
@@ -249,7 +255,7 @@
       for (const id of ['plArtist', 'npTitle', 'npArtist', 'npLyrics', 'spBody', 'spSong']) $('#' + id).textContent = '';
       $('#plCover').removeAttribute('src');
       bgSrc = '';
-      for (const id of ['bgArtA', 'bgArtB', 'npBg']) $('#' + id).style.backgroundImage = '';
+      $('#npBg').style.backgroundImage = '';
     }
     $('#app').classList.add('hidden');
     $('#login').classList.remove('hidden');
@@ -513,7 +519,12 @@
   App.refreshCollection = async (reuse = false) => {
     if (!reuse) api.invalidate('getCollectionIds:');
     const c = await App.readCollection('getCollectionIds');
-    if (!c) return null;
+    if (c === null) return null;
+    // Неполный ответ не должен стирать уже загруженные отметки «Нравится».
+    if (!['tracks', 'releases', 'artists', 'playlists'].every(k => Array.isArray(c?.[k]))) {
+      api.invalidate('getCollectionIds:');
+      throw Error('Не удалось загрузить коллекцию. Попробуйте ещё раз.');
+    }
     App.likes.track = new Set(c.tracks);
     App.likes.release = new Set(c.releases);
     App.likes.artist = new Set(c.artists);
@@ -1021,7 +1032,7 @@
     if (!control) return;
     const wave = App.isMyWave() && Player.current;
     const running = Boolean(wave && Player.playing);
-    const pause = wave && (running || Player.waitingForNetwork);
+    const pause = wave && Player.canPause;
     const title = pause ? (Player.waitingForNetwork ? Player.toggleLabel : 'Приостановить мой поток') : 'Включить мой поток';
     const action = pause ? 'pause' : 'play';
     if (control.dataset.action !== action) {
@@ -1302,7 +1313,12 @@
     moveIndicator();
     // список плейлистов не перерисовываем — только отмечаем открытый
     const pid = v === 'playlist' ? String(App.route.params.id) : null;
-    $$('#sidePlaylists .sp-item').forEach((b) => b.classList.toggle('active', b.dataset.id === pid));
+    $$('#sidePlaylists .sp-item').forEach((b) => {
+      const current = b.dataset.id === pid;
+      b.classList.toggle('active', current);
+      if (current) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
+    });
   }
 
   // Имена остаются доступными, когда подписи скрыты в узкой панели.
@@ -1564,26 +1580,19 @@
   };
   App.setPageTheme = () => {}; // фон определяется текущим треком
 
-  let bgFlip = false;
   let bgSrc = '';
   function setBackground(t) {
     // для размытого фона хватает крошечной картинки: растянутая, она уже мягкая, а размытие дешевле
     const src = cover(t, 96) || (t ? NovaStudio.sleeve(t) : '');
     if (!src && bgSrc) {
       bgSrc='';
-      for(const node of $$('#bgArtA,#bgArtB,#npBg,#vizBg'))node.style.backgroundImage='';
+      for(const node of $$('#npBg,#vizBg'))node.style.backgroundImage='';
     }
     if (src && src !== bgSrc) {
       bgSrc = src;
       const pre = new Image();
       pre.onload = () => {
         if (bgSrc !== src) return;
-        bgFlip = !bgFlip;
-        const on = bgFlip ? $('#bgArtA') : $('#bgArtB');
-        const off = bgFlip ? $('#bgArtB') : $('#bgArtA');
-        on.style.backgroundImage = `url("${src}")`;
-        on.classList.add('on');
-        off.classList.remove('on');
         $('#npBg').style.backgroundImage = `url("${src}")`;
         const vb = $('#vizBg');
         if (vb) vb.style.backgroundImage = `url("${src}")`;
@@ -1592,7 +1601,7 @@
         if (bgSrc !== src) return;
         pre.onerror = null;
         const fallback = NovaStudio.sleeve(t);
-        for (const node of $$('#npBg,#vizBg,#bgArtA.on,#bgArtB.on')) node.style.backgroundImage = `url("${fallback}")`;
+        for (const node of $$('#npBg,#vizBg')) node.style.backgroundImage = `url("${fallback}")`;
       };
       pre.src = src;
     }
@@ -1602,27 +1611,37 @@
   // ======================================================================
   // Воспроизведение сущностей
   // ======================================================================
+  // Пока загружается карточка, слушатель может выбрать другую или нажать паузу.
+  let entityRequest = 0;
+  function beginEntityRequest() {
+    Player._cancelSource();
+    const request = ++entityRequest, source = Player._sourceSeq, action = Player._advanceSeq;
+    return () => request === entityRequest && source === Player._sourceSeq && action === Player._advanceSeq;
+  }
   async function playEntity(kind, id) {
+    if (kind === 'wave') return startEditorialWave(id);
+    if (kind === 'liked') return navigate('liked');
+    const current = beginEntityRequest();
     try {
       if (kind === 'release') {
         const r = await api('getRelease', id);
-        const tracks = (r.tracks || []).map((t) => ({ ...t, release: t.release || { id: r.id, title: r.title, image: r.image } }));
+        if (!current()) return;
+        const tracks = (r?.tracks || []).filter(t => t?.id != null).map((t) => ({ ...t, release: t.release || { id: r.id, title: r.title, image: r.image } }));
+        if (!tracks.length) return toast('В релизе нет доступных треков');
         Player.playList(tracks, 0, { kind: 'list', title: r.title, collectionKey: 'release:' + id });
       } else if (kind === 'playlist') {
         const p = await api('getPlaylist', id);
-        if (!p.tracks.length) return toast('Плейлист пуст');
+        if (!current()) return;
+        if (!p?.tracks?.length) return toast('Плейлист пуст');
         Player.playList(p.tracks, 0, { kind: 'list', title: p.title, collectionKey: 'playlist:' + id });
       } else if (kind === 'artist') {
         const [a, tracks] = await Promise.all([api('getArtistsShort', [id]).then((r) => r[0]).catch(() => null), api('getArtistTracks', id, 100)]);
-        if (!tracks.length) return toast('У исполнителя нет треков');
+        if (!current()) return;
+        if (!tracks?.length) return toast('У исполнителя нет треков');
         Player.playList(tracks, 0, { kind: 'list', title: a?.title || tracks[0].artists?.[0]?.title || 'Исполнитель' });
-      } else if (kind === 'wave') {
-        startEditorialWave(id);
-      } else if (kind === 'liked') {
-        navigate('liked');
       }
     } catch (e) {
-      toast('Не удалось запустить: ' + e.message, { error: true });
+      if (current()) toast('Не удалось запустить: ' + e.message, { error: true });
     }
   }
 
@@ -1702,21 +1721,24 @@
   }
 
   async function startEditorialWave(id) {
+    const current = beginEntityRequest();
     let title = 'Волна';
     try {
       title = (await api('getWaves', [String(id)]))[0]?.title || title;
     } catch {}
+    if (!current()) return;
     const fetchMore = async () => {
       const parts = await Promise.allSettled([window.zvuk.call('waveContent', id), window.zvuk.call('waveContent', id)]);
       return parts.flatMap((p) => (p.status === 'fulfilled' ? p.value : []));
     };
-    Player.startEndless({ kind: 'ewave', title, params: { id }, fetchMore });
-    toast(`Включена волна «${title}»`, { iconName: 'wave', ms: 2000 });
+    const source = { kind: 'ewave', title, params: { id }, fetchMore };
+    if (await Player.startEndless(source) && Player.source === source)
+      toast(`Включена волна «${title}»`, { iconName: 'wave', ms: 2000 });
   }
-  function startRadio(type, id, title) {
+  async function startRadio(type, id, title) {
     if (type==='TRACK' && Originals.synthetic(id))return toast('Радио доступно для треков Звука.');
     let cursor = 0;
-    Player.startEndless({
+    const source = {
       kind: 'radio',
       title: `Радио: ${title}`,
       params: { type, id, title },
@@ -1725,8 +1747,9 @@
         cursor = r.cursor || cursor + r.tracks.length;
         return r.tracks;
       },
-    });
-    toast(`Радио «${title}»`, { iconName: 'radio', ms: 2000 });
+    };
+    if (await Player.startEndless(source) && Player.source === source)
+      toast(`Радио «${title}»`, { iconName: 'radio', ms: 2000 });
   }
 
   async function restoreQueue() {
@@ -1801,10 +1824,17 @@
     const time = row.dataset.playedAt;
     return !time || !Player.current?.playedAt || time === String(Player.current.playedAt);
   }
-  function syncTrackPlayIcons(force = false) {
-    const playing = force === true || Player.playing;
+  let lastRowTrack, lastRowPlaying;
+  function syncTrackPlayIcons(stateOnly = false) {
+    const playing = Player.canPause;
+    // Изменение длительности и перемотка не меняют кнопки. Новые строки
+    // получают своё состояние при создании или переиспользовании в списке.
+    if (stateOnly && lastRowTrack === Player.current && lastRowPlaying === playing) return;
+    lastRowTrack = Player.current;
+    lastRowPlaying = playing;
     const currentId = Player.current ? String(Player.current.id) : '';
-    document.querySelectorAll('.tr[data-track]').forEach((row) => {
+    const active = currentId ? `, .tr[data-track="${CSS.escape(currentId)}"]` : '';
+    document.querySelectorAll('.tr.playing' + active).forEach((row) => {
       const current = matchesCurrentRow(row, currentId);
       if (row.classList.contains('playing') !== current) row.classList.toggle('playing', current);
       const icon = row.querySelector('[data-play-icon]');
@@ -1818,8 +1848,7 @@
     });
   }
   function bindPlayer() {
-    Player.on('track', syncTrackPlayIcons);
-    Player.on('state', syncTrackPlayIcons);
+    Player.on('state', () => syncTrackPlayIcons(true));
     // Телефон: мини-плеер внизу — по нажатию на него (кроме кнопок) открывается полноэкранный плеер
     $('#player').addEventListener('click', (e) => {
       if (window.ZG_MOBILE && !e.target.closest('button, .slider, a, .lnk')) openNowPlaying();
@@ -1944,16 +1973,19 @@
     });
     Player.on('stream', updateQualityBadge);
     Player.on('state', ({ playing }) => {
-      const pending = Player.waitingForNetwork;
-      const ic = ICONS[playing || pending ? 'pause' : 'play'];
+      const state = Player.canPause ? 'pause' : 'play';
       const label = Player.toggleLabel;
       for (const id of ['plPlay', 'npPlay', 'vizPlay']) {
         const button = document.getElementById(id);
         if (!button) continue;
         const icon = button.querySelector('.i');
-        if (icon) icon.innerHTML = ic;
-        button.setAttribute('aria-label', label);
-        button.title = id === 'plPlay' ? label + ' (Пробел)' : label;
+        if (icon && icon.dataset.transport !== state) {
+          icon.dataset.transport = state;
+          icon.innerHTML = ICONS[state];
+        }
+        if (button.getAttribute('aria-label') !== label) button.setAttribute('aria-label', label);
+        const title = id === 'plPlay' ? label + ' (Пробел)' : label;
+        if (button.title !== title) button.title = title;
       }
       $('#plEq').style.display = playing ? 'flex' : 'none';
       syncWaveTransport();
@@ -2070,6 +2102,7 @@
     window.LiquidPlayer?.syncQuality?.();
   }
   function setQuality(q) {
+    if (q === Player.quality) return;
     Player.setQuality(q);
     App.settings.quality = q;
     window.dispatchEvent(new Event('zg:quality'));
@@ -2109,12 +2142,7 @@
   }
 
   function markPlayingRows() {
-    const id = Player.current ? String(Player.current.id) : null;
-    // Перебор идёт по всему документу на каждой навигации и смене трека — не трогаем строки, у которых класс уже верный
-    for (const r of $$('.tr')) {
-      const on = matchesCurrentRow(r, id);
-      if (on !== r.classList.contains('playing')) r.classList.toggle('playing', on);
-    }
+    syncTrackPlayIcons();
     for (const r of $$('.qi')) {
       const on = +r.dataset.qi === Player.index;
       if (on !== r.classList.contains('cur')) r.classList.toggle('cur', on);
@@ -3287,9 +3315,8 @@
   function playSelection(list, index, shuffle) {
     const source = list.source || { kind:'list', title:'' };
     const restore = source.fromSearch && Player.rememberSource();
-    if (shuffle != null && shuffle !== Player.shuffle && !Player.endless) Player.toggleShuffle();
     MyFlow.picked(list.tracks[index], !!(source.fromSearch && (App.route?.view==='search'||source.title?.startsWith('Поиск: '))));
-    Player.playList(list.tracks, index, source);
+    Player.playList(list.tracks, index, source, shuffle);
     if (!restore) return;
     const seq = Player._sourceSeq;
     const notice = toast('Очередь заменена', { ms: 8500, action: 'Вернуть очередь', onAction: () => {
@@ -3403,9 +3430,9 @@
       case 'play-row': {
         e.stopPropagation();
         const row = el.closest('[data-list]') || el;
-        if (row.dataset.queueIdx != null) { Player.playAt(+row.dataset.queueIdx); syncTrackPlayIcons(true); return; }
+        if (row.dataset.queueIdx != null) return Player.playAt(+row.dataset.queueIdx);
         const l = UI.Lists.get(row.dataset.list);
-        if (l) { playSelection(l, +row.dataset.idx); syncTrackPlayIcons(true); }
+        if (l) playSelection(l, +row.dataset.idx);
         break;
       }
       case 'play-list-all':
@@ -3606,7 +3633,7 @@
         break;
       case 'forget-search': {
         const recent = App.recentSearches().filter(q => q !== d.forget);
-        localStorage.setItem('zg.searches', JSON.stringify(recent));
+        saveRecentSearches(recent);
         hideRecentTop();
         const group = el.closest('.nd-recents');
         const index = [...group.querySelectorAll('[data-forget]')].indexOf(el);
@@ -3615,7 +3642,7 @@
         break;
       }
       case 'clear-searches':
-        localStorage.removeItem('zg.searches');
+        saveRecentSearches([]);
         hideRecentTop();
         el.closest('.nd-recents')?.replaceChildren();
         input.focus({ preventScroll: true });
@@ -3944,9 +3971,25 @@
   const recentTopList = $('#recentTopList');
   const hasSearchSelection = () => document.activeElement === input && input.selectionStart !== input.selectionEnd;
 
-  App.recentSearches = () => {
+  // В старом общем списке zg.searches нет владельца. Не показываем его
+  // первому вошедшему и не переносим чужие запросы в новый профиль.
+  function searchHistoryKey() {
+    const profile = App.profile;
+    return !App.demo && profile?.id && !profile.isAnonymous ? 'zg.searches.v2.' + profile.id : null;
+  }
+  function saveRecentSearches(list) {
+    const key = searchHistoryKey();
+    if (!key) return;
     try {
-      const list = JSON.parse(localStorage.getItem('zg.searches') || '[]');
+      if (list.length) localStorage.setItem(key, JSON.stringify(list.slice(0, 12)));
+      else localStorage.removeItem(key);
+    } catch { /* Поиск доступен и без локального хранилища. */ }
+  }
+  App.recentSearches = () => {
+    const key = searchHistoryKey();
+    if (!key) return [];
+    try {
+      const list = JSON.parse(localStorage.getItem(key) || '[]');
       return Array.isArray(list) ? list.filter((x) => typeof x === 'string' && x.trim()).slice(0, 12) : [];
     } catch {
       return [];
@@ -4044,7 +4087,7 @@
     if (!q) return;
     const list = App.recentSearches().filter((x) => x.toLowerCase() !== q.toLowerCase());
     list.unshift(q);
-    localStorage.setItem('zg.searches', JSON.stringify(list.slice(0, 12)));
+    saveRecentSearches(list);
     if (!recentTop.classList.contains('hidden')) {
       fillRecentTop();
       fitRecentTop();

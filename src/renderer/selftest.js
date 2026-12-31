@@ -1300,7 +1300,7 @@ export async function run(ctx) {
       };
       try {
         const cases = [
-          ['home', {}, '.nh-scene [data-flow-summary]'],
+          ['home', {}, '.hh-wave [data-flow-summary]'],
           ['popular', {}, '#topList .tr'],
           ['wave', {}, '#flow-taste .nf-stage .nf-play'],
           ['pulse', {}, '.pulse-loading'],
@@ -3175,14 +3175,21 @@ export async function run(ctx) {
       $('.vz-gear') && $('.vz-gear').click();
       await wait(700);
     } else if (extra === 'orbital' || extra === 'orbitalsettings') {
-      // Старый сценарий теперь проверяет совместимость настроек без записи на диск.
-      Custom.set({ design: 'orbit' }, false);
-      const note = $('.style-dev-note');
-      const current = Custom.s.design === 'liquid' && document.body.classList.contains('design-liquid');
-      const settings = extra !== 'orbitalsettings' || (note?.textContent.includes('Другие стили в разработке')
-        && !$('.design-tiles button') && $$('.design-tile.on').length === 1);
-      if (extra === 'orbitalsettings') note?.scrollIntoView({ block: 'center' });
-      if (!current || !settings) throw new Error('Проверка стиля интерфейса не пройдена');
+      // Check every supported skin and the same fallback used by Custom.init for retired IDs.
+      for(const design of ['liquid','miku','agata']){
+        Custom.set({design},false);
+        if(Custom.s.design!==design||document.body.dataset.skin!==design||
+           document.body.classList.contains('design-agata')!==(design==='agata')){
+          throw new Error('Проверка стиля интерфейса не пройдена');
+        }
+      }
+      Custom.set({design:'orbit'},false);
+      if(Custom.s.design!=='agata')throw new Error('Не восстановлен стиль по умолчанию');
+      if(extra==='orbitalsettings'){
+        const picker=$('[data-field="design"]');
+        if(!picker||picker.querySelectorAll('[data-cseg="design"]').length!==3)throw new Error('Нет переключателя стиля');
+        picker.scrollIntoView({block:'center'});
+      }
       console.warn('SELFTEST orbital: migrated=true');
     } else if (extra === 'recent') {
       // Лента последних запросов: длинные значения и полный цикл «показать → выбрать → показать снова».
@@ -3358,7 +3365,7 @@ async function auditFlow(extra, navigate, wait) {
   if (extra === 'waveplaywide') await window.zvuk.debug.resize(1920, 1000);
   if (extra === 'wavecalm') Custom.set({ reduceMotion: true }, false);
   if (App.route?.view !== 'home') navigate('home');
-  const home = await waitFor('#view .nh-scene');
+  const home = await waitFor('#view .hh-wave');
   const homePlay = home.querySelector('[data-act=wave-toggle]');
   const choose = home.querySelector('[data-view=wave]');
   const provider = App.flowProvider();
@@ -3409,7 +3416,8 @@ async function auditFlow(extra, navigate, wait) {
   const choice = (key) => one('[data-provider-choice="' + key + '"]');
   await wait(600);
   report.layout = !!stage && page.querySelectorAll('[data-provider-choice]').length === 2 &&
-    page.querySelectorAll('[data-act=wave-toggle]').length === 1 && !!one('[data-ft=configure]') &&
+    stage.querySelectorAll('[data-act=wave-toggle]').length === 1 && !!one('[data-ft=configure]') &&
+    !!one('.fd-start[data-act=wave-toggle]') && !sheet.querySelector('select,details') &&
     !$('#waveEditorial, #waveNow, .wv-hero, .nf-forms, .nf-tray, .ft-editor');
   const fits = () => page.scrollWidth <= page.clientWidth + 2 && document.documentElement.scrollWidth <= innerWidth + 1;
   const canvas = one('.nf-stage canvas');
@@ -3433,23 +3441,22 @@ async function auditFlow(extra, navigate, wait) {
       !App.isMyWave() && Player.source === nova && starts.length === 1 && !toggles;
     one('[data-ft=configure]').click();
     report.sheet = stage.hidden && !sheet.hidden && !one('.fd-service').hidden && one('.fd-personal').hidden && fits();
-    one('[data-ft=all-genres]').click();
-    const mood = one('[data-filter=mood]');
-    mood.value = 'calm';
-    mood.dispatchEvent(new Event('change', { bubbles: true }));
-    one('.fd-genres').open = true;
-    one('[data-genre=rock]').click();
+    const profile = one('[data-ft=profile]');
+    report.noZvukProfile = profile.hidden;
+    one('[data-filter=genres][data-val=any]').click();
+    one('[data-filter=mood][data-val=calm]').click();
+    one('[data-filter=genres][data-val=rock]').click();
     report.filters = App.settings.wave?.mood === 'calm' && App.settings.wave.genres.includes('rock') &&
-      one('[data-genre=rock]').getAttribute('aria-pressed') === 'true' && fits() &&
+      one('[data-filter=genres][data-val=rock]').getAttribute('aria-pressed') === 'true' && fits() &&
       Player.source === nova && Object.keys(nova.params.opts).length === 0;
     const wave = App.settings.wave;
     choice('nova').click();
-    report.independent = one('.fd-service').hidden && !sheet.hidden &&
+    report.independent = !profile.hidden && one('.fd-service').hidden && !sheet.hidden &&
       (!one('.fd-personal').hidden || !one('.fd-unavailable').hidden) && App.settings.wave === wave;
     choice('zvuk').click();
-    one('[data-ft=done]').click();
-    report.done = sheet.hidden && !stage.hidden && !one('.fd-genres').open;
-    play.click();
+    one('.fd-start').click();
+    one('[data-ft=configure]').click();
+    report.done = sheet.hidden && !stage.hidden && profile.hidden;
     const zvuk = starts[1];
     report.zvuk = zvuk?.kind === 'wave' && zvuk.provider === 'zvuk' && zvuk.params.provider === 'zvuk' &&
       JSON.stringify(zvuk.params.opts) === JSON.stringify(UI.waveOptions(wave));

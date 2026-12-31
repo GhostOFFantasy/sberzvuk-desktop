@@ -874,20 +874,6 @@ fn player_state(window: WebviewWindow, st: Value) {
     mobile::call_bg(window.app_handle(), "update", st);
 }
 
-#[tauri::command]
-fn sugar_mark(window: WebviewWindow, mono: bool) -> Result<(), String> {
-    #[cfg(desktop)]
-    {
-        let bytes: &[u8] = if mono {
-            include_bytes!("../icons/sugar-stamp.png")
-        } else {
-            include_bytes!("../icons/128x128@2x.png")
-        };
-        let icon = tauri::image::Image::from_bytes(bytes).map_err(|e| e.to_string())?;
-        window.set_icon(icon).map_err(|e| e.to_string())?;
-    }
-    Ok(())
-}
 
 #[tauri::command]
 fn thumbar_icons(window: WebviewWindow, icons: Value) {
@@ -1702,7 +1688,7 @@ fn create_window(handle: &AppHandle, app: &Arc<App>) -> tauri::Result<WebviewWin
         b = b.data_directory(data_dir(handle, a).join("webview"));
     }
     if shot {
-        b = b.focused(false).skip_taskbar(true);
+        b = b.focused(false).skip_taskbar(true).shadow(false).position(-20000., -20000.);
     } else if let (Some(x), Some(y)) = (num("x"), num("y")) {
         b = b.position(x, y);
     } else {
@@ -2012,7 +1998,6 @@ pub fn run() {
             media_clear,
             player_state,
             thumbar_icons,
-            sugar_mark,
             win_action,
             win_state,
             win_shift,

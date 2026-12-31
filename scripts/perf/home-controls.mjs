@@ -1,0 +1,160 @@
+// End-to-end home checks using the isolated demo library and the actual packaged WebView.
+import assert from 'node:assert/strict';
+import {setTimeout as wait} from 'node:timers/promises';
+import {withPlayer} from './window.mjs';
+await withPlayer(process.argv[2],async({evaluate:e,send})=>{
+  const run=async(expr,ms=90)=>{await e(expr+';true');await wait(ms)};
+  const q=s=>'document.querySelector('+JSON.stringify(s)+')';
+  const click=s=>run(q(s)+'.click()');
+  const until=async expr=>{
+    for(let i=0;i<80;i++){if(await e('Boolean('+expr+')'))return;await wait(65)}
+    throw Error(expr);
+  };
+  const page=async()=>{
+    await run('App.navigate("home")',350);
+    await until('document.querySelector("#view[aria-busy=false] .hh")');
+  };
+  const close=()=>click('[data-dismiss]');
+  await run('document.querySelector("[data-wn=close]")?.click()');
+  await page();
+  assert.ok(await e('!document.querySelector(".nh-scene,.nh-tape,.hh canvas,.hh video")'));
+  assert.ok(await e(q('.hh-object')+'.naturalWidth>0'));
+  assert.equal(await e(q('[data-hero=play]')+'.disabled'),false);
+  await click('[data-hero=list]');
+  assert.equal(await e('document.querySelectorAll(".hh-results .hh-song").length'),24);
+  assert.notEqual(await e('getComputedStyle(document.querySelector(".hh-list-play")).backgroundColor'),'rgba(0, 0, 0, 0)');
+  await close();
+  await run(`{
+    const orig=zvuk.call;
+    const unfamiliar=FX.tracks.slice(370,388);
+    for (const t of unfamiliar) App.likes.track.delete(String(t.id));
+    zvuk.call=async(method,...args)=>{
+      if(method==='getRelatedTracks'&&args[1]===36)return unfamiliar;
+      if(method==='getArtistTracks')return FX.tracks.filter(t=>t.artists.some(a=>a.id===args[0])).slice(0,args[1]);
+      return orig(method,...args);
+    };
+  }`);
+  await click('[data-page-no="2"]');
+  await until('!document.querySelector("[data-hero=play]").disabled');
+  await click('[data-hero=list]');
+  assert.equal(await e('document.querySelectorAll(".hh-results .hh-song").length'),18);
+  assert.ok(await e('[...document.querySelectorAll(".hh-results .hh-song")].every(el=>!App.likes.track.has(el.dataset.trackId))'));
+  await close();
+  await click('[data-page-no="3"]');
+  assert.equal(await e('document.querySelector(".hh-description h2").textContent'),'Из любимых');
+  await click('[data-page-no="0"]');
+  await click('[data-tool=timer]');
+  await click('[data-minutes="15"]');
+  assert.equal(await e('document.querySelectorAll(".hh-results .hh-song").length'),5);
+  await close();
+  await click('[data-tool=related]');
+  await click('[data-seed="1"]');
+  assert.equal(await e('document.querySelectorAll(".hh-results .hh-song").length'),19);
+  await close();
+  await click('[data-tool=duet]');
+  await until('document.querySelector(".hh-results .hh-song")');
+  const pair=await e('Array.from(document.querySelectorAll("[data-person]"),el=>el.value)');
+  const sequence=await e('Array.from(document.querySelectorAll(".hh-results .hh-lines small"),el=>el.textContent)');
+  assert.equal(sequence.length,24);
+  assert.ok(sequence.every((name,i)=>name===pair[i%2]));
+  await run('document.querySelector("[data-person]").dispatchEvent(new FocusEvent("focus"))');
+  await click('[data-candidate="2"]');
+  await until('document.querySelector(".hh-results .hh-song")');
+  await run(`{
+    const input=document.querySelector('[data-person]');
+    input.value='Певица';
+    input.dispatchEvent(new Event('input'));
+  }`);
+  await until('document.querySelector("[data-candidate]")');
+  await click('[data-candidate]');
+  await until('document.querySelector(".hh-results .hh-song")');
+  await close();
+  assert.ok(await e('!Player.playing && !Player.queue.length'));
+  await click('[data-day="6"]:not(:disabled)');
+  await until('document.querySelector(".hh-results .hh-song")');
+  await close();
+  const pin='.hh-rack [data-song=pin]';
+  await click(pin);
+  await click('[data-tab-key=pins]');
+  assert.equal(await e('document.querySelectorAll(".hh-rack .hh-song").length'),1);
+  await click('[data-tool=layout]');
+  await click('[data-module=week]');
+  await close();
+  await page();
+  assert.equal(await e(q('.hh-week')+'.hidden'),true);
+  await click('[data-tab-key=pins]');
+  assert.equal(await e('document.querySelectorAll(".hh-rack .hh-song").length'),1);
+  await click(pin);
+  assert.equal(await e('document.querySelectorAll(".hh-rack .hh-song").length'),0);
+  await click('[data-tool=layout]');
+  await click('[data-all-modules]');
+  await close();
+  await click('[data-tab-key=recent]');
+  await run(`{
+    const t=document.querySelector('.hh-rack .hh-song');
+    const target=document.querySelector('[data-tab-key=pins]');
+    const init={bubbles:true,cancelable:true,dataTransfer:new DataTransfer()};
+    t.dispatchEvent(new DragEvent('dragstart',init));
+    target.dispatchEvent(new DragEvent('dragover',init));
+    target.dispatchEvent(new DragEvent('drop',init));
+    t.dispatchEvent(new DragEvent('dragend',init));
+  }`);
+  assert.equal(await e(q(pin)+'.getAttribute("aria-pressed")'),'true');
+  await click(pin);
+  await run(q('.hh-deck')+'.focus()');
+  for(const type of ['keyDown','keyUp'])await send('Input.dispatchKeyEvent',{type,key:'ArrowRight',code:'ArrowRight',windowsVirtualKeyCode:39});
+  assert.equal(await e(q('.hh-poster')+'.dataset.color'),'1');
+  const swipe=async dx=>{
+    const [x,y]=await e('(()=>{const b=document.querySelector(".hh-deck").getBoundingClientRect();return [Math.round(b.x+b.width*.66),Math.round(b.y+b.height*.48)]})()');
+    for(const [type,shift] of [['mousePressed',0],['mouseMoved',dx],['mouseReleased',dx]]){
+      await send('Input.dispatchMouseEvent',{type,x:x+shift,y,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1});
+      await wait(50);
+    }
+  };
+  await swipe(14);
+  assert.equal(await e(q('.hh-poster')+'.dataset.color'),'1');
+  await swipe(145);
+  assert.equal(await e(q('.hh-poster')+'.dataset.color'),'0');
+  assert.ok(await e('!document.querySelector(".hh-under")'));
+  await click('[data-hero=play]');
+  await until('Player.playing&&Player.queue.length===24');
+  await click('[data-hero=play]');
+  await until('!Player.playing');
+  await click('[data-tool=timer]');
+  await click('[data-minutes="15"]');
+  await click('[data-result=queue]');
+  assert.equal(await e('Player.queue.length'),29);
+  assert.ok(await e('!Player.playing'));
+  await click('[data-tab-key=next]');
+  assert.equal(await e('document.querySelectorAll(".hh-rack .hh-song").length'),6);
+  await click('[data-tool=dice]');
+  await until('Player.playing && Player.source.title==="Наугад"');
+  await run('Player.pause()');
+  await click('.hh-flow-link');
+  await until('document.querySelector("#fd-settings")');
+  await page();
+  await run('FX.waves=[]; Player.startEndless=async src=>FX.waves.push(src.provider)');
+  await click('.hh-wave [data-act=wave-toggle]');
+  assert.deepEqual(await e('FX.waves'),[await e('App.flowProvider()')]);
+  for(const [w,h,z,design] of [[980,640,1.25,'agata'],[980,640,1.5,'liquid'],[1440,900,1,'liquid'],[1920,1080,1,'agata']]){
+    await send('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:false});
+    await run('Custom.set({design:'+JSON.stringify(design)+',scale:'+z+',reduceMotion:true},false)',280);
+    await page();
+    const issues=await e(`(()=>{
+      const view=document.querySelector('#view'),hh=view.querySelector('.hh');
+      const c=getComputedStyle(hh.querySelector('[data-hero=play]'));
+      return [view.scrollWidth-view.clientWidth,hh.scrollWidth-hh.clientWidth,c.backgroundImage==='none'];
+    })()`);
+    assert.deepEqual(issues,[0,0,false],design+' '+z+' '+issues);
+    await click('[data-turn="1"]');
+    assert.equal(await e('document.querySelector(".hh-poster").getAnimations().length'),0);
+  }
+  await run('api.invalidate("");FX.empty.listeningHistory=true;App.likes.track.clear();App.likes.artist.clear();FX.fail.popularTop=true;FX.fail.synthesisPlaylists=true;Player.queue=[];Player.index=-1');
+  await page();
+  assert.ok(await e('!!document.querySelector(".hh-empty")'));
+  assert.ok(await e('document.querySelector(".hh-metric b").textContent==="0"'));
+  await click('[data-tool=duet]');
+  assert.ok(await e('document.querySelector(".hh-result").textContent.includes("Выберите")'));
+  await close();
+  console.log('PASS · home, daily, duet, duration, seed, pins, layout, navigation, empty and compact states');
+});

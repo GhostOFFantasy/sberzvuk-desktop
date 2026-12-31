@@ -5,12 +5,13 @@
   const LIQUID_MIGRATION = 'liquid-default-1';
 
   const DEFAULTS = {
-    accentMode: 'cover', // cover — из обложки, auto — фирменная тема, fixed — свой цвет
+    accentMode: 'auto', // auto — фирменная тема, cover — из обложки, fixed — свой цвет
     liquidMigration: LIQUID_MIGRATION,
     accent: '#ace8d0',
     bgMode: 'cover', // cover | image | video | gradient
     gradient: 'aurora',
     bgBlur: 24,
+    liquidBgBlur: 20, // Слой фона «Жидкого стекла», независимо от размытия панелей.
     bgDim: 30,
     blobs: true,
     glass: 1,
@@ -22,11 +23,8 @@
     compact: false,
     reduceMotion: false,
     miniViz: true,
-    homeBackdrop: 'tape', // tape | nova | mix
-    homeBackdropVersion: 3,
-    homePrism: false, // «Изнанка обложки» поверх выбранного фона
-    design: 'agata', logoStyle: 'color', agataAccent: 'auto', liquidAccent: null,
-    liquidRefraction: true, // преломление кромки стекла (только «Жидкое стекло»)
+    design: 'agata', agataAccent: 'auto', liquidAccent: 'auto', mikuAccent: 'auto',
+    liquidRefraction: true, // блики на кромках «Жидкого стекла»
     liquidScene: 'cover', // cover | visualizer | clip — режим только для Liquid Glass
     seekStyle: 'line', // line | glow | wave | liquid
     seekColor: 'white', // white | accent | rainbow
@@ -34,6 +32,11 @@
     seekThumb: 'hover', // hover | always | never
     seekBeat: false,
   };
+
+  const accentMode = (mode, fallback = DEFAULTS.accentMode) =>
+    ['auto','cover','fixed'].includes(mode) ? mode : fallback;
+  const blurRadius = (value, fallback) => Number.isFinite(value)
+    ? Math.max(0, Math.min(60, Math.round(value))) : fallback;
 
   const GRADIENTS = {
     aurora: { name: 'Аврора', colors: ['#1fd1a5', '#6d4dff', '#0b6cff'] },
@@ -120,21 +123,29 @@
       const saved = settings.custom || null;
       // У старых профилей метка миграции уже есть, но мог остаться другой стиль.
       this.s = { ...DEFAULTS, ...saved,
-        design: saved?.design === 'liquid' ? 'liquid' : 'agata',
-        agataAccent: saved?.agataAccent || saved?.sugarAccent || 'auto',
+        design: ['liquid','miku'].includes(saved?.design) ? saved.design : 'agata',
+        agataAccent: accentMode(saved?.agataAccent ?? saved?.sugarAccent),
+        mikuAccent: accentMode(saved?.mikuAccent),
+        liquidAccent: accentMode(saved?.liquidAccent),
         liquidMigration: LIQUID_MIGRATION };
       delete this.s.sugarAccent;
-      if (this.s.design === 'agata' && !saved?.accentMode) this.s.accentMode = this.s.agataAccent;
-      // У старых профилей «mix» был и выбором, и значением по умолчанию.
-      // При обновлении предлагаем кассету, затем всегда сохраняем ручной выбор.
-      const newBackdrop = saved && saved.homeBackdropVersion !== DEFAULTS.homeBackdropVersion;
-      if (newBackdrop || !['mix','tape','nova'].includes(this.s.homeBackdrop)) {
-        this.s.homeBackdrop = DEFAULTS.homeBackdrop;
-        this.s.homePrism = false;
-        this.s.homeBackdropVersion = DEFAULTS.homeBackdropVersion;
-      }
-      this.s.homeBackdropVersion=DEFAULTS.homeBackdropVersion;
-      if (saved && (newBackdrop || saved.design !== this.s.design || saved.liquidMigration !== LIQUID_MIGRATION)) {
+      delete this.s.logoStyle;
+      if (typeof this.s.accent !== 'string' || !/^#[0-9a-f]{6}$/i.test(this.s.accent)) this.s.accent = DEFAULTS.accent;
+      if (!['cover','gradient','image','video'].includes(this.s.bgMode)) this.s.bgMode = DEFAULTS.bgMode;
+      if (!Object.hasOwn(GRADIENTS, this.s.gradient)) this.s.gradient = DEFAULTS.gradient;
+      const current = this.s.design + 'Accent';
+      this.s.accentMode = accentMode(saved?.accentMode, this.s[current]);
+      this.s[current] = this.s.accentMode;
+      this.s.bgBlur = blurRadius(saved?.bgBlur, DEFAULTS.bgBlur);
+      // Сохраняем вид уже выбранных фото и видео при первом запуске новой версии.
+      const media = ['image','video'].includes(this.s.bgMode);
+      const customMediaBlur = media && this.s.bgBlur !== DEFAULTS.bgBlur;
+      this.s.liquidBgBlur = blurRadius(saved?.liquidBgBlur, customMediaBlur ? this.s.bgBlur : DEFAULTS.liquidBgBlur);
+      // Оформление главной теперь выбирается отдельно в каждом профиле.
+      delete this.s.homeBackdrop;
+      delete this.s.homeBackdropVersion;
+      delete this.s.homePrism;
+      if (saved && (saved.design !== this.s.design || saved.liquidMigration !== LIQUID_MIGRATION)) {
         window.zvuk.settings.set({ custom: this.s });
       }
       this.media = settings.mediaUrls || {};
@@ -142,15 +153,31 @@
     },
 
     set(patch, save = true) {
-      if ('homeBackdrop' in patch) this.s.homePrism = false;
-      if (patch.design && patch.design !== this.s.design && !('accentMode' in patch)) {
-        // У каждой темы свой режим акцента. Смена стиля не сбрасывает выбор обложки.
-        this.s[this.s.design+'Accent'] = this.s.accentMode;
-        patch = {...patch,accentMode:this.s[patch.design+'Accent'] || DEFAULTS.accentMode};
-      }
+      const previous = this.s.design;
       Object.assign(this.s, patch);
-      this.apply();
+      if (!['liquid','miku'].includes(this.s.design)) this.s.design = 'agata';
+      const current = this.s.design + 'Accent';
+      if (previous !== this.s.design || 'accentMode' in patch) {
+        this.s.accentMode = accentMode(patch.accentMode, accentMode(this.s[current]));
+        this.s[current] = this.s.accentMode;
+      }
+      const keys = Object.keys(patch);
+      for (const key of ['liquidBgBlur','bgBlur']) {
+        if (key in patch) this.s[key] = blurRadius(patch[key], DEFAULTS[key]);
+      }
+      // При перетаскивании ползунка не трогаем шрифт, раскладку, плеер и видео.
+      if (keys.length===1 && (keys[0]==='liquidBgBlur' || keys[0]==='bgBlur')) this.applyWallBlur();
+      else this.apply();
       if (save) window.zvuk.settings.queue({ custom: this.s });
+    },
+
+    get wallBlur() {
+      return this.s.design === 'liquid' ? this.s.liquidBgBlur : this.s.bgBlur;
+    },
+    applyWallBlur() {
+      const bg = document.getElementById('bg');
+      const radius = this.wallBlur + 'px';
+      if (bg && bg.style.getPropertyValue('--wall-blur') !== radius) bg.style.setProperty('--wall-blur', radius);
     },
 
     reset() {
@@ -162,7 +189,7 @@
     _vars: {},
     apply() {
       const s = this.s;
-      if (s.design !== 'liquid') s.design = 'agata';
+      if (!['liquid','miku'].includes(s.design)) s.design = 'agata';
       const root = document.documentElement.style;
       const b = document.body.classList;
       // Переменные на корне меняем только если значение другое: любое изменение там
@@ -183,15 +210,14 @@
       r.setProperty('--radius', s.radius + 'px');
       r.setProperty('--glass-k', s.glass);
       r.setProperty('--glass-blur', s.glassBlur + 'px');
-      // Размытие панелей «Жидкого стекла» — ползунок «Размытие стекла». Ниже 18px текст под стеклом читается как двойник.
-      r.setProperty('--lg-blur-user', Math.min(60, Math.max(18, Number(s.glassBlur) || 0)) + 'px');
+      r.setProperty('--lg-blur-user', Math.min(60, Math.max(0, Number(s.glassBlur) || 0)) + 'px');
       // Прозрачность стекла Liquid Glass: из ползунка в настройках.
       const clarity = Math.min(1, Math.max(0, Number(s.glassClarity ?? 50) / 100));
       const tint = 1 - clarity;
       r.setProperty('--lg-clarity', clarity.toFixed(3));
       r.setProperty('--lg-fill-a', (0.44 + 0.42 * tint).toFixed(3));
       r.setProperty('--lg-fill-strong-a', (0.64 + 0.32 * tint).toFixed(3));
-      r.setProperty('--wall-blur', s.bgBlur + 'px');
+      this.applyWallBlur();
       r.setProperty('--bg-dim', (s.bgDim / 100).toFixed(2));
       const f = FONTS[s.font] || FONTS.segoe;
       r.setProperty('--font', f.text);
@@ -201,9 +227,10 @@
       b.toggle('compact-sidebar', s.compact);
       b.toggle('reduce-motion', s.reduceMotion);
       b.toggle('mini-viz-on', s.miniViz);
-      b.add('design-liquid');
+      b.add('design-liquid'); // Shared desktop layout, independent from the selected material.
+      document.body.dataset.skin=s.design;
       b.toggle('design-agata',s.design==='agata');
-      window.AgataUI?.apply(s.logoStyle);
+      window.AgataUI?.apply(s.design);
       b.toggle('lg-rich-bg', s.bgMode === 'image' || s.bgMode === 'video');
       for (const st of ['line', 'glow', 'wave', 'liquid']) b.toggle('seek-style-' + st, s.seekStyle === st);
       for (const col of ['white', 'accent', 'rainbow']) b.toggle('seek-color-' + col, s.seekColor === col);
@@ -230,7 +257,7 @@
       // Свои обои
       const wall = document.getElementById('bgWall');
       const vid = document.getElementById('bgVideo');
-      const wallBg = s.bgMode === 'image' && this.media.wallImage ? `url("${this.media.wallImage}")` : 'none';
+      const wallBg = s.bgMode === 'image' && this.media.wallImage ? `url("${this.media.wallImage}")` : '';
       if (wall && this._wallBg !== wallBg) {
         this._wallBg = wallBg;
         wall.style.backgroundImage = wallBg;
@@ -256,12 +283,7 @@
         this._rt = setTimeout(() => window.dispatchEvent(new Event('resize')), 60);
       }
       window.LiquidPlayer?.themeChanged('liquid');
-      // Карта преломления зависит только от геометрии и радиуса стекла.
-      const lensKey = [layoutKey,s.glassBlur,s.liquidRefraction,s.bgMode].join('|');
-      if (this._lensKey !== lensKey) {
-        this._lensKey = lensKey;
-        window.LG?.refresh();
-      }
+      b.toggle('glass-rim',s.design==='liquid' && !!s.liquidRefraction);
     },
 
     /** Классы оформления полосы времени (стиль, цвет, ползунок). */
@@ -278,10 +300,21 @@
     /** Тема текущего трека: палитра обложки. Применяется в режиме «Обложка». */
     setTrackTheme(t) {
       this.trackTheme = t;
+      // Cover colours follow the track even if the user fixed the accent.
+      const bg = document.getElementById('bg');
+      if (bg) for (const k of ['c1','c2','c3']) {
+        const name = '--track-' + k;
+        if (t?.[k]) bg.style.setProperty(name,t[k]);
+        else bg.style.removeProperty(name);
+      }
       this.refreshTheme();
     },
     refreshTheme() {
-      const orbital = this.s.design==='agata' ? {accent:'#edc381',accent2:'#c89458',c1:'#56432c',c2:'#423631',c3:'#373743'} : { accent: '#ace8d0', accent2: '#bcb2f4', c1: '#315a50', c2: '#4b456e', c3: '#344554' };
+      const orbital = {
+        agata:{accent:'#edc381',accent2:'#c89458',c1:'#56432c',c2:'#423631',c3:'#373743'},
+        liquid:{accent:'#b6f3e7',accent2:'#e3cbff',c1:'#276259',c2:'#583c62',c3:'#324358'},
+        miku:{accent:'#54f0dc',accent2:'#ff77ac',c1:'#11474a',c2:'#362040',c3:'#142c38'},
+      }[this.s.design];
       const mode = this.s.accentMode;
       // «Тема» — фирменные цвета, «Обложка» — цвет играющей песни, «Свой» — выбранный вручную.
       const t = mode === 'fixed' ? themeFromColor(this.s.accent)
@@ -305,8 +338,16 @@
       }
     },
     async clearMedia(key) {
-      await window.zvuk.media.clear(key);
-      this.media[key] = null;
+      try {
+        if (await window.zvuk.media.clear(key) === false) throw Error();
+        this.media[key] = null;
+        const mode = key === 'wallImage' ? 'image' : key === 'wallVideo' ? 'video' : null;
+        if (mode && this.s.bgMode === mode) this.set({bgMode: DEFAULTS.bgMode});
+        return true;
+      } catch {
+        toast('Не удалось убрать файл. Попробуйте ещё раз.', { error: true });
+        return false;
+      }
     },
   };
 

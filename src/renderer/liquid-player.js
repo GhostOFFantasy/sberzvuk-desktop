@@ -213,7 +213,7 @@
       buttons.forEach((button) => { button.tabIndex = button.classList.contains('on') ? 0 : -1; });
     });
     ui.querySelector('#liquidPrevCard').addEventListener('click', () => {
-      const wrap = Player.endless || Player.repeat === 'all';
+      const wrap = !Player.endless && Player.repeat === 'all';
       const index = Player.index > 0 ? Player.index - 1 : wrap ? Player.queue.length - 1 : -1;
       if (index >= 0 && Player.queue[index]) Player.playAt(index);
     });
@@ -384,25 +384,31 @@
     const artistLine = lyricsView.querySelector('#liquidLyricsArtist');
     if (artistLine) artistLine.innerHTML = track ? artistsLinks(track.artists) : '';
     NpDetails.track(track);
-    const label = ui.querySelector('#liquidTrackSource');
     lyricsView.querySelector('#liquidLyricsTitle').title = track?.title || '';
-    label.textContent = Player.queue.length > 1 ? 'Трек ' + (Player.index + 1) + ' из ' + Player.queue.length : 'Сейчас играет';
-    label.title = label.textContent;
-    ui.querySelector('#liquidTrackNumber').textContent = `${String(Player.index + 1).padStart(2, '0')} / ${String(Player.queue.length).padStart(2, '0')}`;
     ui.querySelector('#liquidDuration').textContent = fmtTime(track?.duration || Player.audio.duration || 0);
-    ui.querySelector('#liquidQueueCount').textContent = String(Player.queue.length);
-    const wrap = Player.queue.length > 1 && (Player.endless || Player.repeat === 'all');
-    const previous = Player.queue[Player.index - 1] || (wrap ? Player.queue[Player.queue.length - 1] : null);
-    const next = Player.queue[Player.index + 1] || (wrap ? Player.queue[0] : null);
-    fillTrackCard('#liquidPrevCard', previous);
-    fillTrackCard('#liquidNextCard', next);
     syncState({ playing: Player.playing });
     lastLyricKey = '';
   }
 
+  function updateNeighbors() {
+    if (!built) return;
+    const label = ui.querySelector('#liquidTrackSource');
+    label.textContent = Player.queue.length > 1 ? 'Трек ' + (Player.index + 1) + ' из ' + Player.queue.length : 'Сейчас играет';
+    label.title = label.textContent;
+    ui.querySelector('#liquidTrackNumber').textContent = `${String(Player.index + 1).padStart(2, '0')} / ${String(Player.queue.length).padStart(2, '0')}`;
+    ui.querySelector('#liquidQueueCount').textContent = String(Player.queue.length);
+    const wrap = Player.queue.length > 1 && !Player.endless && Player.repeat === 'all';
+    const previous = Player.queue[Player.index - 1] || (wrap ? Player.queue[Player.queue.length - 1] : null);
+    const next = Player.queue[Player.index + 1] || (wrap ? Player.queue[0] : null);
+    fillTrackCard('#liquidPrevCard', previous);
+    fillTrackCard('#liquidNextCard', next);
+  }
+
   function syncState({ playing }) {
     if (!built) return;
-    ui.querySelector('#liquidPlayState').textContent = Player.waitingForNetwork ? 'Нет сети' : playing ? 'В эфире' : 'Пауза';
+    const status = Player.waitingForNetwork ? 'Нет сети' : playing ? 'В эфире' : Player.loadingPlay ? 'Загрузка…' : 'Пауза';
+    const label = ui.querySelector('#liquidPlayState');
+    if (label.textContent !== status) label.textContent = status;
     ui.classList.toggle('lg-paused', !playing);
     if (NP.isOpen) wake();
   }
@@ -927,13 +933,19 @@
     const saved = Custom.s.liquidScene;
     setMode(saved === 'clip' || saved === 'visualizer' ? saved : NP.lyricsOn ? 'lyrics' : 'cover');
     updateTrack(Player.current);
+    updateNeighbors();
     NP.render();
     syncLyrics();
     syncQueuePanel();
   }
 
   Player.on('track', (track) => { if (active) { lastClipSignature = ''; updateTrack(track); } });
-  Player.on('queue', () => { if (active) updateTrack(Player.current); });
+  Player.on('queue', () => {
+    if (!active) return;
+    if (!Player.current) updateTrack(null);
+    updateNeighbors();
+  });
+  Player.on('modes', () => { if (active) updateNeighbors(); });
   Player.on('state', (state) => {
     if (!active) return;
     syncState(state);

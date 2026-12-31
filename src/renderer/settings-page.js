@@ -32,7 +32,7 @@ window.SettingsPage = (() => {
     mid: 'До 128 кбит/с. Для медленного интернета и экономии трафика.',
   };
   const seekTypes = { line:'Линия', glow:'Сияние', wave:'Волна', liquid:'Жидкость' };
-  const backgrounds = { cover:'Обложка', gradient:'Градиент', image:'Фото', video:'Видео' };
+  const backgrounds = { cover:'Цвета трека', gradient:'Градиент', image:'Фото', video:'Видео' };
   const perfNotes = {
     auto: 'Плеер сам приостанавливает невидимые эффекты.',
     full: 'Все видимые эффекты работают с частотой экрана.',
@@ -41,9 +41,10 @@ window.SettingsPage = (() => {
   const controls = {
     seekHeight:['Толщина полосы времени', 3, 10, 1, 'px'],
     bgBlur:['Размытие обоев', 0, 60, 1, 'px'],
+    liquidBgBlur:['Размытие фона', 0, 60, 1, 'px'],
     bgDim:['Затемнение фона', 0, 80, 1, '%'],
     glass:['Плотность стекла', .3, 2.2, .05, 'x'],
-    glassBlur:['Размытие стекла', 0, 60, 1, 'px'],
+    glassBlur:['Размытие панелей', 0, 60, 1, ''],
     glassClarity:['Прозрачность стекла', 0, 100, 1, '%'],
     radius:['Скругление углов', 4, 40, 1, 'px'],
   };
@@ -151,14 +152,14 @@ window.SettingsPage = (() => {
         <img loading="lazy" decoding="async" width="360" height="360" src="assets/agata065/look-${i}.webp" alt="">
         <span>${title}</span>
       </button>`).join('');
-    return card('Образ Агаты', `<div data-field="agataLook" class="ns-agata">
+    return card('Персонаж «Резонанса»', `<details class="ns-looks"><summary>Образ Агаты ${ic("chevronDown")}</summary><div data-field="agataLook" class="ns-agata">
       <div class="ns-portraits" role="group" aria-label="Подсветка Агаты">${cards}</div>
       ${toggle('agataGlow','sparkle','Свечение линий в цвет глаз','','data-agata-glow')}
       <div class="ns-agata-footer">
         <button type="button" data-reset="agata" aria-label="Сбросить образ Агаты">Сбросить образ</button>
         ${returnToGame ? '<button data-act="back">В «Резонанс» →</button>' : ''}
       </div>
-    </div>`);
+    </div></details>`);
   }
   function appearance(look, returnToGame) {
     const fonts = Object.fromEntries(Object.entries(Custom.FONTS).map(([id,f])=>[id,f.name]));
@@ -171,17 +172,22 @@ window.SettingsPage = (() => {
       '<span id="wallName"></span>');
     const glass = fold('material','layout','Стекло и форма',
       range('glassClarity','sun','Прозрачность') + range('glass','layout','Плотность') +
-      range('glassBlur','image','Размытие') + range('radius','album','Скругление') +
-      toggle('liquidRefraction','sparkle','Преломление краёв','Отключите при замедлении интерфейса.'));
-    return card('Стиль и значок', `<div class="sg-pairs" data-field="design" role="group" aria-label="Стиль интерфейса">
+      range('glassBlur','image') + range('radius','album','Скругление') +
+      toggle('liquidRefraction','sparkle','Блики на кромках','Световые грани на стекле. В экономном режиме они отключены.'));
+    return card('Стиль интерфейса', `<div class="sg-pairs" data-field="design" role="group" aria-label="Стиль интерфейса">
       <button data-cseg="design" data-val="agata"><i aria-hidden="true"></i><span>Агата</span></button>
       <button data-cseg="design" data-val="liquid"><i></i><span>Жидкое стекло</span></button>
-    </div><div class="ns-row" data-field="logoStyle">${ic('sparkle')}<b>Значок приложения</b>
-      <div class="sg-marks" role="group" aria-label="Значок приложения">
-        <button data-cseg="logoStyle" data-val="color"><img src="assets/agata065/Agata-Compact.svg" width="26" alt="">Цветной</button>
-        <button data-cseg="logoStyle" data-val="mono"><img src="assets/agata065/Agata-Stamp.svg" width="24" alt="">Монохром</button>
-      </div></div>`) + card('Цвет и фон',accent + wall + glass +
-      select('homeBackdrop','wave','Баннер «Мой поток»',{tape:'Кассета',mix:'Диджей-сет',nova:'Нова'})) +
+      <button data-cseg="design" data-val="miku"><i aria-hidden="true"></i><span>Hatsune Miku</span></button>
+    </div><details class="miku-credit"><summary>Иллюстрации и условия использования</summary>
+      ${document.body.dataset.gallery==='miku' ? `Иллюстрации для темы Hatsune Miku. Права на работы принадлежат их авторам. Источники с Wallhaven и оригинальные публикации перечислены в файле CREDITS.txt в репозитории.<br>
+      Bai Yemeng · pixiv.net/artworks/104651378<br>pixiv.net/artworks/101123738 · pixiv.net/artworks/7378146<br>
+      Maccha · x.com/matchach/status/1531530667426648064 · pixiv.net/artworks/88317568<br>
+      Ggatip · pixiv.net/artworks/76881674<br>nezukonezu32 · pixiv.net/artworks/92395954<br>
+      Cloudyman · pixiv.net/artworks/137993575<br>KonYa666 · konya666.lofter.com/post/1e2d2cae_1cbf842a0<br>` : ''}
+      Hatsune Miku by Crypton Future Media, INC. 2007 is licensed under a Creative Commons Attribution-NonCommercial 3.0 Unported License.
+      Based on a work at https://piapro.net/license<br>https://creativecommons.org/licenses/by-nc/3.0/<br>
+      Иллюстрация KEI в базовой теме. Использован фрагмент оригинала. Только для некоммерческого использования.
+    </details>`) + card('Цвет и фон',accent + range('liquidBgBlur','image') + wall + glass) +
       character(look,returnToGame) +
       card('Интерфейс',select('font','type','Шрифт',fonts) + stepper() +
       toggle('compact','chevronsLeft','Свернуть боковую панель','Оставить только значки','data-act="toggle-compact"') +
@@ -285,13 +291,13 @@ window.SettingsPage = (() => {
     palette: ['Цвет акцента',['accentMode','accent']],
     wall: ['Обои и блики',['bgMode','gradient','bgBlur','bgDim','blobs']],
     material: ['Стекло и форма',['glassClarity','glass','glassBlur','radius','liquidRefraction']],
-    interface: ['Шрифт, масштаб и панели',['font','compact','scale','reduceMotion','homeBackdrop']],
+    interface: ['Шрифт, масштаб и панели',['font','compact','scale','reduceMotion']],
     player: ['Полоса времени',['seekStyle','seekColor','seekHeight','seekThumb','seekBeat']],
     sound: ['Звук', ['quality','enabled']],
     clips: ['Текст и клипы', ['verseMode','external',...(window.ZG_MOBILE ? [] : ['clipRestart','clipKeepPaused','inkEnabled'])]],
     system: ['Производительность и анимации',['performanceMode','reduceMotion']],
     agata: ['Образ Агаты',['agataLook','agataGlow']],
-    look: ['Всё оформление', [...Object.keys(Custom.DEFAULTS).filter(k=>!['liquidMigration','homeBackdropVersion'].includes(k)), 'agataLook','agataGlow']],
+    look: ['Всё оформление', [...Object.keys(Custom.DEFAULTS).filter(k=>k!=='liquidMigration'), 'agataLook','agataGlow']],
   };
   const resetTitles = {
     sound:'Сбросить настройки звука', player:'Сбросить настройки полосы',
@@ -342,7 +348,9 @@ window.SettingsPage = (() => {
         return;
       }
       const key = button.dataset.reset;
-      const [name,keys] = scopes[key];
+      const [name,fields] = scopes[key];
+      const keys = key==='wall' && Custom.s.design==='liquid'
+        ? fields.map(k=>k==='bgBlur'?'liquidBgBlur':k) : fields;
       const changes = keys.map(k=>[k,read(k),rules[k] ? rules[k][0] : Custom.DEFAULTS[k]]).filter(([,a,b])=>a!==b);
       if (!changes.length) return toast('Уже установлены исходные значения');
       const prompt = {
@@ -440,21 +448,28 @@ window.SettingsPage = (() => {
         pendingFrame = background.requestVideoFrameCallback(drawPreview);
       }
     }
+    const previewWall = $('.ns-wall');
+    function syncWallFilter() {
+      const s = Custom.s;
+      const blur = s.design==='liquid' ? Custom.wallBlur * .4 : s.bgMode==='cover' ? 26 :
+        s.bgMode==='gradient' ? 0 : s.bgBlur;
+      previewWall.style.filter = `blur(${blur}px) brightness(${1-s.bgDim*.009})`;
+    }
     function syncPreview() {
       const s = Custom.s;
-      const wall = $('.ns-wall');
+      const builtIn = s.design==='liquid' && ['cover','gradient'].includes(s.bgMode);
       const gradient = s.bgMode==='gradient' && Custom.GRADIENTS[s.gradient]?.colors;
       const url = s.bgMode==='image' ? Custom.media.wallImage : s.bgMode==='cover' && img.getAttribute('src');
-      wall.style.backgroundImage = gradient ? `linear-gradient(119deg,${gradient.join(',')})` :
+      previewWall.style.backgroundImage = builtIn ? '' : gradient ? `linear-gradient(119deg,${gradient.join(',')})` :
         url ? `url(${JSON.stringify(url)})` : 'none';
-      wall.style.filter = `blur(${s.bgMode==='cover' ? 26 : s.bgBlur}px) brightness(${1-s.bgDim*.009})`;
+      syncWallFilter();
       const movie = s.bgMode==='video' && current===2 && !sample.hidden && !$('#nsPage').hidden && Custom.media.wallVideo;
       stopPreview();
       canvas.hidden = !movie;
       if (movie) drawPreview();
       sample.style.setProperty('--ns-density', s.glass);
       sample.classList.toggle('ns-shine', !!s.blobs);
-      sample.classList.toggle('ns-lens', !!s.liquidRefraction);
+      sample.classList.toggle('ns-lens', s.design==='liquid' && !!s.liquidRefraction && !document.body.classList.contains('perf-eco'));
     }
     function syncSeek() {
       const s = Custom.s;
@@ -473,7 +488,7 @@ window.SettingsPage = (() => {
       $('#accentPicker').value = s.accent;
       $('#colorPanel').hidden = !fixed;
       $('#accentNote').hidden = fixed;
-      $('#accentNote').textContent = s.accentMode==='cover' ? 'Цвет подстраивается под обложку трека.' : s.design==='agata'?'Фирменная палитра Агаты.':'Фирменная палитра Zvuk Nova.';
+      $('#accentNote').textContent = s.accentMode==='cover' ? 'Цвет подстраивается под обложку трека.' : s.design==='agata'?'Фирменная палитра Агаты.':s.design==='miku'?'Бирюза и розовые акценты Мику.':'Перламутровая палитра стекла.';
       for (const b of all('[data-swatch]')) setOn(b,fixed && b.dataset.swatch===s.accent.toLowerCase());
       for (const b of all('[data-cseg="accentMode"]')) setOn(b,b.dataset.val===s.accentMode);
     }
@@ -486,16 +501,23 @@ window.SettingsPage = (() => {
       syncLook();
       syncSeek();
       const agata=s.design==='agata';
-      sample.querySelector('h2').textContent=agata?'Агата':'Жидкое стекло';
-      sample.querySelector('p').textContent=agata?'Обсидиан, сатиновое золото и световые линии':'Мягкий свет и полупрозрачные панели';
+      const looks=$('.ns-looks');
+      if(looks.dataset.skin!==s.design){
+        looks.open=agata||!!params.fromGame;
+        looks.dataset.skin=s.design;
+      }
+      sample.querySelector('h2').textContent=agata?'Агата':s.design==='miku'?'Hatsune Miku':'Жидкое стекло';
+      sample.querySelector('p').textContent=agata?'Обсидиан, сатиновое золото и световые линии':s.design==='miku'?'Бирюза, графит и свет сцены':'Прозрачные панели и световые грани';
+      $('[data-field="liquidRefraction"]').hidden = s.design!=='liquid';
       syncColors();
       const type = [s.bgMode,Custom.media.wallImage,Custom.media.wallVideo].join('|');
       if (type!==wallType) {
         $('#wallControls').innerHTML = wallpaperControls();
         wallType = type;
       }
-      $('#wallName').textContent = s.bgMode==='cover' ? 'Обложка трека' : backgrounds[s.bgMode];
-      $('[data-field="bgBlur"]').hidden = !['image','video'].includes(s.bgMode);
+      $('#wallName').textContent = s.bgMode==='cover' ? 'Цвета трека' : backgrounds[s.bgMode];
+      $('[data-field="liquidBgBlur"]').hidden = s.design!=='liquid';
+      $('[data-field="bgBlur"]').hidden = s.design==='liquid' || !['image','video'].includes(s.bgMode);
       all('[data-grad]').forEach(b=>setOn(b,b.dataset.grad===s.gradient));
       all('[data-cseg]').forEach(b=>setOn(b,s[b.dataset.cseg]===b.dataset.val));
       all('[data-cswitch]').forEach(b=>setOn(b,!!s[b.dataset.cswitch]));
@@ -538,27 +560,27 @@ window.SettingsPage = (() => {
       ['originals',1,'Оригинальные версии','цензура музыка восстановить треки замена файл каталог оригиналы'],
       ['seekColor',1,'Цвет полосы времени','радуга перемотка'],
       ['seekThumb',1,'Ползунок','скрыть при наведении полоса времени бегунок'],
-      ['design',2,'Стиль интерфейса','жидкое стекло тема агата agata тёмная золото'],
+      ['design',2,'Стиль интерфейса','жидкое стекло тема агата agata тёмная золото аниме хатсуне хацунэ мику hatsune miku'],
       ['agataLook',2,'Образ Агаты','агата agata стиль стили подсветка цвет глаз янтарь лёд лед ирис коралл резонанс гримёрная'],
       ['agataGlow',2,'Свечение линий в цвет глаз','агата agata подсветка свет глаза'],
-      ['logoStyle',2,'Значок приложения','иконка логотип знак монохром цветной агата agata'],
+
       ['accent',2,'Цвет акцента','палитра оттенок обложка тема свой '+Custom.ACCENTS.map(c=>c.name).join(' ')],
       ['wall',2,'Фон приложения','обои видео изображение фото градиент загрузить файл '+Object.values(Custom.GRADIENTS).map(g=>g.name).join(' ')],
       ['bgDim',2,'Затемнение фона','яркость обои'],
       ['bgBlur',2,'Размытие обоев','фон картинка видео'],
+      ['liquidBgBlur',2,'Размытие фона','жидкое стекло обои фото картинка видео градиент резкость'],
       ['blobs',2,'Цветные блики','пятна фон'],
       ['material',2,'Стекло и форма','настройка панелей'],
       ['glassClarity',2,'Прозрачность стекла','панели'],
       ['glass',2,'Плотность стекла','матовость'],
       ['radius',2,'Скругление углов','радиус'],
-      ['glassBlur',2,'Размытие стекла','стекло'],
-      ['liquidRefraction',2,'Преломление краёв','линза искажение кромки стекла'],
+      ['glassBlur',2,'Размытие панелей','стекло стекла сила размытия'],
+      ['liquidRefraction',2,'Блики на кромках','линза преломление кромки стекла'],
       ['font',2,'Шрифт','текст буквы '+Object.values(Custom.FONTS).map(f=>f.name).join(' ')],
       ['scale',2,'Масштаб интерфейса','мелко размер увеличить крупнее'],
       ['compact',2,'Свернуть боковую панель','компактная навигация меню иконки'],
       ['reduceMotion',2,'Меньше анимаций','переходы движение эффекты тормозит'],
       ['reset',2,'Сброс оформления','сбросить вернуть исходное'],
-      ['homeBackdrop',2,'Баннер «Мой поток»','нова nova маскот диджей dj фон героини обои главная'],
       ['verse',3,'Синхронизация текста','караоке заливка вокал по словам нота модель распознавание'],
       ['lyrics',3,'Тексты из LRCLIB','слова песен синхронизация лирика караоке'],
       ['privacy',3,'Какие данные передаются','lrclib приватность'],
@@ -615,7 +637,9 @@ window.SettingsPage = (() => {
         if (key.startsWith('reset') && !/сброс|исходн|вернут/.test(query)) return 0;
         return text.startsWith(query) ? 4 : text.includes(query) ? 3 : 1;
       };
-      const matches = entries.filter(([,n,title,extra])=>{
+      const matches = entries.filter(([key,n,title,extra])=>{
+        if (key==='bgBlur' && Custom.s.design==='liquid') return false;
+        if (key==='liquidBgBlur' && Custom.s.design!=='liquid') return false;
         const text = normalize(title+' '+extra+' '+tabs[n][0]);
         return words.every(w=>text.includes(w));
       }).sort((a,b)=>priority(b)-priority(a));
@@ -690,7 +714,11 @@ window.SettingsPage = (() => {
       }
       if (el.hidden && key==='bgBlur') {
         el = $('[data-field="wall"]');
-        toast('Размытие доступно для картинки и видео');
+        toast('В этой теме размытие доступно для фото и видео');
+      }
+      if(el.hidden && key==='liquidRefraction'){
+        el=$('[data-field="design"]');
+        toast('Блики на кромках доступны в стиле «Жидкое стекло»');
       }
       const drawer = el.closest('details');
       if (drawer) drawer.open = true;
@@ -766,7 +794,8 @@ window.SettingsPage = (() => {
       if (el.matches('[data-cset]')) {
         updateRangeFill(el);
         Custom.set({[el.dataset.cset]: Number(el.value)});
-        syncPreview();
+        if (['liquidBgBlur','bgBlur','bgDim'].includes(el.dataset.cset)) syncWallFilter();
+        else syncPreview();
       } else if (el.id==='accentPicker') {
         Custom.set({accent:el.value,accentMode:'fixed'});
         syncColors();
@@ -811,11 +840,11 @@ window.SettingsPage = (() => {
         syncColors();
       } else if (d.cmedia || d.cclear) {
         if (d.cmedia && !await Custom.pickMedia(d.cmedia,d.kind)) return;
-        if (d.cclear) await Custom.clearMedia(d.cclear);
-        Custom.apply();
+        if (d.cclear && !await Custom.clearMedia(d.cclear)) return;
+        if (d.cmedia) Custom.apply();
         if (!signal.aborted) {
           syncAll();
-          $('#wallControls button')?.focus({preventScroll:true});
+          ($('#wallControls button') || $('[data-cseg="bgMode"][aria-pressed="true"]'))?.focus({preventScroll:true});
         }
       } else if (d.cseg || d.cswitch || d.seekstyle || d.grad) {
         if (d.cseg) Custom.set({[d.cseg]:d.val});

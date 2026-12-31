@@ -503,15 +503,15 @@
     }
     const resizeObs=new ResizeObserver(resize);
     const intersection=new IntersectionObserver(([entry])=>{ visible=entry.isIntersecting; refresh(); });
-    let gold;
+    let skin;
     const classes=new MutationObserver(()=>{
-      if(!dual && gold!==document.body.classList.contains('design-agata')) scene.update(live,mood);
+      if(skin!==document.body.dataset.skin) scene.update(live,mood);
       else refresh();
     });
     resizeObs.observe(canvas);
     if (dual && play) resizeObs.observe(play);
     intersection.observe(canvas);
-    classes.observe(document.body,{attributes:true,attributeFilter:['class']});
+    classes.observe(document.body,{attributes:true,attributeFilter:['class','data-skin']});
     document.addEventListener('visibilitychange',refresh,{signal});
     motion.addEventListener('change',refresh,{signal});
     canvas.addEventListener('webglcontextlost', e=>{
@@ -568,14 +568,15 @@
         }
         if (dual && !playing) tx=ty=0;
         live=playing;
-        const nowGold=dual || document.body.classList.contains('design-agata');
+        const nextSkin=document.body.dataset.skin;
         if (dual) value='any';
-        if (mood!==value || gold!==nowGold) {
-          gold=nowGold;
+        if (mood!==value || skin!==nextSkin) {
+          skin=nextSkin;
           const initial=mood==null;
           mood=value;
-          const range=gold ? amber : palettes;
-          const palette=Object.hasOwn(range,mood) ? range[mood] : range.any;
+          const range=skin==='agata' ? amber : palettes;
+          const signature=skin==='miku' ? ['#79fff0','#00b9c9','#ff67aa'] : ['#b2ffef','#7ebccb','#f9d1ff'];
+          const palette=skin!=='agata' && mood==='any' ? signature : Object.hasOwn(range,mood) ? range[mood] : range.any;
           source=state.colors;
           target=palette.map(rgb);
           fade=initial ? 1 : 0;

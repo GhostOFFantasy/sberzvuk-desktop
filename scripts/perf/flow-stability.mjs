@@ -15,7 +15,7 @@ await withPlayer(process.argv[2],async({send,evaluate:e,errors})=>{
     assert.equal(before,'none');
     assert.equal(await e('getComputedStyle(document.querySelector("#player")).transform'),'none');
     assert.ok(await e('(()=>{const p=document.querySelector("#player").getBoundingClientRect();return Math.abs(p.left+p.right-innerWidth-document.querySelector("#sidebar").getBoundingClientRect().right)<6})()'));
-    for(const sel of ['.pl-cover','#plPlay','#plLike','.nh-primary','.nav-item']){
+    for(const sel of ['.pl-cover','#plPlay','#plLike','.hh-wave .hh-action','.nav-item']){
       await mouse(8,390);await wait(400);
       const {x,y}=await e(`(()=>{
         const el=document.querySelector(${JSON.stringify(sel)});

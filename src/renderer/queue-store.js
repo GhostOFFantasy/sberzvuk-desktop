@@ -94,7 +94,9 @@
     mark(player) {
       const last = this.last;
       if (!this.owner || !last || last.queue[player.index] !== player.current || player.index < last.offset) return;
-      const pos = player.audio.readyState ? player.audio.currentTime : player._startAt;
+      // Заголовок аудио уже может быть доступен до обработки loadedmetadata.
+      // В этот момент currentTime ещё нулевой, а точка продолжения уже известна.
+      const pos = player._position();
       const mark = { revision: last.revision, index: player.index, pos: pos || 0 };
       last.mark = mark;
       if (last.committed) this.writeMark(mark);
@@ -126,7 +128,7 @@
       const source = player.source;
       const data = {
         revision, queue: tracks.map(slim), index: player.index - offset, offset,
-        pos: (player.audio.readyState ? player.audio.currentTime : player._startAt) || 0,
+        pos: state.mark.pos,
         priority: tracks.reduce((result,t,i) => {
           if (player.isPlanned(t)) result.push(i);
           return result;

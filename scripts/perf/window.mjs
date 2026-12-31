@@ -7,13 +7,13 @@ import { createServer } from 'node:net';
 import { setTimeout as wait } from 'node:timers/promises';
 import { once } from 'node:events';
 
-async function findWindow(app, port) {
+async function findWindow(app, port, prefix = 'http://tauri.localhost/') {
   for (let n = 0; n < 120 && app.exitCode === null; n++) {
     try {
       const pages = await fetch('http://127.0.0.1:' + port + '/json/list', {
         signal: AbortSignal.timeout(1500)
       }).then(r => r.json());
-      const page = pages.find(p => p.type === 'page' && p.url.startsWith('http://tauri.localhost/'));
+      const page = pages.find(p => p.type === 'page' && p.url.startsWith(prefix));
       if (page) return page.webSocketDebuggerUrl;
     } catch { /* WebView ещё запускается */ }
     await wait(250);
@@ -26,7 +26,7 @@ function connect(ws, errors) {
   let seq = 0;
   ws.addEventListener('message', event => {
     const { method, params, id, result, error } = JSON.parse(event.data);
-    if (method === 'Runtime.exceptionThrown') errors.push(params.exceptionDetails.text);
+    if (method === 'Runtime.exceptionThrown') errors.push((params.exceptionDetails.exception?.description || params.exceptionDetails.text).slice(0,480));
     if (!requests.has(id)) return;
     const task = requests.get(id);
     requests.delete(id);
@@ -46,6 +46,10 @@ function connect(ws, errors) {
 }
 
 export async function withPlayer(exe, test) {
+  if (exe === '--headless') {
+    const { runHeadless } = await import('./headless.mjs');
+    return runHeadless(test, findWindow, connect);
+  }
   const file = resolve(exe);
   if (!(await stat(file)).isFile()) throw Error('Нужен путь к EXE');
   const fixture = await readFile(new URL('./fixture.js', import.meta.url), 'utf8');

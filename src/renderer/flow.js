@@ -707,6 +707,12 @@ window.MyFlow=(()=>{
     clearTimeout(ctx.mixTimer);
     ctx.mixTimer=setTimeout(()=>mix(ctx).catch(()=>{}),delay);
   }
+  // Сохраняем ссылку на очередь для проверок после await. Ручной блок
+  // может содержать целую медиатеку и не помещаться в аргументы splice.
+  function replaceTail(queue,from,tracks){
+    for(let i=0;i<tracks.length;i++)queue[from+i]=tracks[i];
+    queue.length=from+tracks.length;
+  }
   async function mix(ctx,force=false,fresh=false){
     const src=Player.source;
     if(!current(ctx)||src?.kind!=='wave'||!src.bank||Player._waitingSource||(!force&&src.updating)||
@@ -739,7 +745,7 @@ window.MyFlow=(()=>{
       tail.forEach((v,i)=>{if(v._flow)upcoming[i]._flow=v._flow});
       return;
     }
-    queue.splice(idx+1,upcoming.length,...tail);
+    replaceTail(queue,idx+1,tail);
     Player.emit('queue');
     if(Player.playing&&tail[0]&&id(upcoming[0])!==id(tail[0])){
       clearTimeout(ctx.prefetch);
@@ -1117,7 +1123,7 @@ window.MyFlow=(()=>{
       const remaining=songs.filter(t=>!seen.has(id(t)));
       if(!remaining.length){toast('Нет новых рекомендаций. Попробуйте ослабить фильтры.');return}
       const next=tail.flatMap(t=>pinned(t)?[t]:remaining.length?[remaining.shift()]:[]).concat(remaining);
-      Player.queue.splice(from,Infinity,...next);
+      replaceTail(Player.queue,from,next);
       Player.emit('queue');
     }catch(error){if(relevant())throw error}
   }
@@ -1148,7 +1154,7 @@ window.MyFlow=(()=>{
         const fixed=Player.queue.slice(Player.index+1).filter(t=>Player.isPlanned(t));
         const songs=Player._dedupe(batch,Player.queue.slice(0,Player.index+1).concat(fixed));
         if(songs.length){
-          Player.queue.splice(Player.index+1,Infinity,...fixed,...songs);
+          replaceTail(Player.queue,Player.index+1,fixed.concat(songs));
           Player.emit('queue');
         }
         return;
@@ -1193,7 +1199,7 @@ window.MyFlow=(()=>{
         const first=Player.index+1;
         const tail=Player.queue.slice(first).filter(item=>!item._flow||Player._planned.has(item)||!muted(ctx,item));
         if(tail.length!==Player.queue.length-first){
-          Player.queue.splice(first,Player.queue.length,...tail);
+          replaceTail(Player.queue,first,tail);
           Player.emit('queue');
         }
         if(before===Player.current&&muted(ctx,before)){

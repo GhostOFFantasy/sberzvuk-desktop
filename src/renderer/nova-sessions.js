@@ -1,7 +1,7 @@
 'use strict';
 window.NovaStudio=(()=>{
  let homeEl=null,deck=null,pending=0,dialog=null,dropTimer=0;
- const art='assets/agata065/Agata-Compact.svg';
+ const art='brand.png';
  const byId=id=>document.getElementById(id);
  const reduce=()=>matchMedia('(prefers-reduced-motion: reduce)').matches||document.body.matches('.reduce-motion,.perf-eco');
  function drop(){

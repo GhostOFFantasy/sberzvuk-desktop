@@ -1,5 +1,6 @@
 (() => {
- if(window!==top || location.hostname!=='tauri.localhost')return;
+ const isolated=location.hostname==='127.0.0.1'&&window.__ZG_ARGS__?.extra==='headless';
+ if(window!==top || (location.hostname!=='tauri.localhost'&&!isolated))return;
  const generate=(n,fn)=>Array.from({length:n},(_,i)=>fn(i));
  const img={src:location.origin+'/brand.png'};
  const item=(type,name,offset)=>(i)=>({id:String(i+offset),__typename:type,title:name+' '+(i+1)+(i%11===5?' – Длинное название для проверки на узком экране':''),image:img});

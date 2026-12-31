@@ -582,9 +582,6 @@ body.design-liquid :is(.ctx, .ctx-out) {
 }
 body.design-liquid .ctx { background: var(--lg-glass-strong); -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 
-/* Во время прокрутки под хромом движется контент: SVG-линза заменяется
-   обычным коротким blur, а над непрозрачной верхней панелью размытие не нужно.
-   Плотные подложки сохраняют читаемость, в покое JS восстанавливает прежнюю линзу. */
 body.design-liquid.ui-scrolling .titlebar {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;

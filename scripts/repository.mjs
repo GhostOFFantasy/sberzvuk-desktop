@@ -1,7 +1,7 @@
 // Без параметров только показывает подготовленное описание.
 import {execFileSync} from 'node:child_process';
 const repo='GhostOFFantasy/sberzvuk-desktop';
-const description='СберЗвук на ПК — неофициальное приложение Звук для Windows 10 и 11. Zvuk Nova • Мой поток, FLAC, эквалайзер, тексты песен и итоги года. SberZvuk desktop music player for Windows.';
+const description='Звук (СберЗвук) на ПК — неофициальный плеер Zvuk Nova для Windows 10 и 11. Персональные миксы, «Мой поток», FLAC, эквалайзер и тексты песен. Unofficial Zvuk desktop music player.';
 const topics=['zvuk','sberzvuk','sber-zvuk','zvuk-desktop','zvuk-player','zvuk-nova','sberzvuk-desktop','windows','windows-10','windows-11','windows-app','desktop-app','desktop-music-player','audio-player','music-player','music-streaming','flac','equalizer','rust','tauri'];
 if(process.argv.length===2){
  console.log(JSON.stringify({repo,description,topics},null,2));

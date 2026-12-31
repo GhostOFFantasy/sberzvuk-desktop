@@ -1,22 +1,7 @@
-/* Логотип и реакции */
-.sg-face{width:37px;height:37px;display:inline-grid;flex:none;position:relative;pointer-events:auto!important;-webkit-app-region:no-drag;transform-origin:50% 70%}
-.sg-face>*{pointer-events:none}
-.sg-face svg,.sg-reaction b>*{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.sg-face svg,.sg-reaction svg{fill:#fffde8;opacity:0}
-.sg-face.lit{animation:sgNod 1.24s cubic-bezier(.27,.75,.32,1)}
-.sg-face.lit svg{animation:sgLight 1.14s ease both;filter:drop-shadow(0 0 2px #ffc234) drop-shadow(0 0 4px #f6b042)}
-.sg-face.lit .sg-line{animation:sgLight .92s .15s ease both}
-.sg-face.lit .sg-glint{transform-box:fill-box;transform-origin:center;animation:sgSpark .72s .3s ease both}
-.sg-mono .sg-face.lit svg,.sg-mono .sg-reaction svg{fill:#fff;filter:drop-shadow(0 0 2px white) drop-shadow(0 0 5px #dce5ff)}
-.sg-mono .sg-face.lit .nova-mark{animation:sgDim 1.12s}
-body.sg-mono :is(img[src$="Agata-Compact.svg"],img[src="brand.png"]):not(.sg-marks img){content:url("assets/agata065/Agata-Stamp.svg")}
-@keyframes sgNod{0%,100%{transform:none}18%{transform:translateY(1px) rotate(4deg) scale(.96)}43%{transform:translateY(-2px) rotate(-8deg) scale(1.09)}70%{transform:rotate(3deg) scale(1.025)}}
+.sg-reaction b>*{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.sg-reaction svg{fill:#fffde8;opacity:0}
 @keyframes sgLight{0%,100%{opacity:0}25%,65%{opacity:1}50%{opacity:.68}}
 @keyframes sgSpark{0%,100%{opacity:0;transform:scale(.3)}39%{opacity:1;transform:scale(1.8) rotate(90deg)}}
-@keyframes sgDim{32%,67%{opacity:.64}}
-body.design-agata :is([data-act=like-current],[data-act=like][data-type=track],.ns-studio [data-key=like],.nav-item[data-view=liked]) .i{
-  mask:url("assets/agata065/Agata-Stamp.svg") center/contain no-repeat;background:currentColor!important;min-width:19px;min-height:19px;display:inline-grid;place-items:center;transition:color .25s,transform .28s var(--spring)}
-body.design-agata :is([data-act=like-current],[data-act=like][data-type=track],.ns-studio [data-key=like],.nav-item[data-view=liked]) .i svg{opacity:0!important}
 body.design-agata :is(#plLike,#npLike,.ns-studio [data-key=like]) .i{width:25px;height:25px}
 body.design-agata :is(.like-btn.liked,[data-key=like][aria-pressed=true],.nav-item[data-view=liked]) .i{color:var(--accent)!important}
 body.design-agata:not(.reduce-motion) .like-btn:hover .i{transform:rotate(-8deg) scale(1.14)}
@@ -26,7 +11,6 @@ body.design-agata:not(.reduce-motion) .like-btn:hover .i{transform:rotate(-8deg)
 .sg-reaction b svg{opacity:.9;filter:drop-shadow(0 0 3px #edb46e)}
 .sg-reaction b i{inset:40% auto auto 15%;width:30%;height:20%;transform:rotate(17deg);background:#ffca75;border-radius:50%;animation:sgWink 1s both}
 .sg-reaction b i:after{content:"";position:absolute;inset:25% 0;border-radius:50%;border-top:3px solid #312219}
-.sg-mono .sg-reaction b i{background:white}
 .sg-reaction.rain b i{display:none}
 .sg-reaction em{position:absolute;left:13%;top:38%;width:20px;height:20px;background:#ffd287;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 22C8 18 0 13 0 7Q2 -3 12 4Q22 -3 24 7C24 13 16 18 12 22Z'/%3E%3C/svg%3E") center/contain no-repeat;animation:sgFloat .72s .22s ease-out both}
 .sg-reaction em:nth-of-type(2){--sx:14px;--sy:-52px;background:#ffcc87;width:11px;animation-delay:.26s}
@@ -39,34 +23,26 @@ body.design-agata:not(.reduce-motion) .like-btn:hover .i{transform:rotate(-8deg)
 @keyframes sgFloat{0%{opacity:0;transform:scale(.25)}35%{opacity:1}100%{opacity:0;transform:translate(var(--sx,-16px),var(--sy,-58px)) scale(1.22) rotate(-16deg)}}
 @keyframes sgDrop{0%{opacity:0;transform:rotate(45deg) scale(.3)}29%{opacity:1;transform:translateY(6px) rotate(45deg)}100%{opacity:0;transform:translate(-5px,40px) rotate(45deg)}}
 /* Переключение в настройках */
-.sg-pairs,.sg-marks{display:flex;gap:8px;align-items:stretch}
+.sg-pairs{display:flex;gap:8px;align-items:stretch}
 .sg-pairs{padding:14px 0}
-.sg-marks{margin-left:auto;flex-wrap:wrap}
-.sg-pairs button,.sg-marks button{cursor:pointer;display:flex;gap:9px;align-items:center;justify-content:center;padding:8px 13px;color:var(--text-2);background:var(--glass);font-weight:600;border:1px solid var(--stroke);border-radius:14px;transition:background .22s,border-color .22s}
+.sg-pairs button{cursor:pointer;display:flex;gap:9px;align-items:center;justify-content:center;padding:8px 13px;color:var(--text-2);background:var(--glass);font-weight:600;border:1px solid var(--stroke);border-radius:14px;transition:background .22s,border-color .22s}
 .sg-pairs button{flex:1;padding:13px}
 .sg-pairs i{width:42px;height:27px;border-radius:9px;background:radial-gradient(circle at 30% 50%,#ace8d0 15%,transparent 18%),linear-gradient(135deg,#295a5d,#625793);box-shadow:inset 0 0 0 1px #fff3}
 .sg-pairs [data-val=agata] i{background:radial-gradient(circle at 30% 50%,#ffd18d 15%,transparent 18%),linear-gradient(135deg,#131112,#76502a)}
-:is(.sg-pairs,.sg-marks) button:hover{background:var(--glass-2)}
-:is(.sg-pairs,.sg-marks) button.on{color:var(--text);border-color:color-mix(in srgb,var(--accent) 60%,transparent);background:color-mix(in srgb,var(--accent) 11%,transparent)}
-@media(max-width:1100px){.sg-pairs button,.sg-marks button{padding:7px;gap:5px;font-size:12px}.sg-pairs i{width:30px}}
+.sg-pairs button:hover{background:var(--glass-2)}
+.sg-pairs button.on{color:var(--text);border-color:color-mix(in srgb,var(--accent) 60%,transparent);background:color-mix(in srgb,var(--accent) 11%,transparent)}
+@media(max-width:1100px){.sg-pairs button{padding:7px;gap:5px;font-size:12px}.sg-pairs i{width:30px}}
 
 .sg-reaction.rain b{transform:rotate(12deg)}
-body.design-liquid #view .ns :is(.sg-pairs,.sg-marks) button{padding:9px 12px;border:1px solid var(--line);background:#ffffff05;color:var(--text-2);border-radius:14px;font-weight:600;cursor:pointer}
-body.design-liquid #view .ns :is(.sg-pairs,.sg-marks) button.on{background:var(--nova-tint);border-color:var(--accent);color:var(--text)}
-body.design-liquid #view .ns :is(.sg-pairs,.sg-marks) button:hover{background:#ffffff12}
-body.sg-mono .sg-face.lit .nova-mark{animation:sgDimMono 1.15s ease both}
-body.sg-mono .sg-face.lit svg,body.sg-mono .sg-reaction b svg{stroke:#252433;stroke-width:11;stroke-linejoin:round;paint-order:stroke;filter:drop-shadow(0 0 2px #dfedff)}
-body.sg-mono .sg-face.lit .sg-glint{stroke:none}
+body.design-liquid #view .ns .sg-pairs button{padding:9px 12px;border:1px solid var(--line);background:#ffffff05;color:var(--text-2);border-radius:14px;font-weight:600;cursor:pointer}
+body.design-liquid #view .ns .sg-pairs button.on{background:var(--nova-tint);border-color:var(--accent);color:var(--text)}
+body.design-liquid #view .ns .sg-pairs button:hover{background:#ffffff12}
 .sg-reaction.rain b{animation:sgSad .78s ease-in-out}
 @keyframes sgSad{44%{transform:translateY(3px) rotate(18deg)}}
 
 /* Латунь и матовый графит. Сохраняем геометрию сеток, обложек и виртуальных списков. */
-@keyframes sgDimMono{30%,65%{opacity:.68}}
-.sg-face svg,.sg-reaction svg{color:#fff3bf}
-.sg-face svg .sg-line,.sg-reaction svg .sg-line{fill:none;stroke:currentColor;stroke-width:6px}
-.sg-face.lit .sg-line{stroke-dasharray:240;animation:agTrace .88s ease-out both}
-@keyframes agTrace{from{stroke-dashoffset:240}to{stroke-dashoffset:0}}
-body.design-liquid .brand .nova-mark{filter:drop-shadow(0 2px 6px #dca05825)}
+.sg-reaction svg{color:#fff3bf}
+.sg-reaction svg .sg-line{fill:none;stroke:currentColor;stroke-width:6px}
 .sg-pairs [data-val=agata] i{background:url(assets/agata065/Agata-Compact.svg) center/23px auto no-repeat,linear-gradient(125deg,#151519,#43362a)}
 body.design-liquid #view .ns .sg-pairs button{min-height:48px;line-height:1.28}
 .sg-reaction b i{background:#121216;inset:43% auto auto 15%;width:32%;height:22%}
@@ -202,7 +178,7 @@ body.design-liquid.design-agata{
  & #app #view :is(.nc-search,.ns-search,.nx-search,.ns .input){background:#141417;border:1px solid var(--line);border-radius:12px}
  & #app #view :is(.nc-search,.ns-search,.nx-search,.ns .input):focus-within{border-color:var(--ag-sign)}
  & #app #view :is(.nc-btn:not(.nc-primary),.nd-chips button,.nd-wave,.nd-menu,.ns-jump,.ns-select,.ns .btn:not(.primary,.danger),.nx-btn,.nx-card,.hq-preset,.yr-btn:not(.primary),.yr-round):hover{background:#ffdfaa15;border-color:#ffc7795c;color:#fff4de}
- & #app #view :is(.nc-switch,.nc-buttons,.nd-tabs,.nd-chips,.ns-group,.sg-pairs,.sg-marks,.nx-group,.yr-years,.ns-mode) button:is(.on,[aria-pressed=true],[aria-selected=true]),
+ & #app #view :is(.nc-switch,.nc-buttons,.nd-tabs,.nd-chips,.ns-group,.sg-pairs,.nx-group,.yr-years,.ns-mode) button:is(.on,[aria-pressed=true],[aria-selected=true]),
  & #app #view :is(.nx-card,.nx-btn,.nx-effect,.nx-pick,.hq-preset,.ns-result):is(.on,.active,[aria-pressed=true]),& #app #view .tr.selected{
    background:var(--ag-lit)!important;box-shadow:inset 0 0 0 1px var(--ag-stroke)!important;color:var(--ag-cream)!important;border-color:transparent
  }
@@ -293,14 +269,14 @@ body.design-liquid.design-agata{
  body.design-liquid.design-agata:not(.reduce-motion,.perf-eco){
   & #sidebar .flow-card{transition:background-position .78s cubic-bezier(.22,.74,.34,1),box-shadow .3s}
   & #sidebar .flow-card:hover{background-position:92% 70%,center,center!important}
-  & #app :is(.nav-item,.nc-btn,.nd-chips button,.ns-jump,.nx-card,.yr-btn,.nh-primary,.play-orb,.sg-pairs button,.sg-marks button){transition:color .22s,border-color .2s,box-shadow .28s,transform .28s cubic-bezier(.2,.8,.25,1),filter .3s}
+  & #app :is(.nav-item,.nc-btn,.nd-chips button,.ns-jump,.nx-card,.yr-btn,.nh-primary,.play-orb,.sg-pairs button){transition:color .22s,border-color .2s,box-shadow .28s,transform .28s cubic-bezier(.2,.8,.25,1),filter .3s}
   & :is(.nc-primary,.nh-primary,.yr-btn.primary,.btn.primary,.play-orb,.rs-primary):enabled:hover{filter:brightness(1.09)}
   & :is(.nc-primary,.nh-primary,.yr-btn.primary,.btn.primary,.play-orb,.rs-primary):enabled:active{transform:scale(.958)}
   & #view :is(.nc-scene,.yr-poster,.ns-hero){animation:agSettle .85s cubic-bezier(.22,.75,.32,1) both}
  }
 }
 @keyframes agSettle{from{background-position:center,70% 66%,center,center}to{background-position:center,right center,center,center}}
-@media(prefers-reduced-motion:reduce){.sg-face,.sg-face *,.sg-reaction,.sg-reaction *{animation:none!important}}
+@media(prefers-reduced-motion:reduce){.sg-reaction,.sg-reaction *{animation:none!important}}
 
 
 /* Графика отдельных разделов. Фильтры применяются только к статичным иллюстрациям. */
@@ -355,6 +331,10 @@ body.design-liquid.design-agata{
  & #app #view .yr-tabs{margin-block:16px}
  @container (max-width:800px){
    & #app #view :is(.ns>nav,.nc-tools>nav,.nx-sub>nav,.nd-tabs>nav,.yr-tabs)>button{padding-inline:10px;font-size:13px}
+ }
+ @container novaSettings (max-width:580px){
+   & #app #view .ns>nav{display:grid;width:100%;border-radius:20px}
+   & #app #view .ns>nav>button{padding-inline:2px;white-space:normal;line-height:1.15}
  }
  @media (prefers-reduced-motion:reduce){
    & #app #view nav :is(button,i,#nsCursor){transition:none}

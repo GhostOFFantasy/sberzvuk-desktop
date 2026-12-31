@@ -1,4 +1,8 @@
 fn main() {
+    println!("cargo:rerun-if-env-changed=NOVA_PERSONAL_WALLPAPERS");
+    if let Some(dir) = std::env::var_os("NOVA_PERSONAL_WALLPAPERS") {
+        println!("cargo:rerun-if-changed={}", std::path::Path::new(&dir).display());
+    }
     println!("cargo:rerun-if-changed=icons/icon.ico");
     for input in [
         "../model-parts",

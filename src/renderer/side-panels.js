@@ -72,9 +72,13 @@ window.SidePanels = (() => {
     const pending = Player.waitingForNetwork;
     const playing = Player.playing;
     meter.card.classList.toggle('is-playing', playing);
-    meter.status.textContent = pending ? 'Нет сети' : playing ? 'Сейчас играет' : 'На паузе';
+    meter.status.textContent = pending ? 'Нет сети' : playing ? 'Сейчас играет' : Player.loadingPlay ? 'Загрузка…' : 'На паузе';
     describe(meter.button, Player.toggleLabel);
-    meter.button.innerHTML = icon(playing || pending ? 'pause' : 'play');
+    const glyph = Player.canPause ? 'pause' : 'play';
+    if (meter.button.dataset.glyph !== glyph) {
+      meter.button.dataset.glyph = glyph;
+      meter.button.innerHTML = icon(glyph);
+    }
   }
   // Меняем только шкалу и цифры, без чтения геометрии на каждом тике.
   function time(cur, dur) {

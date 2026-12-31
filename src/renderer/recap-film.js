@@ -554,7 +554,7 @@
     dialog.setAttribute('aria-label','Музыка года · '+film.year);
     const btn=(action,tip,name,cls='')=>`<button class="${cls}" data-film-${action} title="${tip}" aria-label="${tip}">${icon(name)}</button>`;
     dialog.innerHTML=`<canvas aria-hidden="true" class="rv-flat"></canvas>
-      <header class="rf-header"><div class="rf-brand"><img src="assets/agata065/Agata-Compact.svg" width="33" alt=""> ${film.year}</div>
+      <header class="rf-header"><div class="rf-brand"><img src="brand.png" width="33" alt=""> ${film.year}</div>
         <nav aria-label="Главы фильма">${links.map(({index,name},i)=>`<button data-film-goto="${index}"><b>0${i+1}</b> ${name}</button>`).join('')}</nav>
         ${btn('close','Закрыть фильм (Esc)','close')}</header>
       <section class="rf-stage" aria-live="polite" aria-atomic="true"></section>

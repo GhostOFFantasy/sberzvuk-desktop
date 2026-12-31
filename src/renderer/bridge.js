@@ -151,7 +151,7 @@
       state: (st) => invoke('player_state', { st }).catch(() => {}),
       onCommand: (fn) => listen('media:command', (e) => fn(e.payload)),
       thumbarIcons: (icons) => invoke('thumbar_icons', { icons }).catch(() => {}),
-      appIcon: (mono) => invoke('sugar_mark', { mono }).catch(() => {}),
+
     },
     recap: {
       state: () => invoke('recap_state'),

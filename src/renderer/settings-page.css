@@ -199,11 +199,11 @@ body.design-liquid #view .ns {
     header h1 { font-size:1.98em }
     .ns-search { width:45% }
     .ns-row>.ns-ico:first-child,summary>.ns-ico:first-child { display:inline-flex }
-    .ns-hero .ns-copy { max-width:70% }
+    .ns-hero .ns-copy { max-width:60% }
     .ns-group button { padding:9px 10px }
     nav { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:2px 6px }
     nav button { height:36px; padding:0 2px 3px; font-size:.92em }
-    .ns-bars { right:-10%; opacity:.8 }
+    .ns-bars { right:-2%; width:41%; opacity:.8 }
     .ns-copy p { font-size:.89em }
     .ns-sample { align-items:start; flex-direction:column }
     .ns-mini { width:100% }
@@ -354,6 +354,7 @@ body.design-liquid #view .ns {
     .ns-row>.ns-ico:first-child,summary>.ns-ico:first-child { display:none }
     .ns-group { flex-wrap:wrap }
     .ns-hero .ns-copy { max-width:100% }
+    .ns-hero .ns-bars { width:42%; right:0; opacity:.13; mask-image:linear-gradient(to right,transparent,#000) }
     .ns-hero .ns-group button { padding-inline:4px; min-width:65px }
     .ns-row .ns-select { max-width:49% }
     .ns-person img { width:34px; height:34px }

@@ -1,0 +1,156 @@
+/* The layout still uses design-liquid. Only data-skin selects the finish. */
+body.design-liquid #view .ns .sg-pairs button { min-width:0; padding:11px 6px; gap:8px; line-height:1.16 }
+.sg-pairs [data-val=miku] i {background:linear-gradient(112deg,#18313a 29%,#54f0dc 30% 54%,#26323a 55% 75%,#ff599d 76%)}
+.sg-pairs [data-val=liquid] i {background:url(assets/themes/glass.png) center/cover;box-shadow:inset 0 1px 3px #fff9}
+.miku-credit{display:none}
+body[data-skin=miku] #view .ns .miku-credit{display:block;color:var(--dim);font-size:12px;line-height:1.55;user-select:text;overflow-wrap:anywhere;padding-bottom:10px}
+body[data-skin=miku] #view .ns .miku-credit summary{cursor:pointer;display:list-item}
+@container novaSettings (max-width:680px){
+  body.design-liquid #view .ns .sg-pairs button{flex-direction:column;font-size:12px}
+}
+
+body.design-liquid:is([data-skin=liquid],[data-skin=miku]){
+  --lg-text:#f6fafc;--lg-text-2:#c3d6dc;--lg-text-3:#a1bcc2;--line:#cceeff23;--line-strong:#cef3ff40;
+  --text-2:var(--lg-text-2);--text-3:var(--lg-text-3);--nova-ink:#0c1a21;--lg-tint:20,31,37;
+  --surface:#0b141a;--surface-1:#16232b;--surface-2:#22323b;
+  --nova-panel:linear-gradient(106deg,#9efaff08,transparent),var(--surface-1);
+  &.bg-mode-gradient #bg{background:radial-gradient(ellipse at 86% 0%,var(--b2),transparent 74%),linear-gradient(130deg,var(--b1),var(--b3))}
+  & #bg .bg-dim{display:block;background:rgba(3,8,16,var(--bg-dim))}
+  &.bg-mode-cover #bg .bg-dim{background:rgba(3,8,16,calc(.78 * var(--bg-dim)))}
+  &.lg-rich-bg #bg .bg-dim{background:rgba(3,8,16,calc(.19 + var(--bg-dim)*.8))}
+  & .help-intro>img{display:none}
+  & .help-intro{background:var(--miku-light,var(--film));border-color:var(--line-strong);box-shadow:var(--rim,var(--nova-edge))}
+  & .help-intro:after{content:'';flex:none;width:min(17cqw,138px);aspect-ratio:1;margin-right:6%;border-radius:50%;
+    background:url(assets/themes/glass.png) center/cover;box-shadow:inset 0 2px 6px #fff9,inset -2px -3px 4px #fff3,0 8px 26px #0108113d}
+  & .help-results details{background:var(--nova-panel)}
+  @container (max-width:560px){& .help-intro:after{display:none}}
+  & #app #sidebar .nav-item:not(.nav-flow,.active,:hover),& #app #player :is(.pl-artist,.time){color:var(--lg-text-2)}
+  & #app #sidebar .nav-section{color:var(--lg-text-3)}
+  & #app #sidebar .flow-card{background:linear-gradient(120deg,#1f716e99,#51406380);border:1px solid var(--line-strong)}
+  & #app #sidebar .flow-action{background:var(--nova-key);color:var(--nova-ink)}
+  & #app #player #plPlay{background:linear-gradient(140deg,white,var(--accent));color:var(--nova-ink);box-shadow:0 0 19px var(--nova-tint),inset 0 1px 2px white}
+  & #app .search-pill{background:#122029a1;border-color:var(--line-strong)}
+  & #app #view .ns{--dim:var(--lg-text-2);--line:#c0e8ff20;--tone:color-mix(in srgb,var(--accent) 14%,#111b24)}
+  & #app #view .ns section{background:var(--nova-panel)}
+  & :is(#flow-taste,.nf-stage,.flow-dialog,.ft-home-line){--ft:var(--nova-key);--ft-line:var(--line-strong);--ft-muted:var(--lg-text-2);--ft-bg:#b2fff30b;--ft-panel:var(--nova-panel)}
+  & #flow-taste .fd-page .nf-deck{background:radial-gradient(ellipse at 50% 45%,#29454888,#0c161caf)}
+  & #flow-taste .fd-page .nf-play{background:linear-gradient(140deg,#fff,var(--accent));color:var(--nova-ink)}
+  & #view .hh{
+    --hh-card:var(--nova-panel);--hh-edge:1px solid var(--line);--hh-gold:var(--nova-key);--hh-ink:#f7fdff;--hh-dim:var(--lg-text-2);
+    & .hh-dialog{background:linear-gradient(145deg,#1e333b,#111920 64%);border-color:var(--line-strong)}
+    & .hh-week{background:var(--hh-card)}
+    & .hh-wave{--light:var(--accent)}
+    & .hh-wave .hh-figure i,& .hh-bars button:not(:disabled) i{background:linear-gradient(152deg,#edfffb,var(--accent) 42%,color-mix(in srgb,var(--accent) 53%,#22526b));box-shadow:inset 1px 1px 2px #ffffff76,0 1px 9px var(--nova-tint)}
+    & .hh-week-top button,& .hh-tabs button[aria-pressed=true],& .hh-dialog [aria-pressed=true]{background:var(--nova-tint);border-color:var(--line-strong)}
+    & .hh-best{border-color:var(--line)}
+    & .hh-poster{--hh-tint:#bff9ff;--glow:#31726d;--shade:#0b2429}
+    & .hh-poster[data-color="1"]{--hh-tint:#e7ddff;--glow:#6556a0;--shade:#1b192f}
+    & .hh-poster[data-color="2"]{--hh-tint:#adfff0;--glow:#2b746c;--shade:#0b2523}
+    & .hh-poster[data-color="3"]{--hh-tint:#ffccea;--glow:#915779;--shade:#251328}
+    & .hh-deck{background:transparent;color:var(--hh-ink)}
+    & .hh-description p{color:#edf9fbe6}
+    & .hh-etch{background:linear-gradient(0deg,#020b1352,transparent 34%)}
+    & .hh-commands button:first-child{background:linear-gradient(122deg,#fff,var(--hh-tint));color:var(--nova-ink)}
+    & .hh-commands button+button,& .hh-nav button{background:#0b172a5e;border-color:#defaff50}
+    & .hh-nav button:hover{background:#0a1a29a8}
+    & .hh-pages button[aria-pressed=true] i{background:var(--hh-gold)}
+  }
+}
+
+/* Frosted body and a bright meniscus. The rim is independent of panel dimensions. */
+body.design-liquid[data-skin=liquid]{
+  --film:linear-gradient(129deg,#ffffff17,transparent 30%,#bbfaff05 75%,#fbdfff10),rgba(12,21,28,calc(var(--lg-fill-a) - .21));
+  --rim:inset 0 1px 0 #ffffffa8,inset 1px 0 1px #e6ffff38,inset -1px -1px 2px #f6e5ff55,inset 0 0 14px #cbedff09,0 9px 26px #02080c24;
+  --nova-panel:linear-gradient(135deg,#d9ffff0e,#fbcaff05),#101b25b5;
+  /* The wallpaper lives on a static layer below the interface. Keep scrolling content out of its filter. */
+  --liquid-wall:linear-gradient(#050c151a,#09131c40 52%,#03070d70),url(assets/themes/glass.png) center/cover #0a161c;
+  &.bg-mode-gradient {--liquid-wall:radial-gradient(ellipse at 86% 0%,var(--b2),transparent 74%),linear-gradient(130deg,var(--b1),var(--b3))}
+  &:is(.bg-mode-cover,.bg-mode-gradient) #bg {background:#0a161c}
+  &:is(.bg-mode-cover,.bg-mode-gradient) #bgWall {
+    inset:0;width:100%;height:100%;background:var(--liquid-wall);opacity:1;
+    filter:blur(var(--wall-blur));transform:translateZ(0);transition:none;
+  }
+  & #app .titlebar{background:linear-gradient(#0b171d78,transparent)}
+  & #app #sidebar,& #app #player,& #app #view .hh :is(.hh-week,.hh-deck),& #app #sidePanel{
+    --lg-bf:none;
+    backdrop-filter:var(--lg-bf);background:var(--film);box-shadow:var(--rim);border:1px solid #cfefff2b;
+  }
+  & #app #sidebar{border-width:0 1px 0 0;box-shadow:inset -1px 0 0 #d9fffa1f}
+  & #app #player{--pl-material:linear-gradient(168deg,#ccffff20,#fff1fc08 53%,#ffd1ff13),rgba(13,25,32,var(--lg-fill-a));border-radius:34px}
+  & #app #player #plPlay{border:1px solid white;box-shadow:0 0 0 4px #dfffff1c,0 0 0 5px #e0ffff69,0 4px 8px #0005}
+  & #app #view .hh{
+    & .hh-poster{background:radial-gradient(ellipse at 91% 87%,color-mix(in srgb,var(--glow) 58%,transparent),transparent 72%),linear-gradient(118deg,#09202982,transparent)}
+    & .hh-object{mix-blend-mode:screen;filter:none}
+    & .hh-etch{background:linear-gradient(120deg,#c1fff708 43%,#8df1e733 60%,#ffc1ff30 89%,transparent)}
+    & .hh-deck:after{box-shadow:inset 0 1px 1px #fff9,inset -1px -2px 6px #fff2}
+    & .hh-tool,& .hh-head button{box-shadow:var(--rim);border-color:#eefaff16;background:linear-gradient(135deg,color-mix(in srgb,var(--light,#fff) 13%,transparent),transparent 65%),rgba(14,26,34,var(--lg-fill-a))}
+    & .hh-tool:hover,& .hh-head button:hover{background:#d7faff22}
+    & .hh-song{background:#09131966}
+    & .hh-song:hover{background:#36475199}
+    & .hh-dialog{background:linear-gradient(140deg,#253b45ed,#101924f7);box-shadow:var(--rim);backdrop-filter:none}
+  }
+  & #flow-taste .fd-page :is(.fd-switch,.nf-stage,#fd-settings),& #app #view .ns section{
+    background:var(--film);box-shadow:var(--rim);border-color:#cee8ff40}
+  & #flow-taste .fd-page .nf-deck{background:#08191f47}
+  & #flow-taste .fd-page .fd-tune{background:#0b141f99}
+  & #flow-taste .fd-page :is(.fd-switch,#fd-settings),& #app #view .ns section{background-color:#101d28a3}
+
+
+  &:is(.bg-mode-cover,.bg-mode-gradient) #app #view .ns .ns-sample {background:#0a161c}
+  &:is(.bg-mode-cover,.bg-mode-gradient) #app #view .ns .ns-wall {inset:0;background:var(--liquid-wall);opacity:1}
+  & #app #view .ns .ns-sample.ns-shine:before {background:var(--halo)}
+  &.perf-eco #app :is(#sidebar,#player),&.perf-eco #app #view .hh :is(.hh-week,.hh-deck){backdrop-filter:none;background-color:#11222ad9}
+}
+
+/* Miku. Base portrait by KEI, additional illustrations in surfaces.css. */
+body.design-liquid[data-skin=miku]{
+  --surface:#0c141b;--surface-1:#14242b;--surface-2:#233642;--line:#91ffe525;
+  --nova-panel:linear-gradient(125deg,#16282f,#101d26 87%);--nova-edge:inset 0 1px 0 #9cfff320;
+  --miku-grid:linear-gradient(#8ef3ff08 1px,transparent 1px) 0 0/34px 34px,linear-gradient(90deg,#8ef3ff08 1px,transparent 1px) 0 0/34px 34px;
+  --miku-light:linear-gradient(127deg,#0b2031 19%,#087e83 73%,#72fce3 145%);
+  &.bg-mode-cover #bg{background:radial-gradient(ellipse at 68% 7%,#0d353d88,transparent 60%),radial-gradient(ellipse at 92% 84%,#5f214b29,transparent 50%),#0a1119}
+  & .help-intro:after{content:'01';text-align:center;aspect-ratio:auto;background:none;border-radius:0;transform:skewX(-11deg);color:#affff4;
+    font:900 11cqw/1 var(--font);letter-spacing:-.08em;box-shadow:none;border-bottom:5px solid #ff5793}
+  & #app .titlebar{background:#0b141ce6}
+  & #app #sidebar{background:linear-gradient(170deg,#112931,#0b151e 53%,#121a25);border-right:1px solid #7dffe926}
+  & #app #sidebar .flow-card{background:linear-gradient(108deg,#144956 45%,#1c989d 80%,#ffc3e1 145%);border-color:#5cfff575}
+  & #app #sidebar .nav-item.active:not(.nav-flow){background:linear-gradient(104deg,#53ffe42b,#30d4dc07);border-color:#46f8dd44;color:#99fff1}
+  & #app #player{--pl-material:linear-gradient(100deg,#123441f7,#0f1b24f7 45%,#171c2af7);border:1px solid #3cd9ca6e;border-radius:18px;box-shadow:inset 0 1px #b0fffa26,0 12px 30px #03060780}
+  & #app #player #plPlay{background:linear-gradient(145deg,#9affed,#33e6d2);box-shadow:0 0 0 3px #0e2531,0 0 0 4px #35fce259,0 0 23px #00f1d733}
+  & #app #view .hh{
+    & .hh-deck,& .hh-week,& .hh-tool{border-radius:16px}
+    & .hh-deck{border:1px solid #96fff43b}
+    & .hh-poster[data-color="0"]{--hh-tint:#85ffef;background:linear-gradient(108deg,#091c2a 12%,#09303855 61%,transparent),var(--miku-grid),var(--miku-light)}
+    & .hh-poster[data-color="0"]:before{content:'01';position:absolute;right:2%;top:47%;transform:translateY(-50%) skewX(-11deg);font:900 45cqw/1 var(--font);letter-spacing:-.09em;color:#9efdee14;-webkit-text-stroke:1px #acfff962}
+    & .hh-poster[data-color="0"]:after{content:'初音ミク';position:absolute;right:3.2%;top:11%;writing-mode:vertical-rl;font:700 clamp(13px,2.1cqw,26px)/1 sans-serif;letter-spacing:.28em;color:#c9fff6}
+    & .hh-poster[data-color="0"] .hh-object{width:min(80%,800px);top:-5%;right:26%;transform:translateX(50%);filter:none;mask-image:none;clip-path:url(#miku-portrait)}
+    & .hh-poster[data-color="0"] .hh-etch{background:linear-gradient(98deg,#0c2129b5 3%,transparent 60%),linear-gradient(0deg,#06111e73,transparent 18%)}
+    & .hh-poster[data-color="0"] .hh-etch:before{content:'';position:absolute;bottom:0;right:0;width:33%;height:4px;background:linear-gradient(110deg,transparent 11%,#f85e9d 12% 32%,#8dfff1 32%)}
+    & .hh-poster[data-color="0"] .hh-description small:before{content:'';width:16px;height:13px;transform:skewX(-18deg);background:repeating-linear-gradient(90deg,#ff669c 0 3px,transparent 3px 6px)}
+    & .hh-poster[data-color="0"] .hh-description small .i{display:none}
+    & .hh-commands button{border-radius:12px}
+    & .hh-commands button:first-child{background:var(--hh-tint)}
+    & .hh-bars button:not(:disabled) i{background:linear-gradient(#b1fff4,#43ebd5 24%,#088c93);border-radius:4px}
+    & .hh-bars button:nth-child(7):not(:disabled) i{background:linear-gradient(#ffbdde,#f471ac)}
+    & .hh-week{background:linear-gradient(130deg,#18333b,#121e2a 72%);box-shadow:var(--nova-edge)}
+    & .hh-tool{box-shadow:var(--nova-edge)}
+    & .hh-tool:hover{border-color:var(--accent)}
+    & .hh-head button{border-radius:12px}
+  }
+  & #flow-taste .fd-page .nf-deck{background:var(--miku-grid),radial-gradient(ellipse at 46% 47%,#104349,#101923 80%)}
+  & #flow-taste .fd-page .nf-deck:before{content:'01';position:absolute;top:50%;right:7%;transform:translateY(-50%) skewX(-12deg);font:900 23cqw/1 var(--font);color:transparent;-webkit-text-stroke:1px #4ffff225}
+  &.bg-mode-cover #app #view .ns .ns-sample{background:var(--miku-grid),var(--miku-light)}
+  &.bg-mode-cover #app #view .ns .ns-sample:after{background:linear-gradient(110deg,#08152699,transparent 58%)}
+  & #app #view .ns .ns-mini{background:#102630eb;border-color:#95ffea54}
+  &.bg-mode-cover #app #view .ns .ns-copy{max-width:36%}
+  &.bg-mode-cover #app #view .ns .ns-wall{inset:0;transform:none;filter:none!important;opacity:1;background:none!important}
+  &.bg-mode-cover #app #view .ns .ns-wall:after{content:'';position:absolute;width:clamp(245px,31cqw,345px);aspect-ratio:3361/5159;right:54%;top:-2%;transform:translateX(50%);background:url(assets/themes/miku.jpg) center/cover;clip-path:url(#miku-portrait)}
+}
+@container novaSettings (max-width:740px){
+  body[data-skin=miku] .ns-sample .ns-wall:after{display:none}
+  body.design-liquid[data-skin=miku].bg-mode-cover #app #view .ns .ns-copy{max-width:100%}
+}
+@container deck (max-width:540px){
+  body[data-skin=miku] #app #view .hh .hh-poster[data-color="0"] .hh-object{width:93%;right:23%;top:0}
+}
+#view .hh .hh-head [data-tool=extras]{margin-left:auto;color:var(--hh-gold)}
